@@ -31,13 +31,24 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
 
     @Config
     companion object {
-        // Pollen Launcher (Launcher 1) Target & Min Velocities
-        @JvmField var POLLEN_TARGET_VELOCITY = 1550.0
-        @JvmField var POLLEN_MIN_VELOCITY = 1500.0
+        // Pollen Launcher (Launcher 1) Target & Min Velocities (1500 RPM Target, 10 RPM tolerance)
+        @JvmField var POLLEN_TARGET_VELOCITY = 1500.0
+        @JvmField var POLLEN_MIN_VELOCITY = 1490.0
 
-        // Nectar Launcher (Launcher 2) Target & Min Velocities
+        // Nectar Launcher (Launcher 2) Target & Min Velocities (1550 RPM Target, 10 RPM tolerance)
         @JvmField var NECTAR_TARGET_VELOCITY = 1550.0
-        @JvmField var NECTAR_MIN_VELOCITY = 1500.0
+        @JvmField var NECTAR_MIN_VELOCITY = 1540.0
+
+        // Autonomous Target & Min Velocities
+        // Standard Auto: Nectar 1450 RPM, Pollen 1420 RPM
+        // Alt Auto (+50 RPM for distance/angle): Nectar 1500 RPM, Pollen 1470 RPM
+        @JvmField var AUTO_POLLEN_TARGET_VELOCITY = 1420.0
+        @JvmField var AUTO_POLLEN_MIN_VELOCITY = 1410.0
+        @JvmField var AUTO_NECTAR_TARGET_VELOCITY = 1450.0
+        @JvmField var AUTO_NECTAR_MIN_VELOCITY = 1440.0
+
+        @JvmField var ALT_AUTO_POLLEN_TARGET_VELOCITY = 1470.0
+        @JvmField var ALT_AUTO_NECTAR_TARGET_VELOCITY = 1500.0
 
         @JvmField var SERVO_PULSE_DURATION_MS = 200L // 200 milliseconds (0.2s)
         

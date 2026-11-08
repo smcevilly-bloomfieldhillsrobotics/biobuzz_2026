@@ -78,7 +78,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
         telemetry.addData("--- BioBuzz Mecanum Teleop (Pedro) ---", "")
-        telemetry.addData("Drive Mode", if (fieldCentric) "Field-Centric (Press A to toggle)" else "Robot-Centric (Press A to toggle)")
+        telemetry.addData("Drive Mode", "Robot-Centric (Fixed)")
         telemetry.addData("Motors (FL, FR, BL, BR)", "%.2f, %.2f, %.2f, %.2f", flPower, frPower, blPower, brPower)
         telemetry.addData("Controls", "A: Spin Up, RT: Nectar Launcher, LT: Pollen Launcher, RB: Intake, LB: Reverse/Unjam")
         telemetry.addData("Nectar Launcher Vel", "%.1f ticks/sec (Target: %.0f)", nectarLauncherVel, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
@@ -111,8 +111,13 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         aprilTag: LimelightAimingSubsystem.AprilTagTarget?,
         aprilTagFound: Boolean,
         nectarLauncherVel: Double,
-        pollenLauncherVel: Double
+        pollenLauncherVel: Double,
+        rightServoPos: Double = 0.0,
+        leftServoPos: Double = 0.0
     ) {
+        val nectarAtSpeed = nectarLauncherVel >= IntakeLauncherSubsystem.NECTAR_MIN_VELOCITY
+        val pollenAtSpeed = pollenLauncherVel >= IntakeLauncherSubsystem.POLLEN_MIN_VELOCITY
+
         val packet = TelemetryPacket()
         packet.put("Step", currentStep)
         packet.put("X", poseX)
@@ -120,7 +125,11 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         packet.put("Heading (deg)", headingDeg)
         packet.put("AprilTag Found", aprilTagFound)
         packet.put("Nectar Launcher Vel", nectarLauncherVel)
+        packet.put("Nectar At Speed", nectarAtSpeed)
         packet.put("Pollen Launcher Vel", pollenLauncherVel)
+        packet.put("Pollen At Speed", pollenAtSpeed)
+        packet.put("Right Servo Pos", rightServoPos)
+        packet.put("Left Servo Pos", leftServoPos)
         packet.put("Intake Power", intakeLauncher.intakePower)
 
         if (aprilTag != null && aprilTag.isValid) {
@@ -160,8 +169,14 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("Y Position (in)", "%.2f", poseY)
         telemetry.addData("Heading (deg)", "%.2f", headingDeg)
         telemetry.addData("AprilTag Found", aprilTagFound)
-        telemetry.addData("Nectar Launcher Vel", "%.1f ticks/sec (Target: %.0f)", nectarLauncherVel, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
-        telemetry.addData("Pollen Launcher Vel", "%.1f ticks/sec (Target: %.0f)", pollenLauncherVel, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+        
+        val nectarStatus = if (nectarAtSpeed) "READY (≥${IntakeLauncherSubsystem.NECTAR_MIN_VELOCITY.toInt()})" else "SPINNING UP"
+        val pollenStatus = if (pollenAtSpeed) "READY (≥${IntakeLauncherSubsystem.POLLEN_MIN_VELOCITY.toInt()})" else "SPINNING UP"
+        
+        telemetry.addData("Nectar Launcher", "%.1f RPM [%s]", nectarLauncherVel, nectarStatus)
+        telemetry.addData("Pollen Launcher", "%.1f RPM [%s]", pollenLauncherVel, pollenStatus)
+        telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
+        telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
 
         if (aprilTag != null && aprilTag.isValid) {
@@ -205,31 +220,19 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             packet.put("LL CPU %", status.cpu)
         }
 
-        val visibleTags = aimingSubsystem.lastDetectedTags.toTypedArray()
-        val activeGroupName = aimingSubsystem.matchedGroupName
-        val errorTx = aimingSubsystem.lastErrorTx
-        val motorPower = aimingSubsystem.lastMotorPower
+        val target = aimingSubsystem.getBestAprilTag()
+        if (target != null && target.isValid) {
+            telemetry.addData("2. Target Status", "Tag #${target.id} DETECTED")
+            telemetry.addData("Offset (tx)", "%.2f deg", target.txDegrees)
+            telemetry.addData("Distance", "%.1f in", target.distanceInches)
 
-        telemetry.addData("2. All Visible Tags", visibleTags.contentToString())
-        telemetry.addData("3. Active Group", activeGroupName)
-
-        if (activeGroupName != "None") {
-            telemetry.addData("4. Target Status", "$activeGroupName DETECTED - Aiming")
-            telemetry.addData("Hive Center Error (tx)", "%.2f deg", errorTx)
-            telemetry.addData("Motor Power", "%.2f", motorPower)
-
-            packet.put("Target Status", "$activeGroupName FOUND")
-            packet.put("Active Group Name", activeGroupName)
-            packet.put("Hive Center Error (tx)", errorTx)
-            packet.put("Camera Motor Power", motorPower)
+            packet.put("Target Status", "Tag #${target.id} DETECTED")
+            packet.put("AprilTag ID", target.id)
+            packet.put("AprilTag Offset (°)", target.txDegrees)
+            packet.put("AprilTag Distance (in)", target.distanceInches)
         } else {
-            telemetry.addData("4. Target Status", "NO APRILTAG GROUP IN VIEW")
-            telemetry.addData("Motor Power", "0.00 (Stopped)")
-
-            packet.put("Target Status", "NO VALID GROUP")
-            packet.put("Active Group Name", "None")
-            packet.put("Hive Center Error (tx)", 0)
-            packet.put("Camera Motor Power", 0)
+            telemetry.addData("2. Target Status", "No Target Detected")
+            packet.put("Target Status", "SEARCHING")
         }
 
         FtcDashboard.getInstance().sendTelemetryPacket(packet)

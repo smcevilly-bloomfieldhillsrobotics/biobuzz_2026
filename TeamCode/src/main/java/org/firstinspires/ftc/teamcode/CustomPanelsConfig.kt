@@ -7,7 +7,14 @@ import com.bylazar.panels.PanelsConfig
  * Panels automatically discovers and applies this configuration on startup.
  */
 class CustomPanelsConfig : PanelsConfig() {
-    override var isDisabled: Boolean = false
-    override var enableLogs: Boolean = true
+    companion object {
+        @JvmField var isPanelsDisabled: Boolean = true
+    }
+
+    override var isDisabled: Boolean
+        get() = isPanelsDisabled
+        set(value) { isPanelsDisabled = value }
+
+    override var enableLogs: Boolean = false
     override var enableClassCallerLogs: Boolean = false
 }

@@ -31,15 +31,30 @@ class PedroPaths {
     // =========================================================================
     // altStartPose: Red alt start, bottom wall against glass.
     val altStartPose: Pose = poseFactory.of(39.0, 9.0, 90.0) // Flat against wall
-    val altIntermediateTarget: Pose = poseFactory.of(39.0, 12.0, 75.0) // Pulled off wall, angled 15° to hive (90° -> 75°)
+    val altIntermediateTarget: Pose = poseFactory.of(39.0, 12.0, 65.0) // Pulled off wall, angled 25° to hive (90° -> 65°)
 
     val aprilTagStartPose: Pose = poseFactory.of(63.0, 9.0, 90.0)
     val aprilTagIntermediatePose: Pose = poseFactory.of(24.0, 120.0, 90.0)
     val aprilTagFinalPose: Pose = poseFactory.of(55.0, 125.0, 270.0)
     val parkEndPose: Pose = poseFactory.of(12.0, 94.0, 90.0) // Red Park (Mirrored: X=12.0", Y=94.0")
 
+    val redOppositeParkEndPose: Pose = poseFactory.of(12.0, 124.0, 270.0) // Red Opposite Park (Touching Tile 25 top half)
+    val blueOppositeParkEndPose: Pose = poseFactory.of(132.0, 20.0, 90.0) // Blue Opposite Park (Touching Tile 12 bottom half)
+
     val redTopAltStartPose: Pose = poseFactory.of(39.0, 128.0, 278.0)
-    val redTopStdStartPose: Pose = poseFactory.of(55.0, 135.0, 270.0)
+    // Red Opposite Standard Start:
+    // Left side of robot along seam of Tile 34 (X=72.0) with majority in Tile 33.
+    // Robot width = 17.75" (half = 8.875"). Left side in 270° heading is +X -> center X = 72.0 - 8.875 = 63.125" (or 63.0")
+    val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.0, 270.0)
+    val redOppositeShootPose: Pose = poseFactory.of(55.0, 128.0, 270.0) // 7" forward (Y=128), X=55
+
+    fun redOppositeBypassPaths(): List<Path> {
+        val p1 = poseFactory.of(63.0, 128.0, 270.0) // Forward 7" to Y=128
+        return listOf(
+            Paths.line(redTopStdStartPose, p1).constant(Math.toRadians(270.0)),
+            Paths.line(p1, redOppositeShootPose).constant(Math.toRadians(270.0))
+        )
+    }
 
     // Red Trajectories (100% Linear & Orthogonal)
     fun aprilTagIntermediatePaths(): List<Path> {
@@ -83,30 +98,53 @@ class PedroPaths {
         val p1 = poseFactory.of(24.0, altIntermediateTarget.y(), 90.0) 
         val p2 = poseFactory.of(24.0, aprilTagFinalPose.y(), 90.0)
         return listOf(
-            Paths.line(altIntermediateTarget, p1).linear(Math.toRadians(75.0), Math.toRadians(90.0)),
+            Paths.line(altIntermediateTarget, p1).linear(Math.toRadians(65.0), Math.toRadians(90.0)),
             Paths.line(p1, p2).constant(Math.toRadians(90.0)),
             Paths.line(p2, aprilTagFinalPose).linear(Math.toRadians(90.0), Math.toRadians(270.0))
         )
     }
 
     fun redAltInitialAlignPaths(): Path {
-        return Paths.line(altStartPose, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(75.0))
+        return Paths.line(altStartPose, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
     }
 
     // =========================================================================
     // Blue Alliance Active Starting Poses & Dest Poses
     // =========================================================================
-    // blueAltStartPose: Blue alt start, bottom wall against glass.
-    val blueAltStartPose: Pose = poseFactory.of(105.0, 9.0, 90.0) // Flat against wall
-    val blueAltIntermediateTarget: Pose = poseFactory.of(105.0, 12.0, 105.0) // Pulled off wall, angled 15° to hive (90° -> 105°)
+    // blueAltStartPose: Blue alt start, Tile 35 top scoring wall against glass.
+    val blueAltStartPose: Pose = poseFactory.of(105.0, 135.0, 270.0) // Flat against top wall facing South
+    val blueAltIntermediateTarget: Pose = poseFactory.of(105.0, 132.0, 245.0) // Pulled 3" off wall (Y=132), angled 25° to hive (270° -> 245°)
 
     val blueAprilTagStartPose: Pose = poseFactory.of(89.0, 135.0, 270.0)
     val blueAprilTagIntermediatePose: Pose = poseFactory.of(89.0, 120.0, 270.0)
+    // Blue Opposite Standard Start (Flipped concept from Red: Left side along seam of Tile 3 at X=72.0 with majority on Tile 4):
+    // In 90° heading, Left side is -X -> center X = 72.0 + 8.875 = 80.875" (or 81.0"), Y=9.0", 90°
     val blueAprilTagFinalPose: Pose = poseFactory.of(81.0, 9.0, 90.0)
+    val blueOppositeShootPose: Pose = poseFactory.of(89.0, 16.0, 90.0) // 7" forward (Y=16), X=89
+
+    fun blueOppositeBypassPaths(): List<Path> {
+        val p1 = poseFactory.of(81.0, 16.0, 90.0) // Forward 7" to Y=16
+        return listOf(
+            Paths.line(blueAprilTagFinalPose, p1).constant(Math.toRadians(90.0)),
+            Paths.line(p1, blueOppositeShootPose).constant(Math.toRadians(90.0))
+        )
+    }
     val blueParkEndPose: Pose = poseFactory.of(132.0, 50.0, 270.0) // Blue Park (X=132.0", Y=50.0", 270°)
 
+    // Blue Simple Start Pose & Path:
+    // Centered on Tile 5/6 seam (X=120.0), rear flush on glass (Y=9.0", Heading=90.0° facing North)
+    val blueSimpleStartPose: Pose = poseFactory.of(120.0, 9.0, 90.0)
+
+    fun blueSimpleParkPaths(): List<Path> {
+        val p1 = poseFactory.of(120.0, blueOppositeParkEndPose.y(), 90.0) // Drive forward along X=120 to Y=20.0
+        return listOf(
+            Paths.line(blueSimpleStartPose, p1).constant(Math.toRadians(90.0)),
+            Paths.line(p1, blueOppositeParkEndPose).constant(Math.toRadians(90.0)) // Slide into Blue Park near Tile 6 (132.0, 20.0)
+        )
+    }
+
     val blueTopStdStartPose: Pose = poseFactory.of(89.0, 135.0, 270.0)
-    val blueTopAltStartPose: Pose = poseFactory.of(105.0, 128.0, 262.0)
+    val blueTopAltStartPose: Pose = poseFactory.of(105.0, 135.0, 270.0)
 
     // Blue Trajectories (100% Linear & Orthogonal)
     fun blueAprilTagIntermediatePaths(): List<Path> {
@@ -141,22 +179,28 @@ class PedroPaths {
         )
     }
 
-    val blueAltIntermediatePose: Pose = poseFactory.of(120.0, 120.0, 90.0)
-    val blueAltIntermediatePath: Path get() = Paths.line(blueAltStartPose, blueAltIntermediatePose).constant(Math.toRadians(90.0))
-    val blueAltFinalPath: Path get() = Paths.line(blueAltIntermediatePose, blueAprilTagFinalPose).constant(Math.toRadians(270.0))
+    val blueAltIntermediatePose: Pose = poseFactory.of(120.0, 24.0, 270.0)
+    val blueAltIntermediatePath: Path get() = Paths.line(blueAltStartPose, blueAltIntermediatePose).constant(Math.toRadians(270.0))
+    val blueAltFinalPath: Path get() = Paths.line(blueAltIntermediatePose, blueAprilTagFinalPose).constant(Math.toRadians(90.0))
 
+    // 3-step orthogonal bypass for Blue Alt Start (Tag Lost) Traverse to opposite side (bottom wall)
+    // Step 1: Strafe East to X=120.0 (Y remains at 132.0, rotate heading from 245° to 270°)
+    // Step 2: Drive South along X=120.0 corridor to Y=19.0 (heading remains 270°)
+    // Step 3: Strafe West to Opposite Launch at (89.0, 19.0), rotating to 90° (face Hive from bottom)
     fun blueAltToOppositePaths(): List<Path> {
-        val p1 = poseFactory.of(120.0, blueAltIntermediateTarget.y(), 90.0) 
-        val p2 = poseFactory.of(120.0, blueAprilTagStartPose.y(), 90.0)
+        val p1 = poseFactory.of(120.0, blueAltIntermediateTarget.y(), 270.0) 
+        val p2 = poseFactory.of(120.0, 19.0, 270.0)
+        val p3 = poseFactory.of(89.0, 19.0, 90.0)
         return listOf(
-            Paths.line(blueAltIntermediateTarget, p1).linear(Math.toRadians(105.0), Math.toRadians(90.0)),
-            Paths.line(p1, p2).constant(Math.toRadians(90.0)),
-            Paths.line(p2, blueAprilTagStartPose).linear(Math.toRadians(90.0), Math.toRadians(270.0))
+            Paths.line(blueAltIntermediateTarget, p1).linear(Math.toRadians(245.0), Math.toRadians(270.0)),
+            Paths.line(p1, p2).constant(Math.toRadians(270.0)),
+            Paths.line(p2, p3).linear(Math.toRadians(270.0), Math.toRadians(90.0))
         )
     }
 
+    // Pull 3" off top wall (135 -> 132) and turn 25° toward Hive (270° -> 245°)
     fun blueAltInitialAlignPaths(): Path {
-        return Paths.line(blueAltStartPose, blueAltIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(105.0))
+        return Paths.line(blueAltStartPose, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
     }
 
     // =========================================================================
@@ -170,33 +214,46 @@ class PedroPaths {
     val parkPathSegment2: Path get() = Paths.line(parkPose1, parkPose2).constant(Math.toRadians(90.0))
     val parkPathSegment3: Path get() = Paths.line(parkPose2, parkEndPose).constant(Math.toRadians(90.0))
 
-    // Pure Orthogonal 3-Step Line Commands for Parking (100% Axis-Aligned, Zero Diagonal!)
-    fun createOrthogonalParkPath(fromPose: Pose, isBlueAlliance: Boolean = false): List<Path> {
-        return if (isBlueAlliance) {
-            val p1 = poseFactory.of(120.0, fromPose.y(), 270.0)
-            val p2 = poseFactory.of(120.0, 50.0, 270.0)
-            listOf(
-                // Step 1: Strafe East along X-axis to Column 5/6 Tile Seam (X=120.0") keeping 270°
-                Paths.line(fromPose, p1).constant(Math.toRadians(270.0)),
-                // Step 2: Drive to Blue Park Y level (Y=50.0") keeping 270°
-                Paths.line(p1, p2).constant(Math.toRadians(270.0)),
-                // Step 3: Slide East along X-axis into Blue Park (132.0, 50.0) keeping 270°
-                Paths.line(p2, blueParkEndPose).constant(Math.toRadians(270.0))
-            )
+    // Pure Orthogonal Line Commands for Parking (safely filters out zero-length segments)
+    fun createOrthogonalParkPath(fromPose: Pose, isBlueAlliance: Boolean = false, isOppositeAuto: Boolean = false): List<Path> {
+        val pathList = mutableListOf<Path>()
+        if (isBlueAlliance) {
+            val headingRad = fromPose.heading()
+            val targetParkY = if (isOppositeAuto) 20.0 else 50.0
+            val p1 = poseFactory.of(120.0, fromPose.y(), Math.toDegrees(headingRad))
+            val p2 = poseFactory.of(120.0, targetParkY, Math.toDegrees(headingRad))
+            val parkPose = if (isOppositeAuto) blueOppositeParkEndPose else blueParkEndPose
+
+            if (Math.abs(fromPose.x() - 120.0) > 0.5) {
+                pathList.add(Paths.line(fromPose, p1).constant(headingRad))
+            }
+            val startYForStep2 = if (pathList.isNotEmpty()) p1 else fromPose
+            if (Math.abs(startYForStep2.y() - targetParkY) > 0.5) {
+                pathList.add(Paths.line(startYForStep2, p2).constant(headingRad))
+            }
+            val startForStep3 = if (Math.abs(startYForStep2.y() - targetParkY) > 0.5) p2 else startYForStep2
+            if (Math.abs(startForStep3.x() - parkPose.x()) > 0.5 || Math.abs(startForStep3.y() - parkPose.y()) > 0.5) {
+                pathList.add(Paths.line(startForStep3, parkPose).constant(headingRad))
+            }
         } else {
             val headingRad = fromPose.heading()
-            val targetY = if (fromPose.y() > 100.0) 94.0 else fromPose.y()
-            val p1 = poseFactory.of(24.0, targetY, Math.toDegrees(headingRad))
-            val p2 = poseFactory.of(24.0, 94.0, Math.toDegrees(headingRad))
-            val finalParkPose = poseFactory.of(12.0, 94.0, Math.toDegrees(headingRad))
-            listOf(
-                // Step 1: Pure West Strafe along X-axis to Column 1/2 Tile Seam (X=24.0") maintaining current heading
-                Paths.line(fromPose, p1).constant(headingRad),
-                // Step 2: Pure Drive along Y-axis to Red Park (Y=94.0") maintaining current heading
-                Paths.line(p1, p2).constant(headingRad),
-                // Step 3: Pure West Slide along X-axis into Red Park (12.0, 94.0) maintaining current heading
-                Paths.line(p2, finalParkPose).constant(headingRad)
-            )
+            val targetParkY = if (isOppositeAuto) 124.0 else 94.0
+            val p1 = poseFactory.of(24.0, fromPose.y(), Math.toDegrees(headingRad))
+            val p2 = poseFactory.of(24.0, targetParkY, Math.toDegrees(headingRad))
+            val parkPose = if (isOppositeAuto) redOppositeParkEndPose else parkEndPose
+
+            if (Math.abs(fromPose.x() - 24.0) > 0.5) {
+                pathList.add(Paths.line(fromPose, p1).constant(headingRad))
+            }
+            val startYForStep2 = if (pathList.isNotEmpty()) p1 else fromPose
+            if (Math.abs(startYForStep2.y() - targetParkY) > 0.5) {
+                pathList.add(Paths.line(startYForStep2, p2).constant(headingRad))
+            }
+            val startForStep3 = if (Math.abs(startYForStep2.y() - targetParkY) > 0.5) p2 else startYForStep2
+            if (Math.abs(startForStep3.x() - parkPose.x()) > 0.5 || Math.abs(startForStep3.y() - parkPose.y()) > 0.5) {
+                pathList.add(Paths.line(startForStep3, parkPose).constant(headingRad))
+            }
         }
+        return pathList
     }
 }

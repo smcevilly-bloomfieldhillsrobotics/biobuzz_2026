@@ -42,8 +42,8 @@ class PedroAlgorithm : Algorithm {
         val robotPosVec = Vector2D.cartesian(robotPose.x(), robotPose.y())
         val targetPose: Pose = if (currentSeg != null) {
             val closestT = currentSeg.curve.closestParameter(robotPosVec)
-            // Lookahead along the curve by ~0.15 of parameter t (roughly 10-15 inches)
-            val lookaheadT = (closestT + 0.15).coerceIn(0.0, 1.0)
+            // Lookahead along the curve by ~0.08 parameter t (tight ~5-8 inch lookahead to avoid cutting corners)
+            val lookaheadT = (closestT + 0.08).coerceIn(0.0, 1.0)
             currentSeg.get(lookaheadT)
         } else {
             endPose
@@ -69,8 +69,25 @@ class PedroAlgorithm : Algorithm {
         val cosH = cos(robotPose.heading())
         val sinH = sin(robotPose.heading())
 
-        val fwdCmd = (dx * cosH + dy * sinH) * PedroConstants.TRANSLATIONAL_P
-        val strCmd = (-dx * sinH + dy * cosH) * PedroConstants.TRANSLATIONAL_P
+        // Calculate unit direction vector along the error
+        val errDist = hypot(dx, dy)
+        val dirX = if (errDist > 1e-4) dx / errDist else 0.0
+        val dirY = if (errDist > 1e-4) dy / errDist else 0.0
+
+        // Scale power proportionally to remaining distance to the path's endPose
+        // For distToEnd > 12", robot cruises at MAX_AUTO_POWER
+        // For distToEnd < 12", smoothly ramps down with a minimum crawl power of 0.20 to prevent stalling
+        val speedFactor = if (distToEnd > 12.0) {
+            PedroConstants.MAX_AUTO_POWER
+        } else {
+            (0.20 + (PedroConstants.MAX_AUTO_POWER - 0.20) * (distToEnd / 12.0))
+        }
+
+        val worldVx = dirX * speedFactor
+        val worldVy = dirY * speedFactor
+
+        val fwdCmd = worldVx * cosH + worldVy * sinH
+        val strCmd = -worldVx * sinH + worldVy * cosH
         val turnCmd = headingError * PedroConstants.HEADING_P
 
         return DrivePowers(

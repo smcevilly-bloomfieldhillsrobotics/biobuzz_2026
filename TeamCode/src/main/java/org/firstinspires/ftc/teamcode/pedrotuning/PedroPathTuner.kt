@@ -10,6 +10,7 @@ import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.paths.Path
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import org.firstinspires.ftc.teamcode.OdometrySubsystem
 import org.firstinspires.ftc.teamcode.RobotHardware
@@ -27,6 +28,7 @@ import kotlin.math.sin
  * - MAX_POWER
  */
 @Config
+@Disabled
 @Autonomous(name = "5. Pedro Path Feedback Tuner", group = "Pedro Tuning")
 class PedroPathTuner : LinearOpMode() {
 

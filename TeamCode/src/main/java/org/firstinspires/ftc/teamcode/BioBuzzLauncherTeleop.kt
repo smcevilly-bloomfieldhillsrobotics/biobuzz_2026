@@ -7,6 +7,7 @@ import com.pedropathing.revhub.drivetrains.Mecanum
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import kotlin.math.pow
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.pedropathing.drivetrain.DrivePowers
 import kotlin.math.abs
 import kotlin.math.sign
@@ -15,6 +16,7 @@ import kotlin.math.sign
  * A dedicated TeleOp mode focused exclusively on the Intake, Nectar Launcher, and Pollen Launcher subsystems
  * with full driving capability.
  */
+@Disabled
 @TeleOp(name = "BioBuzz Launcher Tuning", group = "Test")
 class BioBuzzLauncherTeleop : NextOpMode() {
 
@@ -31,19 +33,12 @@ class BioBuzzLauncherTeleop : NextOpMode() {
         pedroMecanum = robot.createPedroMecanum(hardwareMap)
         intakeLauncher = IntakeLauncherSubsystem(robot)
 
-        val dpadUpBinding = if (driver2.gamepad.id != -1) driver2.dpadUp else driver1.dpadUp
-        dpadUpBinding.onPress { intakeLauncher.adjustNectarLauncherVelocity(50.0) }
-        
-        val dpadDownBinding = if (driver2.gamepad.id != -1) driver2.dpadDown else driver1.dpadDown
-        dpadDownBinding.onPress { intakeLauncher.adjustNectarLauncherVelocity(-50.0) }
-        
-        val dpadRightBinding = if (driver2.gamepad.id != -1) driver2.dpadRight else driver1.dpadRight
-        dpadRightBinding.onPress { intakeLauncher.adjustPollenLauncherVelocity(50.0) }
-        
-        val dpadLeftBinding = if (driver2.gamepad.id != -1) driver2.dpadLeft else driver1.dpadLeft
-        dpadLeftBinding.onPress { intakeLauncher.adjustPollenLauncherVelocity(-50.0) }
+        driver2.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(50.0) }
+        driver2.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-50.0) }
+        driver2.dpadRight.onPress { intakeLauncher.adjustPollenLauncherVelocity(50.0) }
+        driver2.dpadLeft.onPress { intakeLauncher.adjustPollenLauncherVelocity(-50.0) }
 
-        telemetry.addData("Status", "Launcher Subsystem & Drivetrain Ready (1 or 2 Gamepads)")
+        telemetry.addData("Status", "Launcher Subsystem & Drivetrain Ready (Dedicated Controllers)")
         telemetry.update()
     }
 
@@ -66,12 +61,11 @@ class BioBuzzLauncherTeleop : NextOpMode() {
             pedroMecanum.stop()
         }
 
-        val isGamepad2Connected = driver2.gamepad.id != -1
-        val spinUpLaunchers = if (isGamepad2Connected) driver2.gamepad.a else (driver1.gamepad.a || driver1.gamepad.y)
-        val nectarLauncherTrigger = if (isGamepad2Connected) driver2.gamepad.right_trigger else driver1.gamepad.right_trigger
-        val pollenLauncherTrigger = if (isGamepad2Connected) driver2.gamepad.left_trigger else driver1.gamepad.left_trigger
-        val intakeForward = if (isGamepad2Connected) driver2.gamepad.right_bumper else driver1.gamepad.right_bumper
-        val intakeReverse = if (isGamepad2Connected) driver2.gamepad.left_bumper else driver1.gamepad.left_bumper
+        val spinUpLaunchers = driver2.gamepad.a
+        val nectarLauncherTrigger = driver2.gamepad.right_trigger
+        val pollenLauncherTrigger = driver2.gamepad.left_trigger
+        val intakeForward = driver2.gamepad.right_bumper
+        val intakeReverse = driver2.gamepad.left_bumper
         intakeLauncher.update(
             spinUpLaunchers,
             nectarLauncherTrigger,

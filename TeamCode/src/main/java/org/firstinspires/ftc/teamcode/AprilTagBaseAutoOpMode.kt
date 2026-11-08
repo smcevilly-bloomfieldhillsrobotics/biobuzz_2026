@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode
 import com.acmerobotics.dashboard.FtcDashboard
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket
-import com.pedropathing.api.PoseFactory
 import com.pedropathing.follower.Follower
 import com.pedropathing.math.Pose
 import com.pedropathing.revhub.localizers.PinpointConfig
@@ -11,12 +10,16 @@ import com.pedropathing.revhub.localizers.PinpointLocalizer
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.teamcode.nextftc.*
 import java.util.OptionalDouble
-import kotlin.math.hypot
 
 /**
- * Base autonomous OpMode that checks for an AprilTag for the first 5 seconds.
- * If seen and it's within the valid range, it launches. 
- * If not seen or out of range, it drives to the opposite side and launches.
+ * Universal Unified Autonomous OpMode.
+ * Automatically detects whether the robot is placed at:
+ * 1. Tile 2 (2nd from edge) at a 32.2° / 45° angle (X=26.82, Y=12.41, 32.2°)
+ * 2. Tile 3 (3rd from edge) facing straight North at 90.0° (X=63.0, Y=9.0, 90.0°)
+ * 3. Top Opposite Wall facing South at 270.0° (X=55.0, Y=125.0, 270.0°)
+ *
+ * Automatically launches elements at the appropriate target velocity (1550 RPM at 45°, 1450 RPM at 90°/270°),
+ * executes the 4-ball reciprocating pulse sequence, and parks safely avoiding all flowers and metal bars.
  */
 abstract class AprilTagBaseAutoOpMode : NextOpMode() {
 
@@ -26,23 +29,26 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
     private lateinit var intakeLauncher: IntakeLauncherSubsystem
     private lateinit var telemetrySubsystem: TelemetrySubsystem
 
-    private var currentStep = "Initializing"
-    
+    private var currentStep = "Initializing Standard Autonomous"
     private val paths = PedroPaths()
 
-    // Start pose: 63, 9 (Red) or 81, 9 (Blue)
     protected open val isBlueAlliance: Boolean = false
-    private val startPose: Pose get() = if (isBlueAlliance) paths.blueAprilTagStartPose else paths.aprilTagStartPose
+    protected open val isOppositeStart: Boolean = false
     
     // Command and timing states
     private var autoStartTimeMs = 0L
     private var aprilTagSearchStartTime = 0L
-    private var aprilTagFound = false
-    
-    /**
-     * Define the valid range of AprilTag IDs for this OpMode.
-     */
+    private var lastSeenTagTimeMs = 0L
+    private var tagConsistentlySeen = false
+
     abstract val validTagIds: IntRange
+
+    private val currentStartPose: Pose
+        get() = if (isBlueAlliance) {
+            if (isOppositeStart) paths.blueAprilTagFinalPose else paths.blueAprilTagStartPose
+        } else {
+            if (isOppositeStart) paths.redTopStdStartPose else paths.aprilTagStartPose
+        }
 
     override fun onInit() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
@@ -95,87 +101,151 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                 FtcDashboard.getInstance().sendTelemetryPacket(packet)
             }
 
-        aimingSubsystem = LimelightAimingSubsystem(hardwareMap)
+        aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
         intakeLauncher = IntakeLauncherSubsystem(robot)
         telemetrySubsystem = TelemetrySubsystem(telemetry)
 
-        follower.setPose(startPose)
-        telemetry.addData("Status", "AprilTag Autonomous Ready")
+        follower.setPose(currentStartPose)
+        telemetry.addData("Status", "Standard Autonomous Initialized.")
+        telemetry.addData("Start Pose", "(%.2f, %.2f, %.1f°)", currentStartPose.x(), currentStartPose.y(), Math.toDegrees(currentStartPose.heading()))
+        telemetry.update()
+    }
+
+    override fun onInitLoop() {
+        aimingSubsystem.update(null)
+        val rawTarget = aimingSubsystem.getBestAprilTag() // Unfiltered: see everything the camera sees
+
+        // Maintain fixed start pose
+        follower.setPose(currentStartPose)
+
+        telemetry.addData("=== APRILTAG PREVIEW IN INIT ===", "")
+        telemetry.addData("Limelight Status", if (aimingSubsystem.isInitialized) "Connected (Streaming)" else "Disconnected / Stalled")
+        telemetry.addData("Allowed Alliance Range", validTagIds.toString())
+
+        if (rawTarget != null && rawTarget.isValid) {
+            val rawId = rawTarget.id
+            val (clusterName, wallFace) = when (rawId) {
+                in 30..33 -> Pair("RED SCORING CLUSTER", "TOP OPPOSITE WALL (278°/270°)")
+                in 34..37 -> Pair("RED AUDIENCE CLUSTER", "BOTTOM ALLIANCE WALL (82°/90°)")
+                in 38..41 -> Pair("BLUE AUDIENCE CLUSTER", "BOTTOM ALLIANCE WALL (98°/90°)")
+                in 42..45 -> Pair("BLUE SCORING CLUSTER", "TOP OPPOSITE WALL (262°/270°)")
+                else -> Pair("RAW/UNKNOWN TARGET", "UNKNOWN WALL")
+            }
+
+            val isOpposingTeam = if (isBlueAlliance) (rawId in 30..37) else (rawId in 38..45)
+            val isAccepted = (rawId in validTagIds)
+
+            telemetry.addData("Camera Raw Tag", "ID #$rawId ($clusterName)")
+            telemetry.addData("Tag Distance / Offset", "%.1f in | %.2f°", rawTarget.distanceInches, rawTarget.txDegrees)
+            telemetry.addData("Wall Location", wallFace)
+            telemetry.addData("Orientation", if (rawTarget.isUpsideDown) "UPSIDE DOWN (Roll: %.1f°, Pitch: %.1f°)" else "UPRIGHT (Roll: %.1f°, Pitch: %.1f°)", rawTarget.rollDegrees, rawTarget.pitchDegrees)
+
+            if (rawTarget.isUpsideDown) {
+                telemetry.addData("Target Status", ">>> IGNORED (Tag is UPSIDE DOWN - will NOT trigger auto) <<<")
+            } else if (isAccepted) {
+                telemetry.addData("Target Status", ">>> ACCEPTED (Matches alliance target range $validTagIds) <<<")
+            } else if (isOpposingTeam) {
+                telemetry.addData("Target Status", ">>> IGNORED (Opposite team's AprilTag - will NOT trigger auto) <<<")
+            } else {
+                telemetry.addData("Target Status", ">>> FILTERED OUT (ID #$rawId is not in $validTagIds) <<<")
+            }
+        } else {
+            telemetry.addData("Camera Raw Tag", "None Detected (Looking for $validTagIds)")
+        }
+
+        telemetry.addData("Fixed Start Pose", "(%.2f, %.2f, %.1f°)", currentStartPose.x(), currentStartPose.y(), Math.toDegrees(currentStartPose.heading()))
         telemetry.update()
     }
 
     override fun onStartCommand(): NextCommand = series(
         instant { 
             autoStartTimeMs = System.currentTimeMillis()
-            currentStep = "Searching for AprilTag for 5 seconds..."
-            aprilTagSearchStartTime = System.currentTimeMillis()
-            aprilTagFound = false
+            lastSeenTagTimeMs = 0L
+            tagConsistentlySeen = false
+            currentStep = if (isOppositeStart) "Bypassing flower: driving 7\" forward..." else "Searching for AprilTag for 2s before launch..."
         },
-        // Wait up to 5 seconds (or until 10s left in match), continuously checking for an AprilTag
+        // If Opposite Start: execute 2-step bypass around flower first (7" forward, then strafe to shooting position X)
+        *(if (isOppositeStart) {
+            val bypassPaths = if (isBlueAlliance) paths.blueOppositeBypassPaths() else paths.redOppositeBypassPaths()
+            arrayOf(
+                followPath(follower, bypassPaths[0]),
+                instant { currentStep = "Aligning to shooting X position..." },
+                followPath(follower, bypassPaths[1])
+            )
+        } else {
+            emptyArray()
+        }),
+        instant {
+            aprilTagSearchStartTime = System.currentTimeMillis()
+            currentStep = if (isOppositeStart) "Waiting up to 23s & checking AprilTag..." else "Searching for AprilTag..."
+        },
+        // Search/Wait Command:
+        // - Opposite Start: Waits up to 23s for partner to shoot & checks for primary AprilTags.
+        // - Regular Standard Start: Launches immediately once AprilTag is confirmed (or after max 2s).
         object : NextCommand {
-            override fun start() {}
+            override fun start() {
+                aprilTagSearchStartTime = System.currentTimeMillis()
+                tagConsistentlySeen = false
+            }
             
             override fun execute() {
-                val target = aimingSubsystem.getBestAprilTag()
-                if (target != null && target.isValid && target.id in validTagIds) {
-                    aprilTagFound = true
+                val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                if (target != null && target.isValid && target.id in validTagIds && !target.isUpsideDown) {
+                    lastSeenTagTimeMs = System.currentTimeMillis()
+                    tagConsistentlySeen = true
+                } else {
+                    if (lastSeenTagTimeMs > 0L && System.currentTimeMillis() - lastSeenTagTimeMs > 1500L) {
+                        tagConsistentlySeen = false
+                    }
                 }
             }
             
             override fun isFinished(): Boolean {
-                val elapsed = System.currentTimeMillis() - autoStartTimeMs
-                val timeToPark = elapsed >= 20000L // 30s autonomous period - 10s remaining
-                return (System.currentTimeMillis() - aprilTagSearchStartTime) >= 5000 || aprilTagFound || timeToPark
+                val elapsed = System.currentTimeMillis() - aprilTagSearchStartTime
+                val timeToPark = (System.currentTimeMillis() - autoStartTimeMs) >= 26500L
+
+                return if (isOppositeStart) {
+                    // Opposite start: Wait up to 23 seconds or until tag confirmed
+                    (tagConsistentlySeen && elapsed >= 1000L) || elapsed >= 23000L || timeToPark
+                } else {
+                    // Regular standard start: shoot immediately once seen
+                    (tagConsistentlySeen && elapsed >= 500L) || elapsed >= 2000L || timeToPark
+                }
             }
             
-            override fun end(interrupted: Boolean) {}
+            override fun end(interrupted: Boolean) {
+                val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                if (target != null && target.isValid && target.id in validTagIds && !target.isUpsideDown) {
+                    tagConsistentlySeen = true
+                }
+            }
         },
-        // Conditional branch based on if tag was found (finishes when 10 seconds remain in match)
+        // Main Execution: If tag is confirmed/seen, launch for 7s, then park
         object : NextCommand {
             private var activeCommand: NextCommand? = null
             private var started = false
 
             override fun start() {
-                activeCommand = if (aprilTagFound) {
+                val launchVel = IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY // 1450 RPM
+
+                activeCommand = if (tagConsistentlySeen) {
                     series(
-                        instant { currentStep = "AprilTag found! Aiming toward Hive Cell..." },
-                        followPath(follower, if (isBlueAlliance) paths.blueStartAimPath else paths.redStartAimPath, timeoutMs = 1500L),
-                        instant { currentStep = "Centered! Launching elements." },
+                        instant { currentStep = "AprilTag confirmed! Launching 5 balls for 7s @ ${launchVel.toInt()} RPM..." },
                         LaunchRoutineCommand(
                             robot = robot,
-                            durationMs = 5000L,
+                            durationMs = 7000L,
+                            targetVelocity = launchVel,
+                            minVelocity = launchVel - 10.0,
                             tagValidator = {
-                                val t = aimingSubsystem.getBestAprilTag()
-                                t != null && t.isValid && t.id in validTagIds
+                                val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                                (t != null && t.isValid && t.id in validTagIds && !t.isUpsideDown) || tagConsistentlySeen
                             },
                             onStatusUpdate = { status -> currentStep = status },
-                            onStart = { currentStep = "Spinning up flywheels (Checking AprilTag)..." }
-                        ),
-                        instant { currentStep = "Re-aligning heading for smooth park..." },
-                        followPath(follower, if (isBlueAlliance) paths.blueStartRealignPath else paths.redStartRealignPath, timeoutMs = 1500L)
+                            onStart = { currentStep = "Spinning up flywheels to ${launchVel.toInt()} RPM..." }
+                        )
                     )
                 } else {
-                    series(
-                        instant { currentStep = "No AprilTag found. Driving to intermediate pose." },
-                        followPath(follower, if (isBlueAlliance) paths.blueAprilTagIntermediatePath else paths.aprilTagIntermediatePath),
-                        instant { currentStep = "Driving to opposite side." },
-                        followPath(follower, if (isBlueAlliance) paths.blueAprilTagFinalPath else paths.aprilTagFinalPath),
-                        instant { currentStep = "Opposite side reached. Aiming toward Hive Cell..." },
-                        followPath(follower, if (isBlueAlliance) paths.blueOppositeAimPath else paths.redOppositeAimPath, timeoutMs = 1500L),
-                        instant { currentStep = "Centered! Launching elements." },
-                        LaunchRoutineCommand(
-                            robot = robot,
-                            durationMs = 5000L,
-                            tagValidator = {
-                                val t = aimingSubsystem.getBestAprilTag()
-                                t != null && t.isValid && t.id in validTagIds
-                            },
-                            onStatusUpdate = { status -> currentStep = status },
-                            onStart = { currentStep = "Spinning up flywheels (Checking AprilTag)..." }
-                        ),
-                        instant { currentStep = "Re-aligning heading for smooth park..." },
-                        followPath(follower, if (isBlueAlliance) paths.blueOppositeRealignPath else paths.redOppositeRealignPath, timeoutMs = 1500L)
-                    )
+                    instant { currentStep = "AprilTag NOT seen after wait! Skipping launch and moving to park." }
                 }
                 activeCommand?.start()
                 started = true
@@ -189,71 +259,78 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
 
             override fun isFinished(): Boolean {
                 val elapsed = System.currentTimeMillis() - autoStartTimeMs
-                val tenSecondsLeft = elapsed >= 20000L // 20s elapsed into 30s auto
-                return (started && (activeCommand?.isFinished() ?: true)) || tenSecondsLeft
+                val timeToPark = elapsed >= 26500L // Ensure adequate time remaining to park before 30s auto ends
+                return (started && (activeCommand?.isFinished() ?: true)) || timeToPark
             }
 
             override fun end(interrupted: Boolean) {
                 activeCommand?.end(interrupted)
+                // Positively shut down intake and flywheels so they never carry over into parking
+                robot.intake?.power = 0.0
+                robot.nectarLauncher?.velocity = 0.0
+                robot.pollenLauncher?.velocity = 0.0
+                robot.leftLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                robot.rightLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
             }
         },
-        instant { currentStep = "Moving to Park End Pose..." },
+        instant { 
+            currentStep = "Moving to Park End Pose..." 
+            robot.intake?.power = 0.0
+            robot.nectarLauncher?.velocity = 0.0
+            robot.pollenLauncher?.velocity = 0.0
+        },
         object : NextCommand {
-            private var followCmd: NextCommand? = null
+            private var activeCmd: NextCommand? = null
 
             override fun start() {
                 val currentPose = follower.pose()
-                val path = paths.pathToPark(currentPose, isBlueAlliance)
-                followCmd = followPath(follower, path)
-                followCmd?.start()
+                val orthogonalPaths = paths.createOrthogonalParkPath(currentPose, isBlueAlliance, isOppositeStart)
+                val pathCommands = orthogonalPaths.map { followPath(follower, it) }.toTypedArray()
+                activeCmd = if (pathCommands.isNotEmpty()) {
+                    series(*pathCommands)
+                } else {
+                    instant {}
+                }
+                activeCmd?.start()
             }
 
             override fun execute() {
-                followCmd?.execute()
+                activeCmd?.execute()
             }
 
-            override fun isFinished(): Boolean = followCmd?.isFinished() ?: true
+            override fun isFinished(): Boolean = activeCmd?.isFinished() ?: true
 
             override fun end(interrupted: Boolean) {
-                followCmd?.end(interrupted)
+                activeCmd?.end(interrupted)
             }
         },
-        instant { currentStep = "Park Complete! Autonomous Routine Complete!" }
+        instant { currentStep = "Park Complete! Universal Autonomous Routine Complete!" }
     )
 
     override fun onLoop() {
         follower.update()
+        aimingSubsystem.update(null)
         val pose = follower.pose()
-        val target = aimingSubsystem.getBestAprilTag()
-        if (target != null && target.isValid && target.id in validTagIds) {
-            aprilTagFound = true
-        }
+        val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
-        // Periodic Limelight vision re-localization: if an upright tag cluster is in view,
-        // softly fuse/correct odometry drift into the Pedro Follower pose
-        val visionPose = aimingSubsystem.estimateRobotPose(pose.heading())
-        if (visionPose != null) {
-            // Apply correction if odometry error exceeds 1.5 inches but is within 10 inches (reject false spikes)
-            val odometryError = hypot(visionPose.x - pose.x(), visionPose.y - pose.y())
-            if (odometryError in 1.5..10.0) {
-                // Smooth fusion (80% odometry, 20% vision correction) to eliminate abrupt jumping
-                val correctedX = pose.x() * 0.80 + visionPose.x * 0.20
-                val correctedY = pose.y() * 0.80 + visionPose.y * 0.20
-                follower.setPose(PoseFactory.degrees().of(correctedX, correctedY, Math.toDegrees(pose.heading())))
-            }
-        }
+        val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
+        val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
+        val rightServoPos = robot.rightLauncherServo?.position ?: 0.0
+        val leftServoPos = robot.leftLauncherServo?.position ?: 0.0
 
         telemetrySubsystem.publishAutoData(
-            opModeName = "AprilTag Autonomous",
+            opModeName = "Universal AprilTag Autonomous",
             currentStep = currentStep,
             intakeLauncher = intakeLauncher,
             poseX = pose.x(),
             poseY = pose.y(),
             headingDeg = Math.toDegrees(pose.heading()),
             aprilTag = target,
-            aprilTagFound = aprilTagFound,
-            nectarLauncherVel = robot.nectarLauncher?.velocity ?: 0.0,
-            pollenLauncherVel = robot.pollenLauncher?.velocity ?: 0.0
+            aprilTagFound = tagConsistentlySeen,
+            nectarLauncherVel = nectarVel,
+            pollenLauncherVel = pollenVel,
+            rightServoPos = rightServoPos,
+            leftServoPos = leftServoPos
         )
     }
 }

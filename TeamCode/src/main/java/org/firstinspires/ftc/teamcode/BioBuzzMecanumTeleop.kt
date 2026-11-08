@@ -32,8 +32,8 @@ class BioBuzzMecanumTeleop : NextOpMode() {
 
     private lateinit var controls: DriverControls
 
-    // Field-centric vs Robot-centric toggle
-    private var fieldCentric = true
+    // Drive mode locked permanently to Robot-Centric
+    private val fieldCentric = false
 
     override fun onInit() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
@@ -47,45 +47,24 @@ class BioBuzzMecanumTeleop : NextOpMode() {
 
         intakeLauncher = IntakeLauncherSubsystem(robot)
         odometry = OdometrySubsystem(robot)
-        aimingSubsystem = LimelightAimingSubsystem(hardwareMap)
+        aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
         telemetrySubsystem = TelemetrySubsystem(telemetry)
         controls = DriverControls(driver1, driver2)
 
         odometry.resetPosition(0.0, 0.0, 0.0)
 
-        // Bind driver controls to NextGamepad events via DriverControls
+        // Bind driver controls (standard competition: velocity tuning disabled)
         controls.bind(
-            onToggleFieldCentric = { fieldCentric = !fieldCentric },
-            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
-            onNectarVelocityUp = { intakeLauncher.adjustNectarLauncherVelocity(50.0) },
-            onNectarVelocityDown = { intakeLauncher.adjustNectarLauncherVelocity(-50.0) },
-            onPollenVelocityUp = { intakeLauncher.adjustPollenLauncherVelocity(50.0) },
-            onPollenVelocityDown = { intakeLauncher.adjustPollenLauncherVelocity(-50.0) },
-            onPulseDurationUp = { intakeLauncher.adjustPulseDuration(5L) },
-            onPulseDurationDown = { intakeLauncher.adjustPulseDuration(-5L) },
-            onLaunchPositionUp = { intakeLauncher.adjustLaunchPosition(0.05) },
-            onLaunchPositionDown = { intakeLauncher.adjustLaunchPosition(-0.05) }
+            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) }
         )
 
-        telemetry.addData("Status", "Pedro Mecanum TeleOp Initialized")
+        telemetry.addData("Status", "Pedro Mecanum TeleOp Initialized (Competition Mode)")
         telemetry.update()
     }
 
     override fun onLoop() {
         val powers = controls.drivePowers
-        
-        if (fieldCentric) {
-            val headingRad = Math.toRadians(odometry.heading)
-            val cosH = cos(headingRad)
-            val sinH = sin(headingRad)
-
-            val robotFwd = powers.forward() * cosH + powers.strafe() * sinH
-            val robotStr = -powers.forward() * sinH + powers.strafe() * cosH
-
-            pedroMecanum.drive(DrivePowers(robotFwd, robotStr, powers.turn()), true)
-        } else {
-            pedroMecanum.drive(powers, true)
-        }
+        pedroMecanum.drive(powers, true)
 
         // Driver 2: Dual Launcher & Intake controls
         intakeLauncher.update(
