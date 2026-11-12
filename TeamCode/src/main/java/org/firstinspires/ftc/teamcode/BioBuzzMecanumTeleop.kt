@@ -2,35 +2,35 @@ package org.firstinspires.ftc.teamcode
 
 import com.acmerobotics.dashboard.FtcDashboard
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
-import com.acmerobotics.dashboard.telemetry.TelemetryPacket
-import com.pedropathing.drivetrain.DrivePowers
+import com.pedropathing.follower.Follower
 import com.pedropathing.revhub.drivetrains.Mecanum
+import com.pedropathing.revhub.localizers.PinpointConfig
+import com.pedropathing.revhub.localizers.PinpointLocalizer
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlin.math.pow
-
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
+import java.util.Locale
+import java.util.OptionalDouble
 import kotlin.math.abs
-import kotlin.math.sign
 
 /**
  * BioBuzz Mecanum TeleOp powered directly by Pedro Pathing's Mecanum Drivetrain & Pinpoint Odometry.
- * Features full holonomic movement (forward, strafe, turn) and optional field-centric drive.
+ * Features full manual driving, and press 'X' for automated shoot -> (0, 0) intake -> shoot sequence.
  */
 @TeleOp(name = "BioBuzz Mecanum Teleop (Pedro)", group = "StarterBot")
 class BioBuzzMecanumTeleop : NextOpMode() {
 
     private val robot = RobotHardware()
     private lateinit var pedroMecanum: Mecanum
+    private lateinit var follower: Follower
     private lateinit var intakeLauncher: IntakeLauncherSubsystem
     private lateinit var odometry: OdometrySubsystem
     private lateinit var telemetrySubsystem: TelemetrySubsystem
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
 
     private lateinit var controls: DriverControls
+    private val paths = PedroPaths()
+    private var autoStatusMessage = "Manual Control"
 
     // Drive mode locked permanently to Robot-Centric
     private val fieldCentric = false
@@ -45,6 +45,20 @@ class BioBuzzMecanumTeleop : NextOpMode() {
 
         pedroMecanum = robot.createPedroMecanum(hardwareMap)
 
+        val pinpointLocalizer = PinpointLocalizer(hardwareMap, PinpointConfig { c ->
+            c.name.set(PedroConstants.PINPOINT_DEVICE_NAME)
+            c.xPodDirection.set(PedroConstants.X_POD_DIRECTION)
+            c.yPodDirection.set(PedroConstants.Y_POD_DIRECTION)
+            c.xPodOffset.set(PedroConstants.X_POD_OFFSET_MM)
+            c.yPodOffset.set(PedroConstants.Y_POD_OFFSET_MM)
+            c.offsetUnits.set(DistanceUnit.MM)
+            if (PedroConstants.USE_CUSTOM_TICKS_PER_INCH) {
+                c.ticksPerUnit.set(OptionalDouble.of(PedroConstants.CUSTOM_TICKS_PER_INCH))
+                c.encoderResolutionUnit.set(DistanceUnit.INCH)
+            }
+        })
+        follower = Follower(pinpointLocalizer, pedroMecanum, PedroAlgorithm())
+
         intakeLauncher = IntakeLauncherSubsystem(robot)
         odometry = OdometrySubsystem(robot)
         aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
@@ -53,27 +67,70 @@ class BioBuzzMecanumTeleop : NextOpMode() {
 
         odometry.resetPosition(0.0, 0.0, 0.0)
 
-        // Bind driver controls (standard competition: velocity tuning disabled)
+        // Bind driver controls:
+        // - Back: Reset Odometry
+        // - 'X': Trigger automated Shoot -> (0, 0) Corner Intake -> Shoot sequence
+        // - 'B': Cancel automated sequence & return to manual control
         controls.bind(
-            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) }
+            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
+            onTriggerCornerSequence = {
+                if (!isCommandActive) {
+                    val cmd = TeleopCornerIntakeShootCommand.create(
+                        follower = follower,
+                        robot = robot,
+                        aimingSubsystem = aimingSubsystem,
+                        paths = paths,
+                        onStatusUpdate = { autoStatusMessage = it }
+                    )
+                    scheduleCommand(cmd)
+                }
+            },
+            onCancelAutoSequence = {
+                if (isCommandActive) {
+                    cancelActiveCommand()
+                    autoStatusMessage = "Auto sequence canceled! Manual Control"
+                    robot.intake?.power = 0.0
+                    robot.nectarLauncher?.velocity = 0.0
+                    robot.pollenLauncher?.velocity = 0.0
+                }
+            }
         )
 
-        telemetry.addData("Status", "Pedro Mecanum TeleOp Initialized (Competition Mode)")
+        telemetry.addData("Status", "Pedro Mecanum TeleOp Initialized")
+        telemetry.addData("Auto Trigger", "Gamepad 1 'X' = Corner Sequence | 'B' = Cancel")
         telemetry.update()
     }
 
     override fun onLoop() {
-        val powers = controls.drivePowers
-        pedroMecanum.drive(powers, true)
+        follower.update()
+        aimingSubsystem.update(null)
+        val aprilTag = aimingSubsystem.getBestAprilTag()
 
-        // Driver 2: Dual Launcher & Intake controls
-        intakeLauncher.update(
-            controls.spinUpLaunchers,
-            controls.nectarLauncherTrigger,
-            controls.pollenLauncherTrigger,
-            controls.intakeForward,
-            controls.intakeReverse
-        )
+        // If automated sequence is executing, let follower control drive powers;
+        // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LT/LB).
+        if (!isCommandActive) {
+            val powers = controls.getDrivePowersWithAutoAim(aprilTag?.txDegrees, aprilTag?.isValid == true)
+            pedroMecanum.drive(powers, true)
+
+            // Driver 2: Dual Launcher & Intake controls
+            intakeLauncher.update(
+                controls.spinUpLaunchers,
+                controls.nectarLauncherTrigger,
+                controls.pollenLauncherTrigger,
+                controls.intakeForward,
+                controls.intakeReverse
+            )
+        } else {
+            // Cancel auto routine if driver pushes sticks significantly
+            val p = controls.drivePowers
+            if (abs(p.forward()) > 0.3 || abs(p.strafe()) > 0.3 || abs(p.turn()) > 0.3) {
+                cancelActiveCommand()
+                autoStatusMessage = "Manual override by driver sticks! Manual Control"
+                robot.intake?.power = 0.0
+                robot.nectarLauncher?.velocity = 0.0
+                robot.pollenLauncher?.velocity = 0.0
+            }
+        }
 
         // Update Odometry and stream telemetry to FTC Dashboard
         val wheelPowers = pedroMecanum.wheelPowers
@@ -82,10 +139,16 @@ class BioBuzzMecanumTeleop : NextOpMode() {
         val blPower = if (wheelPowers.size > 2) wheelPowers[2] else 0.0
         val brPower = if (wheelPowers.size > 3) wheelPowers[3] else 0.0
 
-        // Limelight AprilTag Detection & Motor aiming
-        aimingSubsystem.update(null)
-        val aprilTag = aimingSubsystem.getBestAprilTag()
-        
+        val aimStatus = if (controls.isAutoAimRequested && aprilTag != null && aprilTag.isValid) {
+            String.format(Locale.US, "ACTIVE LOCKED (tx: %.1f°)", aprilTag.txDegrees)
+        } else if (controls.isAutoAimRequested) {
+            "ACTIVE (Searching for Tag...)"
+        } else {
+            "READY (Hold LT / LB)"
+        }
+
+        telemetry.addData("Auto-Aim Assist (Option A)", aimStatus)
+        telemetry.addData("Auto Routine Status", autoStatusMessage)
         telemetrySubsystem.publishBioBuzzTeleopData(
             fieldCentric,
             intakeLauncher,
@@ -98,9 +161,4 @@ class BioBuzzMecanumTeleop : NextOpMode() {
             robot.pollenLauncherServo?.position ?: 0.0
         )
     }
-
-
-
-    // We cannot override stop in NextOpMode because LinearOpMode stop is final
-
 }

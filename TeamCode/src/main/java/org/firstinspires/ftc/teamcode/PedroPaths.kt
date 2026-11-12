@@ -48,11 +48,42 @@ class PedroPaths {
     val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.0, 270.0)
     val redOppositeShootPose: Pose = poseFactory.of(55.0, 128.0, 270.0) // 7" forward (Y=128), X=55
 
+    // Destination at (0, 0) corner: robot 18x18, center at X=10.5, Y=10.5 gives 1.5" wall buffer
+    val originCornerPose: Pose = poseFactory.of(10.5, 10.5, 270.0)
+
     fun redOppositeBypassPaths(): List<Path> {
         val p1 = poseFactory.of(63.0, 128.0, 270.0) // Forward 7" to Y=128
         return listOf(
             Paths.line(redTopStdStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, redOppositeShootPose).constant(Math.toRadians(270.0))
+        )
+    }
+
+    /**
+     * Orthogonal trajectory from shooting position through Tile 7 to the (0, 0) corner.
+     * Stays at 270° angle throughout the entire movement.
+     */
+    fun shootToOriginCornerPaths(fromPose: Pose): List<Path> {
+        val p1 = poseFactory.of(14.0, fromPose.y(), 270.0) // Strafe to safe corridor (Tile 25/19)
+        val p2 = poseFactory.of(14.0, 36.0, 270.0)        // Drive South through Tile 7
+        return listOf(
+            Paths.line(fromPose, p1).constant(Math.toRadians(270.0)),
+            Paths.line(p1, p2).constant(Math.toRadians(270.0)),
+            Paths.line(p2, originCornerPose).linear(fromPose.heading(), Math.toRadians(270.0))
+        )
+    }
+
+    /**
+     * Orthogonal return trajectory from the (0, 0) corner back through Tile 7 to shooting position.
+     * Stays at 270° angle throughout the entire movement.
+     */
+    fun originCornerToShootPaths(targetShootPose: Pose): List<Path> {
+        val p1 = poseFactory.of(14.0, 36.0, 270.0)        // Pull out of corner through Tile 7
+        val p2 = poseFactory.of(14.0, targetShootPose.y(), 270.0) // Drive North to shooting Y
+        return listOf(
+            Paths.line(originCornerPose, p1).constant(Math.toRadians(270.0)),
+            Paths.line(p1, p2).constant(Math.toRadians(270.0)),
+            Paths.line(p2, targetShootPose).linear(Math.toRadians(270.0), targetShootPose.heading())
         )
     }
 

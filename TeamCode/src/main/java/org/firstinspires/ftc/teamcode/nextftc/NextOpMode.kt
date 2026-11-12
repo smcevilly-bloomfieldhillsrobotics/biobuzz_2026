@@ -77,6 +77,30 @@ abstract class NextOpMode : LinearOpMode() {
         clearSubsystems()
     }
 
+    /**
+     * Schedules a command to run asynchronously during TeleOp or Auto.
+     * Cancels any previously running command.
+     */
+    fun scheduleCommand(command: NextCommand) {
+        activeCommand?.end(true)
+        activeCommand = command
+        activeCommand?.start()
+    }
+
+    /**
+     * Cancels any currently executing command.
+     */
+    fun cancelActiveCommand() {
+        activeCommand?.end(true)
+        activeCommand = null
+    }
+
+    /**
+     * Returns true if an automated command is currently executing.
+     */
+    val isCommandActive: Boolean
+        get() = activeCommand != null
+
     open fun onInit() {}
     open fun onInitLoop() {}
     open fun onStartCommand(): NextCommand? = null

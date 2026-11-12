@@ -1,0 +1,119 @@
+package org.firstinspires.ftc.teamcode
+
+import com.pedropathing.follower.Follower
+import com.pedropathing.math.Pose
+import org.firstinspires.ftc.teamcode.nextftc.*
+
+/**
+ * Creates an automated sequence for TeleOp:
+ * 1. Fires at AprilTag target with distance-scaled RPM.
+ * 2. Drives through Tile 7 to the (0, 0) corner (10.5, 10.5) keeping 270° angle.
+ * 3. Runs intake for 2 seconds at the corner.
+ * 4. Drives back through Tile 7 to the shoot position at 270°.
+ * 5. Re-measures distance from the AprilTag and fires second load.
+ *
+ * Can be canceled at any time by pressing Gamepad 1 'B' or moving drive sticks.
+ */
+object TeleopCornerIntakeShootCommand {
+
+    fun create(
+        follower: Follower,
+        robot: RobotHardware,
+        aimingSubsystem: LimelightAimingSubsystem,
+        paths: PedroPaths,
+        validTagIds: IntRange = 30..45,
+        onStatusUpdate: ((String) -> Unit)? = null
+    ): NextCommand {
+        val shootPose = follower.pose()
+        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
+        val backToShootPaths = paths.originCornerToShootPaths(shootPose).map { followPath(follower, it) }
+
+        val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+        val distInches = bestTarget?.distanceInches ?: 36.0
+        val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+            IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+            distInches
+        )
+
+        return series(
+            // 1. Initial Launch Sequence (distance-scaled RPM)
+            instant {
+                onStatusUpdate?.invoke("TeleOp Auto: 1st Launch @ ${launchVel.toInt()} RPM (${distInches.toInt()}\")...")
+            },
+            LaunchRoutineCommand(
+                robot = robot,
+                durationMs = 4000L,
+                targetVelocity = launchVel,
+                minVelocity = launchVel - 15.0,
+                velocitySupplier = {
+                    val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                        IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                        t?.distanceInches ?: distInches
+                    )
+                },
+                tagValidator = { true },
+                onStatusUpdate = onStatusUpdate,
+                onStart = { onStatusUpdate?.invoke("Spinning up flywheels...") }
+            ),
+
+            // 2. Drive through Tile 7 to (0, 0) corner @ 270°
+            instant {
+                onStatusUpdate?.invoke("TeleOp Auto: Driving through Tile 7 to (0, 0) corner @ 270°...")
+                robot.intake?.power = 0.0
+                robot.nectarLauncher?.velocity = 0.0
+                robot.pollenLauncher?.velocity = 0.0
+            },
+            *toOriginPaths.toTypedArray(),
+
+            // 3. Intake at (0, 0) Corner for 2 seconds
+            instant {
+                onStatusUpdate?.invoke("TeleOp Auto: Collecting elements at (0, 0) corner...")
+                robot.intake?.power = 1.0
+            },
+            delay(2000L),
+            instant {
+                onStatusUpdate?.invoke("TeleOp Auto: Intake done! Returning to shoot position...")
+                robot.intake?.power = 0.0
+            },
+
+            // 4. Return through Tile 7 to shooting position @ 270°
+            instant {
+                onStatusUpdate?.invoke("TeleOp Auto: Returning through Tile 7 to shoot position @ 270°...")
+            },
+            *backToShootPaths.toTypedArray(),
+
+            // 5. Second Launch Sequence
+            instant {
+                val secondDist = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.distanceInches ?: distInches
+                val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                    secondDist
+                )
+                onStatusUpdate?.invoke("TeleOp Auto: 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
+            },
+            LaunchRoutineCommand(
+                robot = robot,
+                durationMs = 4000L,
+                targetVelocity = launchVel,
+                minVelocity = launchVel - 15.0,
+                velocitySupplier = {
+                    val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                        IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                        t?.distanceInches ?: distInches
+                    )
+                },
+                tagValidator = { true },
+                onStatusUpdate = onStatusUpdate,
+                onStart = { onStatusUpdate?.invoke("Spinning up flywheels for 2nd launch...") }
+            ),
+            instant {
+                robot.intake?.power = 0.0
+                robot.nectarLauncher?.velocity = 0.0
+                robot.pollenLauncher?.velocity = 0.0
+                onStatusUpdate?.invoke("TeleOp Auto Sequence Complete! Manual Control Restored.")
+            }
+        )
+    }
+}

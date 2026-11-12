@@ -40,15 +40,33 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         @JvmField var NECTAR_MIN_VELOCITY = 1540.0
 
         // Autonomous Target & Min Velocities
-        // Standard Auto: Nectar 1450 RPM, Pollen 1420 RPM
-        // Alt Auto (+50 RPM for distance/angle): Nectar 1500 RPM, Pollen 1470 RPM
-        @JvmField var AUTO_POLLEN_TARGET_VELOCITY = 1420.0
-        @JvmField var AUTO_POLLEN_MIN_VELOCITY = 1410.0
-        @JvmField var AUTO_NECTAR_TARGET_VELOCITY = 1450.0
-        @JvmField var AUTO_NECTAR_MIN_VELOCITY = 1440.0
+        // Linear curve: Pollen = 1250 @ 24", 1450 @ 48" (+200 ticks/sec per 24")
+        // Nectar = 1280 @ 24", 1480 @ 48" (+200 ticks/sec per 24")
+        @JvmField var AUTO_POLLEN_TARGET_VELOCITY = 1250.0
+        @JvmField var AUTO_POLLEN_MIN_VELOCITY = 1235.0
+        @JvmField var AUTO_NECTAR_TARGET_VELOCITY = 1280.0
+        @JvmField var AUTO_NECTAR_MIN_VELOCITY = 1265.0
 
-        @JvmField var ALT_AUTO_POLLEN_TARGET_VELOCITY = 1470.0
-        @JvmField var ALT_AUTO_NECTAR_TARGET_VELOCITY = 1500.0
+        // Reference distance for distance-based velocity scaling
+        @JvmField var BASE_DISTANCE_INCHES = 24.0
+        // Velocity scales +200 ticks/sec for every 24 inches of distance
+        @JvmField var VELOCITY_STEP_TICKS = 200.0
+        @JvmField var DISTANCE_SCALE_STEP_INCHES = 24.0
+
+        /**
+         * Calculates scaled launcher target velocity based on distance from AprilTag.
+         * Linear curve: exactly 1250 at 24" and 1450 at 48" (+200 ticks/sec per 24" / ~8.33 ticks/sec per inch).
+         */
+        @JvmStatic
+        fun getDistanceScaledVelocity(baseVelocityAt24Inches: Double, distanceInches: Double): Double {
+            if (distanceInches <= 0.0) return baseVelocityAt24Inches
+            val slope = VELOCITY_STEP_TICKS / DISTANCE_SCALE_STEP_INCHES // 200 / 24 = 8.333 ticks/sec per inch
+            val vel = baseVelocityAt24Inches + (distanceInches - BASE_DISTANCE_INCHES) * slope
+            return vel.coerceIn(1000.0, 2400.0)
+        }
+
+        @JvmField var ALT_AUTO_POLLEN_TARGET_VELOCITY = 1300.0
+        @JvmField var ALT_AUTO_NECTAR_TARGET_VELOCITY = 1330.0
 
         @JvmField var SERVO_PULSE_DURATION_MS = 200L // 200 milliseconds (0.2s)
         

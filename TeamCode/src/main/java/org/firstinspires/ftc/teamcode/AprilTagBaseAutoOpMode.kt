@@ -220,32 +220,99 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                 }
             }
         },
-        // Main Execution: If tag is confirmed/seen, launch for 7s, then park
+        // Main Execution: If tag confirmed, launch elements, drive to (0,0) corner, intake, return & shoot again
         object : NextCommand {
             private var activeCommand: NextCommand? = null
             private var started = false
 
             override fun start() {
-                val launchVel = IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY // 1450 RPM
+                val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                val distInches = bestTarget?.distanceInches ?: 0.0
+                val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                    distInches
+                )
 
                 activeCommand = if (tagConsistentlySeen) {
+                    val shootPose = follower.pose()
+                    val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
+                    val backToShootPaths = paths.originCornerToShootPaths(shootPose).map { followPath(follower, it) }
+
                     series(
-                        instant { currentStep = "AprilTag confirmed! Launching 5 balls for 7s @ ${launchVel.toInt()} RPM..." },
+                        // 1. Initial Launch Sequence (distance-scaled RPM)
+                        instant { currentStep = "AprilTag confirmed (${distInches.toInt()}\")! Launching @ ${launchVel.toInt()} RPM..." },
                         LaunchRoutineCommand(
                             robot = robot,
-                            durationMs = 7000L,
+                            durationMs = 5000L,
                             targetVelocity = launchVel,
-                            minVelocity = launchVel - 10.0,
+                            minVelocity = launchVel - 15.0,
+                            velocitySupplier = {
+                                val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                                IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                    t?.distanceInches ?: distInches
+                                )
+                            },
                             tagValidator = {
                                 val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                                 (t != null && t.isValid && t.id in validTagIds && !t.isUpsideDown) || tagConsistentlySeen
                             },
                             onStatusUpdate = { status -> currentStep = status },
                             onStart = { currentStep = "Spinning up flywheels to ${launchVel.toInt()} RPM..." }
+                        ),
+
+                        // 2. Drive from shooting position through Tile 7 to (0, 0) corner (270° angle throughout)
+                        instant {
+                            currentStep = "Driving through Tile 7 to (0, 0) corner @ 270°..."
+                            robot.intake?.power = 0.0
+                            robot.nectarLauncher?.velocity = 0.0
+                            robot.pollenLauncher?.velocity = 0.0
+                        },
+                        *toOriginPaths.toTypedArray(),
+
+                        // 3. Intake at (0, 0) Corner for 2 seconds
+                        instant {
+                            currentStep = "At (0, 0) corner: running intake to collect elements..."
+                            robot.intake?.power = 1.0
+                        },
+                        delay(2000L),
+                        instant {
+                            currentStep = "Intake complete! Preparing to return to shoot position..."
+                            robot.intake?.power = 0.0
+                        },
+
+                        // 4. Return from (0, 0) corner through Tile 7 back to shooting position @ 270°
+                        instant { currentStep = "Returning through Tile 7 to shooting position @ 270°..." },
+                        *backToShootPaths.toTypedArray(),
+
+                        // 5. Second Launch Sequence (re-measures distance & dynamically sets RPM)
+                        instant {
+                            val secondDist = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.distanceInches ?: distInches
+                            val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                                IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                secondDist
+                            )
+                            currentStep = "Back at shoot position! Second launch (${secondDist.toInt()}\") @ ${secondLaunchVel.toInt()} RPM..."
+                        },
+                        LaunchRoutineCommand(
+                            robot = robot,
+                            durationMs = 5000L,
+                            targetVelocity = launchVel,
+                            minVelocity = launchVel - 15.0,
+                            velocitySupplier = {
+                                val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                                IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                    t?.distanceInches ?: distInches
+                                )
+                            },
+                            tagValidator = { true },
+                            onStatusUpdate = { status -> currentStep = status },
+                            onStart = { currentStep = "Spinning up flywheels for 2nd launch..." }
                         )
                     )
                 } else {
-                    instant { currentStep = "AprilTag NOT seen after wait! Skipping launch and moving to park." }
+                    instant { currentStep = "AprilTag NOT seen after wait! Skipping launch cycle and moving to park." }
                 }
                 activeCommand?.start()
                 started = true

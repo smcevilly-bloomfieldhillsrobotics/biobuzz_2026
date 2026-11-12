@@ -7,6 +7,7 @@ class LaunchRoutineCommand(
     private val durationMs: Long,
     private val targetVelocity: Double? = null,
     private val minVelocity: Double? = null,
+    private val velocitySupplier: (() -> Double)? = null,
     private val tagValidator: (() -> Boolean)? = null,
     private val onStatusUpdate: ((String) -> Unit)? = null,
     private val onStart: () -> Unit
@@ -21,16 +22,16 @@ class LaunchRoutineCommand(
         private set
 
     private val nectarTargetVelocity: Double
-        get() = targetVelocity ?: IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY
+        get() = velocitySupplier?.invoke() ?: targetVelocity ?: IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY
 
     private val pollenTargetVelocity: Double
-        get() = targetVelocity ?: IntakeLauncherSubsystem.AUTO_POLLEN_TARGET_VELOCITY
+        get() = velocitySupplier?.invoke()?.minus(30.0) ?: targetVelocity ?: IntakeLauncherSubsystem.AUTO_POLLEN_TARGET_VELOCITY
 
     private val nectarMinVelocity: Double
-        get() = minVelocity ?: IntakeLauncherSubsystem.AUTO_NECTAR_MIN_VELOCITY
+        get() = minVelocity ?: (nectarTargetVelocity - 15.0)
 
     private val pollenMinVelocity: Double
-        get() = minVelocity ?: IntakeLauncherSubsystem.AUTO_POLLEN_MIN_VELOCITY
+        get() = minVelocity ?: (pollenTargetVelocity - 15.0)
 
     companion object {
         const val LAUNCH_PULSE_MS = 200L // Hold launch position for 0.20 seconds
