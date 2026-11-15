@@ -55,23 +55,16 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         leftServoPos: Double = 0.0
     ) {
         val distInches = if (aprilTag != null && aprilTag.isValid) aprilTag.distanceInches else 0.0
-        val targetNectarVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, distInches)
+        val targetLauncherVel = if (distInches > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, distInches)
         } else {
-            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
-        }
-        val targetPollenVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, distInches)
-        } else {
-            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
+            IntakeLauncherSubsystem.TARGET_VELOCITY
         }
 
         val packet = TelemetryPacket()
         packet.put("Drive Mode", if (fieldCentric) "Field-Centric" else "Robot-Centric")
-        packet.put("Nectar Launcher Vel", nectarLauncherVel)
-        packet.put("Nectar Launcher Target", targetNectarVel)
-        packet.put("Pollen Launcher Vel", pollenLauncherVel)
-        packet.put("Pollen Launcher Target", targetPollenVel)
+        packet.put("Launcher Velocity", nectarLauncherVel)
+        packet.put("Launcher Target", targetLauncherVel)
         packet.put("Intake Power", intakeLauncher.intakePower)
         packet.put("FL Power", flPower)
         packet.put("FR Power", frPower)
@@ -95,8 +88,19 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("Motors (FL, FR, BL, BR)", "%.2f, %.2f, %.2f, %.2f", flPower, frPower, blPower, brPower)
         telemetry.addData("Controls", "A: Spin Up, RT: Nectar Launcher, LT: Pollen Launcher, RB: Intake, LB: Reverse/Unjam")
         val scaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Distance Scaled: %.0f in)", distInches) else ""
-        telemetry.addData("Nectar Launcher Vel", "%.1f ticks/sec (Target: %.0f%s)", nectarLauncherVel, targetNectarVel, scaleInfo)
-        telemetry.addData("Pollen Launcher Vel", "%.1f ticks/sec (Target: %.0f%s)", pollenLauncherVel, targetPollenVel, scaleInfo)
+        telemetry.addData("Launcher Velocity", "%.1f ticks/sec (Target: %.0f%s)", nectarLauncherVel, targetLauncherVel, scaleInfo)
+        telemetry.addData(
+            "Launcher PIDF",
+            "P: %.1f | I: %.2f | D: %.2f | F: %.1f",
+            IntakeLauncherSubsystem.LAUNCHER_P,
+            IntakeLauncherSubsystem.LAUNCHER_I,
+            IntakeLauncherSubsystem.LAUNCHER_D,
+            IntakeLauncherSubsystem.LAUNCHER_F
+        )
+        packet.put("Launcher P", IntakeLauncherSubsystem.LAUNCHER_P)
+        packet.put("Launcher I", IntakeLauncherSubsystem.LAUNCHER_I)
+        packet.put("Launcher D", IntakeLauncherSubsystem.LAUNCHER_D)
+        packet.put("Launcher F", IntakeLauncherSubsystem.LAUNCHER_F)
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
@@ -130,19 +134,13 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         leftServoPos: Double = 0.0
     ) {
         val distInches = if (aprilTag != null && aprilTag.isValid) aprilTag.distanceInches else 0.0
-        val targetNectarVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY, distInches)
+        val targetLauncherVel = if (distInches > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, distInches)
         } else {
-            IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY
-        }
-        val targetPollenVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.AUTO_POLLEN_TARGET_VELOCITY, distInches)
-        } else {
-            IntakeLauncherSubsystem.AUTO_POLLEN_TARGET_VELOCITY
+            IntakeLauncherSubsystem.TARGET_VELOCITY
         }
 
-        val nectarAtSpeed = nectarLauncherVel >= (targetNectarVel - 15.0)
-        val pollenAtSpeed = pollenLauncherVel >= (targetPollenVel - 15.0)
+        val launcherAtSpeed = nectarLauncherVel >= (targetLauncherVel - 15.0)
 
         val packet = TelemetryPacket()
         packet.put("Step", currentStep)
@@ -150,12 +148,9 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         packet.put("Y", poseY)
         packet.put("Heading (deg)", headingDeg)
         packet.put("AprilTag Found", aprilTagFound)
-        packet.put("Nectar Launcher Vel", nectarLauncherVel)
-        packet.put("Nectar Launcher Target", targetNectarVel)
-        packet.put("Nectar At Speed", nectarAtSpeed)
-        packet.put("Pollen Launcher Vel", pollenLauncherVel)
-        packet.put("Pollen Launcher Target", targetPollenVel)
-        packet.put("Pollen At Speed", pollenAtSpeed)
+        packet.put("Launcher Velocity", nectarLauncherVel)
+        packet.put("Launcher Target", targetLauncherVel)
+        packet.put("Launcher At Speed", launcherAtSpeed)
         packet.put("Right Servo Pos", rightServoPos)
         packet.put("Left Servo Pos", leftServoPos)
         packet.put("Intake Power", intakeLauncher.intakePower)
@@ -198,15 +193,19 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("Heading (deg)", "%.2f", headingDeg)
         telemetry.addData("AprilTag Found", aprilTagFound)
         
-        val nectarStatus = if (nectarAtSpeed) "READY" else "SPINNING UP"
-        val pollenStatus = if (pollenAtSpeed) "READY" else "SPINNING UP"
-        val scaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Target: %.0f @ %.0fin)", targetNectarVel, distInches) else String.format(
-            Locale.US, " (Target: %.0f)", targetNectarVel)
-        val pollenScaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Target: %.0f @ %.0fin)", targetPollenVel, distInches) else String.format(
-            Locale.US, " (Target: %.0f)", targetPollenVel)
+        val launcherStatus = if (launcherAtSpeed) "READY" else "SPINNING UP"
+        val scaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Target: %.0f @ %.0fin)", targetLauncherVel, distInches) else String.format(
+            Locale.US, " (Target: %.0f)", targetLauncherVel)
         
-        telemetry.addData("Nectar Launcher", "%.1f ticks/sec%s [%s]", nectarLauncherVel, scaleInfo, nectarStatus)
-        telemetry.addData("Pollen Launcher", "%.1f ticks/sec%s [%s]", pollenLauncherVel, pollenScaleInfo, pollenStatus)
+        telemetry.addData("Launcher", "%.1f ticks/sec%s [%s]", nectarLauncherVel, scaleInfo, launcherStatus)
+        telemetry.addData(
+            "Launcher PIDF",
+            "P: %.1f | I: %.2f | D: %.2f | F: %.1f",
+            IntakeLauncherSubsystem.LAUNCHER_P,
+            IntakeLauncherSubsystem.LAUNCHER_I,
+            IntakeLauncherSubsystem.LAUNCHER_D,
+            IntakeLauncherSubsystem.LAUNCHER_F
+        )
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)

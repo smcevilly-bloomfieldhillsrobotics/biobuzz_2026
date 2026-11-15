@@ -153,8 +153,9 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     /**
      * Estimates the robot's heading in degrees based on detected AprilTag 3D/2D orientation.
      * Diagnostic telemetry ONLY — does NOT modify or override odometry pose.
+     * Automatically ignores upside-down tags (roll or pitch > 90°).
      */
-    fun estimateRobotHeadingDeg(filterRange: IntRange? = null): Double? {
+    fun estimateRobotHeadingDeg(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
         val ll = limelight ?: return null
         val result = ll.latestResult ?: return null
 
@@ -172,12 +173,23 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
             val pose = fr.targetPoseCameraSpace
             if (pose != null) {
+                val rollDeg = pose.orientation.getRoll(AngleUnit.DEGREES)
+                val pitchDeg = pose.orientation.getPitch(AngleUnit.DEGREES)
+                val isUpsideDown = abs(rollDeg) > 90.0 || abs(pitchDeg) > 90.0
+
+                if (ignoreUpsideDown && isUpsideDown) {
+                    continue
+                }
+
                 val yawDeg = pose.orientation.getYaw(AngleUnit.DEGREES)
                 var estimatedHeading = tagNormalDeg + 180.0 - yawDeg
                 while (estimatedHeading > 360.0) estimatedHeading -= 360.0
                 while (estimatedHeading < 0.0) estimatedHeading += 360.0
                 return estimatedHeading
             } else {
+                if (ignoreUpsideDown) {
+                    continue
+                }
                 val tx = fr.targetXDegrees
                 val baseHeading = if (tagNormalDeg == 270.0) 90.0 else 270.0
                 var estimatedHeading = baseHeading - tx

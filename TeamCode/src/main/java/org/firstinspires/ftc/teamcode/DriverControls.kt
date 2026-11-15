@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode
 import com.pedropathing.drivetrain.DrivePowers
 import org.firstinspires.ftc.teamcode.nextftc.NextGamepad
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.sign
 
@@ -29,40 +30,63 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     /** Normalized drive powers with stick deadband, correct signs, and inversions applied */
     val drivePowers: DrivePowers
         get() {
-            val fwd = -getDeadbandStick(driver1.gamepad.left_stick_y)
-            val str = -getDeadbandStick(driver1.gamepad.left_stick_x)
-            val rot = -getDeadbandStick(driver1.gamepad.right_stick_x)
+            val forward = -driver1.gamepad.left_stick_y.toDouble()
+            val strafe = -driver1.gamepad.left_stick_x.toDouble()
+            val rotate = driver1.gamepad.right_stick_x.toDouble()
+
+            val fwd = if (abs(forward) > 0.05) forward else 0.0
+            val str = if (abs(strafe) > 0.05) strafe else 0.0
+            val rot = if (abs(rotate) > 0.05) rotate else 0.0
+
             return DrivePowers(fwd, str, rot)
         }
 
-    /**
-     * Driver 1 Option A: Hold Left Trigger or Left Bumper to auto-aim rotation toward AprilTag.
-     */
-    val isAutoAimRequested: Boolean
-        get() = driver1.gamepad.left_trigger > 0.2f || driver1.gamepad.left_bumper
+    private var lastErrorTx = 0.0
+    private var lastTimeSec = 0.0
 
     /**
-     * Returns drive powers with automated AprilTag centering on rotation axis (Option A).
-     * Maintains full translation (forward/strafe) via Left Stick while turning to center tx on 0°.
+     * Driver 1: Hold Left Bumper (LB) to auto-aim rotation toward detected AprilTag.
+     */
+    val isAutoAimRequested: Boolean
+        get() = driver1.gamepad.left_bumper
+
+    /**
+     * Returns drive powers with automated AprilTag centering on rotation axis.
+     * Maintains full translation (forward/strafe) via Left Stick while turning.
+     * Auto-aim activates ONLY when an AprilTag is detected AND Left Bumper is held.
+     * When no AprilTag is detected or LB is released, control is 100% manual.
      * If driver moves Right Stick (manual turn), manual control overrides auto-aim.
      */
     fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean): DrivePowers {
-        val fwd = -getDeadbandStick(driver1.gamepad.left_stick_y)
-        val str = -getDeadbandStick(driver1.gamepad.left_stick_x)
-        val manualRot = -getDeadbandStick(driver1.gamepad.right_stick_x)
+        val forward = -driver1.gamepad.left_stick_y.toDouble()
+        val strafe = -driver1.gamepad.left_stick_x.toDouble()
+        val manualRotate = driver1.gamepad.right_stick_x.toDouble()
+
+        val fwd = if (abs(forward) > 0.05) forward else 0.0
+        val str = if (abs(strafe) > 0.05) strafe else 0.0
+        val manualRot = if (abs(manualRotate) > 0.05) manualRotate else 0.0
 
         val rot = if (isAutoAimRequested && isTagValid && targetTxDegrees != null && abs(manualRot) < 0.05) {
-            val kP = 0.022 // Proportional gain
+            val kP = 0.030 // Proportional gain
+            val kD = 0.000 // Derivative gain
             val minPower = 0.08 // Static friction compensation
             val error = targetTxDegrees
+
+            val currentTimeSec = System.currentTimeMillis() / 1000.0
+            val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.005, 0.1) else 0.02
+            val derivative = if (lastTimeSec > 0.0) (error - lastErrorTx) / dt else 0.0
+            lastErrorTx = error
+            lastTimeSec = currentTimeSec
+
             if (abs(error) > 0.5) {
-                val p = (-error * kP).coerceIn(-0.45, 0.45)
+                val p = (-error * kP - derivative * kD).coerceIn(-0.45, 0.45)
                 val s = sign(p)
                 s * (abs(p) + minPower).coerceAtMost(0.45)
             } else {
                 0.0
             }
         } else {
+            lastTimeSec = 0.0
             manualRot
         }
 

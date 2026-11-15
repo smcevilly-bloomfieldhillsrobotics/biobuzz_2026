@@ -182,21 +182,21 @@ abstract class AprilTagAltBaseAutoOpMode : NextOpMode() {
             private var started = false
 
             override fun start() {
-                val altNectarVel = IntakeLauncherSubsystem.ALT_AUTO_NECTAR_TARGET_VELOCITY // 1500 RPM (+50)
+                val launchVel = IntakeLauncherSubsystem.TARGET_VELOCITY
                 activeCommand = if (aprilTagFound) {
                     series(
-                        instant { currentStep = "10s wait complete. Hive intact! Launching elements for 7s @ ${altNectarVel.toInt()} RPM..." },
+                        instant { currentStep = "10s wait complete. Hive intact! Launching elements for 7s @ ${launchVel.toInt()} RPM..." },
                         LaunchRoutineCommand(
                             robot = robot,
                             durationMs = 7000L,
-                            targetVelocity = altNectarVel,
-                            minVelocity = altNectarVel - 15.0,
+                            targetVelocity = launchVel,
+                            minVelocity = launchVel - 15.0,
                             tagValidator = {
                                 val t = aimingSubsystem.getBestAprilTag()
                                 t != null && t.isValid && t.id in validTagIds
                             },
                             onStatusUpdate = { status -> currentStep = status },
-                            onStart = { currentStep = "Spinning up flywheels to ${altNectarVel.toInt()} RPM..." }
+                            onStart = { currentStep = "Spinning up flywheels to ${launchVel.toInt()} RPM..." }
                         )
                     )
                 } else {
@@ -211,8 +211,8 @@ abstract class AprilTagAltBaseAutoOpMode : NextOpMode() {
                         LaunchRoutineCommand(
                             robot = robot,
                             durationMs = 7000L,
-                            targetVelocity = IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
-                            minVelocity = IntakeLauncherSubsystem.AUTO_NECTAR_MIN_VELOCITY,
+                            targetVelocity = IntakeLauncherSubsystem.TARGET_VELOCITY,
+                            minVelocity = IntakeLauncherSubsystem.MIN_VELOCITY,
                             tagValidator = {
                                 val t = aimingSubsystem.getBestAprilTag()
                                 t != null && t.isValid && t.id in validTagIds

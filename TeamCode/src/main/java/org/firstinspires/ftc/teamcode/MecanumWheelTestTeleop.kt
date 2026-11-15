@@ -35,7 +35,6 @@ import com.qualcomm.robotcore.eventloop.opmode.Disabled
  *    - Left Stick: Translation (Y = forward/back, X = strafe)
  *    - Right Stick X: Rotation
  */
-@Disabled
 @TeleOp(name = "Mecanum Wheel Diagnostics & Setup", group = "Diagnostics")
 class MecanumWheelTestTeleop : LinearOpMode() {
 

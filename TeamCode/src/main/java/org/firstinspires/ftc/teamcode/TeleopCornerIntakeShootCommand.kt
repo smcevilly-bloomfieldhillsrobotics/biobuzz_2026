@@ -31,7 +31,7 @@ object TeleopCornerIntakeShootCommand {
         val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         val distInches = bestTarget?.distanceInches ?: 36.0
         val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-            IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+            IntakeLauncherSubsystem.TARGET_VELOCITY,
             distInches
         )
 
@@ -48,7 +48,7 @@ object TeleopCornerIntakeShootCommand {
                 velocitySupplier = {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                        IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                        IntakeLauncherSubsystem.TARGET_VELOCITY,
                         t?.distanceInches ?: distInches
                     )
                 },
@@ -61,7 +61,8 @@ object TeleopCornerIntakeShootCommand {
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Driving through Tile 7 to (0, 0) corner @ 270°...")
                 robot.intake?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
+                robot.intake2?.power = 0.0
+                robot.launcherMotor?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
             },
             *toOriginPaths.toTypedArray(),
@@ -70,11 +71,13 @@ object TeleopCornerIntakeShootCommand {
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Collecting elements at (0, 0) corner...")
                 robot.intake?.power = 1.0
+                robot.intake2?.power = -1.0
             },
             delay(2000L),
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Intake done! Returning to shoot position...")
                 robot.intake?.power = 0.0
+                robot.intake2?.power = 0.0
             },
 
             // 4. Return through Tile 7 to shooting position @ 270°
@@ -87,7 +90,7 @@ object TeleopCornerIntakeShootCommand {
             instant {
                 val secondDist = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.distanceInches ?: distInches
                 val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                    IntakeLauncherSubsystem.TARGET_VELOCITY,
                     secondDist
                 )
                 onStatusUpdate?.invoke("TeleOp Auto: 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
@@ -100,7 +103,7 @@ object TeleopCornerIntakeShootCommand {
                 velocitySupplier = {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                        IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                        IntakeLauncherSubsystem.TARGET_VELOCITY,
                         t?.distanceInches ?: distInches
                     )
                 },
@@ -110,7 +113,8 @@ object TeleopCornerIntakeShootCommand {
             ),
             instant {
                 robot.intake?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
+                robot.intake2?.power = 0.0
+                robot.launcherMotor?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
                 onStatusUpdate?.invoke("TeleOp Auto Sequence Complete! Manual Control Restored.")
             }

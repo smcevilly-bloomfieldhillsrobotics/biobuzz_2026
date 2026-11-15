@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import java.util.Locale
 import java.util.OptionalDouble
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.sign
 
 /**
@@ -48,6 +49,9 @@ class BioBuzzSoloTeleop : NextOpMode() {
     private val paths = PedroPaths()
     private var autoStatusMessage = "Manual Control"
     private var launcherSpinUpActive = false
+
+    private var lastErrorTx = 0.0
+    private var lastTimeSec = 0.0
 
     private val fieldCentric = false
 
@@ -138,7 +142,11 @@ class BioBuzzSoloTeleop : NextOpMode() {
     }
 
     override fun onLoop() {
-        follower.update()
+        if (isCommandActive) {
+            follower.update()
+        } else {
+            odometry.update(null)
+        }
         aimingSubsystem.update(null)
         val aprilTag = aimingSubsystem.getBestAprilTag()
 
@@ -159,23 +167,36 @@ class BioBuzzSoloTeleop : NextOpMode() {
             }
         } else {
             // Manual Driving with Option A Auto-Aim (Hold LB)
-            val fwd = -getDeadbandStick(driver1.gamepad.left_stick_y)
-            val str = -getDeadbandStick(driver1.gamepad.left_stick_x)
-            val manualRot = -getDeadbandStick(driver1.gamepad.right_stick_x)
+            val forward = -driver1.gamepad.left_stick_y.toDouble()
+            val strafe = -driver1.gamepad.left_stick_x.toDouble()
+            val manualRotate = driver1.gamepad.right_stick_x.toDouble()
+
+            val fwd = if (abs(forward) > 0.05) forward else 0.0
+            val str = if (abs(strafe) > 0.05) strafe else 0.0
+            val manualRot = if (abs(manualRotate) > 0.05) manualRotate else 0.0
 
             val autoAimRequested = driver1.gamepad.left_bumper
             val rot = if (autoAimRequested && aprilTag != null && aprilTag.isValid && abs(manualRot) < 0.05) {
-                val kP = 0.022
+                val kP = 0.030
+                val kD = 0.000
                 val minPower = 0.08
                 val error = aprilTag.txDegrees
+
+                val currentTimeSec = System.currentTimeMillis() / 1000.0
+                val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.005, 0.1) else 0.02
+                val derivative = if (lastTimeSec > 0.0) (error - lastErrorTx) / dt else 0.0
+                lastErrorTx = error
+                lastTimeSec = currentTimeSec
+
                 if (abs(error) > 0.5) {
-                    val p = (-error * kP).coerceIn(-0.45, 0.45)
+                    val p = (-error * kP - derivative * kD).coerceIn(-0.45, 0.45)
                     val s = sign(p)
                     s * (abs(p) + minPower).coerceAtMost(0.45)
                 } else {
                     0.0
                 }
             } else {
+                lastTimeSec = 0.0
                 manualRot
             }
 

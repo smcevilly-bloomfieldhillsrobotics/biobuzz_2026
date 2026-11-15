@@ -74,23 +74,19 @@ class BioBuzzLauncherTeleop : NextOpMode() {
             intakeReverse
         )
 
-        val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
-        val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
+        val launcherVel = robot.launcherMotor?.velocity ?: 0.0
 
         val packet = TelemetryPacket()
-        packet.put("Nectar Launcher Vel", nectarVel)
-        packet.put("Nectar Launcher Target", IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
-        packet.put("Pollen Launcher Vel", pollenVel)
-        packet.put("Pollen Launcher Target", IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+        packet.put("Launcher Vel", launcherVel)
+        packet.put("Launcher Target", IntakeLauncherSubsystem.TARGET_VELOCITY)
         packet.put("Intake Power", intakeLauncher.intakePower)
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
         // Telemetry
         telemetry.addData("--- BioBuzz Launcher Tuning ---", "")
-        telemetry.addData("Controls", "A/Y: Spin Up, RT: Nectar Launcher, LT: Pollen Launcher, RB: Intake, LB: Reverse/Unjam")
-        telemetry.addData("Tuning", "D-Pad Up/Down: Nectar Launcher, D-Pad Left/Right: Pollen Launcher")
-        telemetry.addData("Nectar Launcher Vel", "%.1f ticks/sec (Target: %.0f)", nectarVel, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
-        telemetry.addData("Pollen Launcher Vel", "%.1f ticks/sec (Target: %.0f)", pollenVel, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+        telemetry.addData("Controls", "A: Spin Up, RT/LT: Launcher, RB: Intake, LB: Reverse/Unjam")
+        telemetry.addData("Tuning", "D-Pad Up/Down: Launcher Speed")
+        telemetry.addData("Launcher Vel", "%.1f ticks/sec (Target: %.0f)", launcherVel, IntakeLauncherSubsystem.TARGET_VELOCITY)
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
         
         telemetry.update()

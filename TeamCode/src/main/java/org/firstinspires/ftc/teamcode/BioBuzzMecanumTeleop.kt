@@ -102,12 +102,16 @@ class BioBuzzMecanumTeleop : NextOpMode() {
     }
 
     override fun onLoop() {
-        follower.update()
+        if (isCommandActive) {
+            follower.update()
+        } else {
+            odometry.update(null)
+        }
         aimingSubsystem.update(null)
         val aprilTag = aimingSubsystem.getBestAprilTag()
 
         // If automated sequence is executing, let follower control drive powers;
-        // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LT/LB).
+        // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LB).
         if (!isCommandActive) {
             val powers = controls.getDrivePowersWithAutoAim(aprilTag?.txDegrees, aprilTag?.isValid == true)
             pedroMecanum.drive(powers, true)

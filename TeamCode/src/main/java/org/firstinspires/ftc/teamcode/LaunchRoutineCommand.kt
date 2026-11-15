@@ -21,17 +21,12 @@ class LaunchRoutineCommand(
     var isLaunching = false
         private set
 
-    private val nectarTargetVelocity: Double
-        get() = velocitySupplier?.invoke() ?: targetVelocity ?: IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY
+    // Unified single launcher target velocity
+    private val launcherTargetVelocity: Double
+        get() = velocitySupplier?.invoke() ?: targetVelocity ?: IntakeLauncherSubsystem.TARGET_VELOCITY
 
-    private val pollenTargetVelocity: Double
-        get() = velocitySupplier?.invoke()?.minus(30.0) ?: targetVelocity ?: IntakeLauncherSubsystem.AUTO_POLLEN_TARGET_VELOCITY
-
-    private val nectarMinVelocity: Double
-        get() = minVelocity ?: (nectarTargetVelocity - 15.0)
-
-    private val pollenMinVelocity: Double
-        get() = minVelocity ?: (pollenTargetVelocity - 15.0)
+    private val launcherMinVelocity: Double
+        get() = minVelocity ?: (launcherTargetVelocity - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
 
     companion object {
         const val LAUNCH_PULSE_MS = 200L // Hold launch position for 0.20 seconds
@@ -47,20 +42,20 @@ class LaunchRoutineCommand(
         tagSeenInSpinup = (tagValidator == null)
         onStart()
         
-        robot.nectarLauncher?.velocity = nectarTargetVelocity
-        robot.pollenLauncher?.velocity = pollenTargetVelocity
+        robot.launcherMotor?.velocity = launcherTargetVelocity
         robot.intake?.power = 1.0
+        robot.intake2?.power = -1.0
     }
 
     override fun execute() {
         val elapsed = System.currentTimeMillis() - startTimeMs
 
-        // Continuously enforce target launcher motor velocities (Nectar = 1450, Pollen = 1420 RPM in Auto)
-        robot.nectarLauncher?.velocity = nectarTargetVelocity
-        robot.pollenLauncher?.velocity = pollenTargetVelocity
+        // Continuously enforce target launcher motor velocity
+        robot.launcherMotor?.velocity = launcherTargetVelocity
 
-        // Continuously run intake the whole time the launch sequence is active
+        // Continuously run dual intakes the whole time the launch sequence is active
         robot.intake?.power = 1.0
+        robot.intake2?.power = -1.0
 
         // Check if tag is seen within the window before servo activation
         if (tagValidator != null && tagValidator.invoke()) {
@@ -70,14 +65,13 @@ class LaunchRoutineCommand(
         // Phase 0: Spin-up window (0 to 1000ms)
         if (phase == 0) {
             if (elapsed >= 1000L) {
-                val nectarAtSpeed = (robot.nectarLauncher?.velocity ?: 0.0) >= nectarMinVelocity
-                val pollenAtSpeed = (robot.pollenLauncher?.velocity ?: 0.0) >= pollenMinVelocity
+                val launcherAtSpeed = (robot.launcherMotor?.velocity ?: 0.0) >= launcherMinVelocity
 
-                if (tagSeenInSpinup && nectarAtSpeed && pollenAtSpeed) {
+                if (tagSeenInSpinup && launcherAtSpeed) {
                     phase = 1
                     phase1StartTimeMs = System.currentTimeMillis()
                     isLaunching = true
-                    onStatusUpdate?.invoke("Flywheels ready & AprilTag confirmed! Launching 5 balls.")
+                    onStatusUpdate?.invoke("Flywheel ready & AprilTag confirmed! Launching elements.")
                 } else if (!tagSeenInSpinup) {
                     phase = 1
                     isLaunching = false
@@ -88,31 +82,24 @@ class LaunchRoutineCommand(
 
         // Phase 1: Pulsing Launch Window (0.20s Launch, 0.10s Rest per cycle)
         if (phase == 1) {
-            val nectarAtSpeed = (robot.nectarLauncher?.velocity ?: 0.0) >= nectarMinVelocity
-            val pollenAtSpeed = (robot.pollenLauncher?.velocity ?: 0.0) >= pollenMinVelocity
+            val launcherAtSpeed = (robot.launcherMotor?.velocity ?: 0.0) >= launcherMinVelocity
 
             if (isLaunching && phase1StartTimeMs > 0L) {
                 val launchElapsed = System.currentTimeMillis() - phase1StartTimeMs
                 val cycleTime = launchElapsed % CYCLE_MS
 
                 // Servo moves to LAUNCH position for 0.20s (200ms), then REST position for 0.10s (100ms)
-                // Continuously pulses as long as the launch command is active
                 val isPushing = (cycleTime < LAUNCH_PULSE_MS)
 
-                robot.leftLauncherServo?.position = if (isPushing && pollenAtSpeed) {
-                    IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
+                val servoPos = if (isPushing && launcherAtSpeed) {
+                    IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION
                 } else {
-                    IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                    IntakeLauncherSubsystem.SERVO_REST_POSITION
                 }
 
-                robot.rightLauncherServo?.position = if (isPushing && nectarAtSpeed) {
-                    IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
-                } else {
-                    IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
-                }
+                robot.launcherServo?.position = servoPos
             } else {
-                robot.leftLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
-                robot.rightLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+                robot.launcherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
             }
         }
     }
@@ -128,10 +115,10 @@ class LaunchRoutineCommand(
 
     override fun end(interrupted: Boolean) {
         isLaunching = false
-        robot.nectarLauncher?.velocity = 0.0
+        robot.launcherMotor?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
         robot.intake?.power = 0.0
-        robot.leftLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
-        robot.rightLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+        robot.intake2?.power = 0.0
+        robot.launcherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
     }
 }

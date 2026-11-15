@@ -29,9 +29,12 @@ def to_screen(d, v):
     y = (HEIGHT - PAD_B) - ((v - MIN_VEL) / (MAX_VEL - MIN_VEL)) * PLOT_H
     return x, y
 
-def get_vel(base_vel_at_24, dist):
+def get_vel(dist):
+    # Single unified launcher velocity formula:
+    # Base: 1350.0 @ 24", 1650.0 @ 60" (+200 ticks/sec per 24" / ~8.333 ticks/inch)
+    base_vel = 1350.0
     slope = 200.0 / 24.0
-    return min(2400.0, max(1000.0, base_vel_at_24 + (dist - 24.0) * slope))
+    return min(2400.0, max(1000.0, base_vel + (dist - 24.0) * slope))
 
 # Draw Background Panel
 draw.rectangle([PAD_L, PAD_T, WIDTH - PAD_R, HEIGHT - PAD_B], fill="#1a1e2b", outline="#374151", width=2)
@@ -50,15 +53,15 @@ for d in key_distances:
     draw.line([x, PAD_T, x, HEIGHT - PAD_B], fill="#262c3e", width=1)
     label = f"{d}\""
     if d == 24:
-        label += " (Start)"
-    elif d == 48:
-        label += " (+24\")"
+        label += " (Base)"
+    elif d == 60:
+        label += " (+36\")"
     draw.text((x - 18, HEIGHT - PAD_B + 12), label, fill="#9ca3af")
     draw.line([x, HEIGHT - PAD_B, x, HEIGHT - PAD_B + 6], fill="#6b7280", width=2)
 
 # Draw Title and Subtitles
-draw.text((PAD_L, 25), "Launcher Target Velocity vs. AprilTag Distance (Linear Curve)", fill="#ffffff")
-draw.text((PAD_L, 48), "Formula: Base (24\") + (Distance - 24\") * (200 ticks / 24 inches)", fill="#9ca3af")
+draw.text((PAD_L, 25), "Unified Single Launcher: Projected Target Velocity vs. AprilTag Distance", fill="#ffffff")
+draw.text((PAD_L, 48), "Formula: 1350.0 ticks/sec + (Distance - 24.0\") * (200.0 / 24.0 ticks/inch) | PIDF: P=80, I=0, D=0, F=12.5", fill="#38bdf8")
 
 # Axis Labels
 draw.text((WIDTH // 2 - 70, HEIGHT - 35), "Distance from AprilTag (Inches)", fill="#e5e7eb")
@@ -67,48 +70,40 @@ draw.text((15, PAD_T - 30), "Velocity (Ticks/sec)", fill="#e5e7eb")
 # Plot Lines (step of 0.5 inches)
 d_vals = [MIN_DIST + i * 0.5 for i in range(int((MAX_DIST - MIN_DIST) / 0.5) + 1)]
 
-# Nectar (Blue) Line: Base 1280 @ 24", 1480 @ 48"
-nectar_pts = [to_screen(d, get_vel(1280.0, d)) for d in d_vals]
-for i in range(len(nectar_pts) - 1):
-    draw.line([nectar_pts[i], nectar_pts[i + 1]], fill="#38bdf8", width=3)
+# Velocity Line (Cyan / Electric Blue)
+vel_pts = [to_screen(d, get_vel(d)) for d in d_vals]
+for i in range(len(vel_pts) - 1):
+    draw.line([vel_pts[i], vel_pts[i + 1]], fill="#06b6d4", width=4)
 
-# Pollen (Yellow) Line: Base 1250 @ 24", 1450 @ 48"
-pollen_pts = [to_screen(d, get_vel(1250.0, d)) for d in d_vals]
-for i in range(len(pollen_pts) - 1):
-    draw.line([pollen_pts[i], pollen_pts[i + 1]], fill="#facc15", width=3)
+# Tolerance Band (+/- 15 ticks/sec)
+upper_pts = [to_screen(d, get_vel(d) + 15.0) for d in d_vals]
+lower_pts = [to_screen(d, get_vel(d) - 15.0) for d in d_vals]
+for i in range(len(upper_pts) - 1):
+    draw.line([upper_pts[i], upper_pts[i + 1]], fill="#164e63", width=1)
+    draw.line([lower_pts[i], lower_pts[i + 1]], fill="#164e63", width=1)
 
 # Plot Points & Value Callouts at Key Distances
-for d in [24.0, 36.0, 48.0, 60.0, 72.0, 84.0]:
-    v_nec = get_vel(1280.0, d)
-    v_pol = get_vel(1250.0, d)
+for d in [24.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0]:
+    v = get_vel(d)
+    x, y = to_screen(d, v)
 
-    nx, ny = to_screen(d, v_nec)
-    px, py = to_screen(d, v_pol)
-
-    # Nectar marker (Blue)
-    r = 5
-    draw.ellipse([nx - r, ny - r, nx + r, ny + r], fill="#0284c7", outline="#ffffff", width=2)
-    # Pollen marker (Yellow)
-    draw.ellipse([px - r, py - r, px + r, py + r], fill="#ca8a04", outline="#ffffff", width=2)
+    # Point marker
+    r = 6
+    draw.ellipse([x - r, y - r, x + r, y + r], fill="#06b6d4", outline="#ffffff", width=2)
 
     # Callouts
-    draw.text((nx - 15, ny - 20), f"{int(v_nec)}", fill="#38bdf8")
-    draw.text((px - 15, py + 8), f"{int(v_pol)}", fill="#facc15")
+    draw.text((x - 18, y - 24), f"{int(v)}", fill="#22d3ee")
 
 # Draw Legend
-leg_x = WIDTH - PAD_R - 280
+leg_x = WIDTH - PAD_R - 320
 leg_y = PAD_T + 15
-draw.rectangle([leg_x - 10, leg_y - 10, leg_x + 270, leg_y + 65], fill="#111827", outline="#374151", width=1)
+draw.rectangle([leg_x - 10, leg_y - 10, leg_x + 310, leg_y + 60], fill="#111827", outline="#374151", width=1)
 
-# Nectar Legend Item (Blue)
-draw.line([leg_x, leg_y + 10, leg_x + 35, leg_y + 10], fill="#38bdf8", width=3)
-draw.ellipse([leg_x + 14, leg_y + 6, leg_x + 22, leg_y + 14], fill="#0284c7", outline="#ffffff", width=1)
-draw.text((leg_x + 45, leg_y + 2), "Nectar (Blue): 1280 @ 24\", 1480 @ 48\"", fill="#e5e7eb")
+draw.line([leg_x, leg_y + 12, leg_x + 35, leg_y + 12], fill="#06b6d4", width=4)
+draw.ellipse([leg_x + 14, leg_y + 8, leg_x + 22, leg_y + 16], fill="#06b6d4", outline="#ffffff", width=1)
+draw.text((leg_x + 45, leg_y + 5), "Target Velocity (Ticks/sec)", fill="#e5e7eb")
 
-# Pollen Legend Item (Yellow)
-draw.line([leg_x, leg_y + 40, leg_x + 35, leg_y + 40], fill="#facc15", width=3)
-draw.ellipse([leg_x + 14, leg_y + 36, leg_x + 22, leg_y + 44], fill="#ca8a04", outline="#ffffff", width=1)
-draw.text((leg_x + 45, leg_y + 32), "Pollen (Yellow): 1250 @ 24\", 1450 @ 48\"", fill="#e5e7eb")
+draw.text((leg_x + 45, leg_y + 28), "Min Tolerance Gate: -15 ticks/sec", fill="#94a3b8")
 
 output_path = os.path.join("C:/Users/smcev/StudioProjects/Quickstart", "launcher_speed_by_distance.png")
 im.save(output_path)

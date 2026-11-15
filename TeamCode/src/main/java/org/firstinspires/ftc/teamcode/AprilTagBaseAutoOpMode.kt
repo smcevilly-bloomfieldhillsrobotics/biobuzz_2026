@@ -229,7 +229,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                 val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 val distInches = bestTarget?.distanceInches ?: 0.0
                 val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                    IntakeLauncherSubsystem.TARGET_VELOCITY,
                     distInches
                 )
 
@@ -249,7 +249,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                             velocitySupplier = {
                                 val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                                 IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                    IntakeLauncherSubsystem.TARGET_VELOCITY,
                                     t?.distanceInches ?: distInches
                                 )
                             },
@@ -265,7 +265,8 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                         instant {
                             currentStep = "Driving through Tile 7 to (0, 0) corner @ 270°..."
                             robot.intake?.power = 0.0
-                            robot.nectarLauncher?.velocity = 0.0
+                            robot.intake2?.power = 0.0
+                            robot.launcherMotor?.velocity = 0.0
                             robot.pollenLauncher?.velocity = 0.0
                         },
                         *toOriginPaths.toTypedArray(),
@@ -274,11 +275,13 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                         instant {
                             currentStep = "At (0, 0) corner: running intake to collect elements..."
                             robot.intake?.power = 1.0
+                            robot.intake2?.power = -1.0
                         },
                         delay(2000L),
                         instant {
                             currentStep = "Intake complete! Preparing to return to shoot position..."
                             robot.intake?.power = 0.0
+                            robot.intake2?.power = 0.0
                         },
 
                         // 4. Return from (0, 0) corner through Tile 7 back to shooting position @ 270°
@@ -289,7 +292,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                         instant {
                             val secondDist = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.distanceInches ?: distInches
                             val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                                IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                IntakeLauncherSubsystem.TARGET_VELOCITY,
                                 secondDist
                             )
                             currentStep = "Back at shoot position! Second launch (${secondDist.toInt()}\") @ ${secondLaunchVel.toInt()} RPM..."
@@ -302,7 +305,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                             velocitySupplier = {
                                 val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                                 IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                                    IntakeLauncherSubsystem.AUTO_NECTAR_TARGET_VELOCITY,
+                                    IntakeLauncherSubsystem.TARGET_VELOCITY,
                                     t?.distanceInches ?: distInches
                                 )
                             },

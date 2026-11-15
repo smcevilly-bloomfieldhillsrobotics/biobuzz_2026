@@ -104,7 +104,11 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     override fun onLoop() {
-        follower.update()
+        if (isCommandActive) {
+            follower.update()
+        } else {
+            odometry.update(null)
+        }
         aimingSubsystem.update(null)
         val aprilTag = aimingSubsystem.getBestAprilTag()
 

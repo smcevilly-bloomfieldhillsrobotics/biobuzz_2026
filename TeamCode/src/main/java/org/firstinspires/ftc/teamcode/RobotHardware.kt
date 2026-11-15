@@ -46,7 +46,8 @@ class RobotHardware {
         val FRONT_RIGHT_DRIVE_NAMES = arrayOf("front_right_drive", "rightFront", "frontRight", "motor1")
         val BACK_LEFT_DRIVE_NAMES = arrayOf("back_left_drive", "leftRear", "backLeft", "motor2")
         val BACK_RIGHT_DRIVE_NAMES = arrayOf("back_right_drive", "rightRear", "backRight", "motor3")
-        val INTAKE_NAMES = arrayOf("intake", "intake_motor", "motor2")
+        val INTAKE_NAMES = arrayOf("intake", "intake_motor", "intake1", "intake_1", "motor2")
+        val INTAKE_2_NAMES = arrayOf("intake2", "intake_2", "intakeMotor2", "intake_motor_2", "motor5")
         // Nectar Launcher = Right Launcher (Motor 3 / Right)
         val NECTAR_LAUNCHER_NAMES = arrayOf("nectar_launcher", "nectarLauncher", "launcher", "launcher_motor", "motor3", "motor_3", "right_launcher", "rightLauncher")
         // Pollen Launcher = Left Launcher (Motor 4 / Left)
@@ -63,15 +64,19 @@ class RobotHardware {
     var backLeftDrive: DcMotor? = null
     var backRightDrive: DcMotor? = null
     var intake: DcMotor? = null
+    var intake2: DcMotor? = null
     var nectarLauncher: DcMotorEx? = null
     var pollenLauncher: DcMotorEx? = null
     var cameraMotor: DcMotor? = null
     var nectarLauncherServo: Servo? = null
     var pollenLauncherServo: Servo? = null
 
-    // Backward-compatible aliases
-    val launcher: DcMotorEx? get() = nectarLauncher
+    // Single Unified Launcher aliases
+    val launcherMotor: DcMotorEx? get() = nectarLauncher ?: pollenLauncher
+    val launcher: DcMotorEx? get() = launcherMotor
     val launcher2: DcMotorEx? get() = pollenLauncher
+
+    val launcherServo: Servo? get() = nectarLauncherServo ?: pollenLauncherServo
     val rightLauncherServo: Servo? get() = nectarLauncherServo
     val leftLauncherServo: Servo? get() = pollenLauncherServo
     val rightServo: Servo? get() = nectarLauncherServo
@@ -92,13 +97,13 @@ class RobotHardware {
 
     fun initMecanumDrivetrain(hardwareMap: HardwareMap) {
         frontLeftDrive = tryGetMotor(hardwareMap, *FRONT_LEFT_DRIVE_NAMES)?.apply {
-            direction = DcMotorSimple.Direction.REVERSE
+            direction = DcMotorSimple.Direction.FORWARD
             zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
 
         frontRightDrive = tryGetMotor(hardwareMap, *FRONT_RIGHT_DRIVE_NAMES)?.apply {
-            direction = DcMotorSimple.Direction.REVERSE
+            direction = DcMotorSimple.Direction.FORWARD
             zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
@@ -136,8 +141,8 @@ class RobotHardware {
             c.backLeftName.set(blName)
             c.backRightName.set(brName)
 
-            c.frontLeftDirection.set(frontLeftDrive?.direction ?: DcMotorSimple.Direction.REVERSE)
-            c.frontRightDirection.set(frontRightDrive?.direction ?: DcMotorSimple.Direction.REVERSE)
+            c.frontLeftDirection.set(frontLeftDrive?.direction ?: DcMotorSimple.Direction.FORWARD)
+            c.frontRightDirection.set(frontRightDrive?.direction ?: DcMotorSimple.Direction.FORWARD)
             c.backLeftDirection.set(backLeftDrive?.direction ?: DcMotorSimple.Direction.REVERSE)
             c.backRightDirection.set(backRightDrive?.direction ?: DcMotorSimple.Direction.FORWARD)
         }
@@ -147,6 +152,11 @@ class RobotHardware {
 
     fun initIntakeAndLauncher(hardwareMap: HardwareMap) {
         intake = tryGetMotor(hardwareMap, *INTAKE_NAMES)?.apply {
+            zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
+            mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
+        }
+
+        intake2 = tryGetMotor(hardwareMap, *INTAKE_2_NAMES)?.apply {
             zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
