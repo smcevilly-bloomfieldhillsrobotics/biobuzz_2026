@@ -27,6 +27,7 @@ import com.qualcomm.robotcore.hardware.DcMotor
 import com.qualcomm.robotcore.hardware.PIDFCoefficients
 
 import org.firstinspires.ftc.teamcode.nextftc.NextSubsystem
+import kotlin.math.abs
 
 @Config
 class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem() {
@@ -35,9 +36,9 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         /**
          * The SINGLE master target velocity for the launcher flywheel at base distance (24").
          * Tunable live via FTC Dashboard (http://192.168.43.1:8080/dash) or Gamepad D-Pad.
-         * Default: 1350.0 ticks/sec (yields exactly 1650 ticks/sec at 60").
+         * Default: 1450.0 ticks/sec.
          */
-        @JvmField var TARGET_VELOCITY = 1350.0
+        @JvmField var TARGET_VELOCITY = 1450.0
         const val MIN_VELOCITY_TOLERANCE_TICKS = 15.0
 
         val MIN_VELOCITY: Double get() = TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
@@ -50,7 +51,6 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
 
         /**
          * Calculates scaled launcher target velocity based on distance from AprilTag.
-         * Linear curve: 1350 at 24", 1450 at 36", 1650 at 60" (+200 ticks/sec per 24" / ~8.333 ticks/in).
          */
         @JvmStatic
         fun getDistanceScaledVelocity(baseVelocity: Double = TARGET_VELOCITY, distanceInches: Double): Double {
@@ -61,10 +61,10 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         }
 
         // Launcher Velocity Closed-Loop PIDF Coefficients (tunable live via Dashboard)
-        @JvmField var LAUNCHER_P = 80.0
+        @JvmField var LAUNCHER_P = 300.0
         @JvmField var LAUNCHER_I = 0.0
         @JvmField var LAUNCHER_D = 0.0
-        @JvmField var LAUNCHER_F = 12.5
+        @JvmField var LAUNCHER_F = 13.54
 
         @JvmField var SERVO_PULSE_DURATION_MS = 200L
         
@@ -138,33 +138,45 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
             lastF = LAUNCHER_F
         }
 
-        // 1. Single Launcher Spin Up via Button A
+        val rightTriggerPressed = nectarTrigger > 0.1f
+        val leftTriggerPressed = pollenTrigger > 0.1f
+        val triggerPressed = rightTriggerPressed || leftTriggerPressed
+
+        // 1. Launcher Flywheel Spin Up: Turned ON via Button 'A' (spinUpLaunchers)
         val currentTarget = if (spinUpLaunchers) TARGET_VELOCITY else 0.0
         robot.launcherMotor?.velocity = currentTarget
         robot.pollenLauncher?.velocity = currentTarget
 
-        // 2. Dual Intake Motor Control (Intake 2 runs at opposite power of Intake 1)
+        // 2. Dual Intake Control:
+        // When EITHER trigger is pressed, automatically run dual intakes to feed element (matching correct intake sign)
+        // Otherwise, honor manual intake bumpers (RB = Inward, LB = Reverse)
         intakePower = when {
-            rightBumper -> 1.0
-            leftBumper -> -1.0
+            triggerPressed -> -1.0
+            rightBumper -> -1.0
+            leftBumper -> 1.0
             else -> 0.0
         }
         robot.intake?.power = intakePower
         robot.intake2?.power = -intakePower
 
-        // 3. Single Feeder Servo Control (Either trigger pressed -> Open/Launch position)
-        val triggerPressed = nectarTrigger > 0.1f || pollenTrigger > 0.1f
-        val servoPos = if (triggerPressed) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
+        // 3. Feeder Servo Actuation:
+        // Only allow opening/firing the feeder servos if the launcher flywheels have reached target velocity
+        val currentVelocity = robot.launcherMotor?.velocity ?: 0.0
+        val atSpeed = currentVelocity >= MIN_VELOCITY
 
-        robot.launcherServo?.position = servoPos
-        robot.pollenLauncherServo?.position = if (triggerPressed) 0.50 else 0.15
+        val rightServoPos = if (rightTriggerPressed && atSpeed) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
+        val leftServoPos = if (leftTriggerPressed && atSpeed) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
+
+        robot.nectarLauncherServo?.position = rightServoPos
+        robot.pollenLauncherServo?.position = leftServoPos
     }
 
     override fun stop() {
         intakePower = 0.0
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
-        robot.launcherServo?.position = SERVO_REST_POSITION
+        robot.nectarLauncherServo?.position = SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.launcherMotor?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
     }

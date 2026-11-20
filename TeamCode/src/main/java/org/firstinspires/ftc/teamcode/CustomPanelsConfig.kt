@@ -8,7 +8,7 @@ import com.bylazar.panels.PanelsConfig
  */
 class CustomPanelsConfig : PanelsConfig() {
     companion object {
-        @JvmField var isPanelsDisabled: Boolean = true
+        @JvmField var isPanelsDisabled: Boolean = false
     }
 
     override var isDisabled: Boolean

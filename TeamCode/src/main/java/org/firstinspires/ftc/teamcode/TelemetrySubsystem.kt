@@ -54,12 +54,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         rightServoPos: Double = 0.0,
         leftServoPos: Double = 0.0
     ) {
-        val distInches = if (aprilTag != null && aprilTag.isValid) aprilTag.distanceInches else 0.0
-        val targetLauncherVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, distInches)
-        } else {
-            IntakeLauncherSubsystem.TARGET_VELOCITY
-        }
+        val targetLauncherVel = IntakeLauncherSubsystem.TARGET_VELOCITY
 
         val packet = TelemetryPacket()
         packet.put("Drive Mode", if (fieldCentric) "Field-Centric" else "Robot-Centric")
@@ -87,7 +82,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("Drive Mode", "Robot-Centric (Fixed)")
         telemetry.addData("Motors (FL, FR, BL, BR)", "%.2f, %.2f, %.2f, %.2f", flPower, frPower, blPower, brPower)
         telemetry.addData("Controls", "A: Spin Up, RT: Nectar Launcher, LT: Pollen Launcher, RB: Intake, LB: Reverse/Unjam")
-        val scaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Distance Scaled: %.0f in)", distInches) else ""
+        val scaleInfo = ""
         telemetry.addData("Launcher Velocity", "%.1f ticks/sec (Target: %.0f%s)", nectarLauncherVel, targetLauncherVel, scaleInfo)
         telemetry.addData(
             "Launcher PIDF",
@@ -133,12 +128,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         rightServoPos: Double = 0.0,
         leftServoPos: Double = 0.0
     ) {
-        val distInches = if (aprilTag != null && aprilTag.isValid) aprilTag.distanceInches else 0.0
-        val targetLauncherVel = if (distInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, distInches)
-        } else {
-            IntakeLauncherSubsystem.TARGET_VELOCITY
-        }
+        val targetLauncherVel = IntakeLauncherSubsystem.TARGET_VELOCITY
 
         val launcherAtSpeed = nectarLauncherVel >= (targetLauncherVel - 15.0)
 
@@ -194,8 +184,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("AprilTag Found", aprilTagFound)
         
         val launcherStatus = if (launcherAtSpeed) "READY" else "SPINNING UP"
-        val scaleInfo = if (distInches > 0.0) String.format(Locale.US, " (Target: %.0f @ %.0fin)", targetLauncherVel, distInches) else String.format(
-            Locale.US, " (Target: %.0f)", targetLauncherVel)
+        val scaleInfo = String.format(Locale.US, " (Target: %.0f)", targetLauncherVel)
         
         telemetry.addData("Launcher", "%.1f ticks/sec%s [%s]", nectarLauncherVel, scaleInfo, launcherStatus)
         telemetry.addData(

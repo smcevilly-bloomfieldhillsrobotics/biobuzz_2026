@@ -60,7 +60,7 @@ class LauncherPIDFTuner : LinearOpMode() {
     private var lastDpadRight = false
     private var lastX = false
     private var lastY = false
-    private var lastB = false
+    private var lastBack = false
     private var lastStart = false
     private var lastRightBumper = false
     private var lastLeftBumper = false
@@ -99,7 +99,7 @@ class LauncherPIDFTuner : LinearOpMode() {
                 applyPIDF()
             }
 
-            // Single launcher motor velocity command
+            // Single launcher motor velocity command (Pure positive speed)
             if (flywheelsSpinning) {
                 robot.launcherMotor?.velocity = LauncherConfig.TARGET_VELOCITY
                 robot.pollenLauncher?.velocity = LauncherConfig.TARGET_VELOCITY
@@ -108,13 +108,22 @@ class LauncherPIDFTuner : LinearOpMode() {
                 robot.pollenLauncher?.velocity = 0.0
             }
 
-            // Feeder servo & intake controls
-            val fireTrigger = gamepad1.right_trigger > 0.1f || gamepad1.left_trigger > 0.1f
-            val servoPos = if (fireTrigger) LauncherConfig.SERVO_LAUNCH_POS else LauncherConfig.SERVO_REST_POS
-            robot.launcherServo?.position = servoPos
+            // Feeder servo controls:
+            // - Right Trigger (RT): Controls Right Feeder Servo (Rest: 0.50, Launch: 0.15)
+            // - Left Trigger (LT): Controls Left Feeder Servo (Rest: 0.15, Launch: 0.50)
+            val rightTriggerPressed = gamepad1.right_trigger > 0.1f
+            val leftTriggerPressed = gamepad1.left_trigger > 0.1f
 
-            // Removed Intake power controls to free Bumpers for Step Size changes
-            robot.intake?.power = 0.0
+            val rightServoPos = if (rightTriggerPressed) LauncherConfig.SERVO_LAUNCH_POS else LauncherConfig.SERVO_REST_POS
+            val leftServoPos = if (leftTriggerPressed) 0.50 else 0.15
+
+            robot.nectarLauncherServo?.position = rightServoPos
+            robot.pollenLauncherServo?.position = leftServoPos
+
+            // Intake control via 'B' button (Hold B = Run Dual Intakes)
+            val intakePower = if (gamepad1.b) 1.0 else 0.0
+            robot.intake?.power = intakePower
+            robot.intake2?.power = -intakePower
 
             // Velocity feedback
             val launcherVel = robot.launcherMotor?.velocity ?: 0.0
@@ -172,7 +181,7 @@ class LauncherPIDFTuner : LinearOpMode() {
                 )
             }
             telemetry.addData("Selected Param (Gamepad)", "${paramNames[selectedParam]} (Use D-Pad Up/Down to adjust by %.2f)", stepSizes[currentStepIndex])
-            telemetry.addData("Controls", "START: Spin | RT/LT: Servo | Bumpers: Step Size | D-Pad L/R: Speed")
+            telemetry.addData("Controls", "START: Spin | B: Run Intake | RT: Right Servo | LT: Left Servo | Bumpers: Step Size")
             telemetry.update()
 
             sleep(10)
@@ -181,6 +190,7 @@ class LauncherPIDFTuner : LinearOpMode() {
         robot.launcherMotor?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
         robot.intake?.power = 0.0
+        robot.intake2?.power = 0.0
     }
 
     private fun applyPIDF(force: Boolean = false) {
@@ -204,14 +214,15 @@ class LauncherPIDFTuner : LinearOpMode() {
     }
 
     private fun handleGamepadInput() {
-        // 'X' selects P, 'Y' selects I, 'B' selects D, 'A' selects F
+        // 'X' selects P, 'Y' selects I, 'A' selects F
+        // 'Back' selects D (freed 'B' for Intake control)
         if (gamepad1.x && !lastX) selectedParam = 0
         if (gamepad1.y && !lastY) selectedParam = 1
-        if (gamepad1.b && !lastB) selectedParam = 2
+        if (gamepad1.back && !lastBack) selectedParam = 2
         if (gamepad1.a && !lastA) selectedParam = 3
         lastX = gamepad1.x
         lastY = gamepad1.y
-        lastB = gamepad1.b
+        lastBack = gamepad1.back
         lastA = gamepad1.a
 
         // 'Start' Button toggles spin-up (Moved from 'A' to free it for 'F')

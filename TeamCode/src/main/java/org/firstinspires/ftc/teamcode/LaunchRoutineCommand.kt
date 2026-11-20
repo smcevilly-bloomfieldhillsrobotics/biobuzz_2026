@@ -43,19 +43,21 @@ class LaunchRoutineCommand(
         onStart()
         
         robot.launcherMotor?.velocity = launcherTargetVelocity
-        robot.intake?.power = 1.0
-        robot.intake2?.power = -1.0
+        robot.pollenLauncher?.velocity = launcherTargetVelocity
+        robot.intake?.power = -1.0
+        robot.intake2?.power = 1.0
     }
 
     override fun execute() {
         val elapsed = System.currentTimeMillis() - startTimeMs
 
-        // Continuously enforce target launcher motor velocity
+        // Continuously enforce target launcher motor velocity on BOTH launcher motors
         robot.launcherMotor?.velocity = launcherTargetVelocity
+        robot.pollenLauncher?.velocity = launcherTargetVelocity
 
-        // Continuously run dual intakes the whole time the launch sequence is active
-        robot.intake?.power = 1.0
-        robot.intake2?.power = -1.0
+        // Continuously run dual intakes the whole time the launch sequence is active (feeding forward into launcher)
+        robot.intake?.power = -1.0
+        robot.intake2?.power = 1.0
 
         // Check if tag is seen within the window before servo activation
         if (tagValidator != null && tagValidator.invoke()) {
@@ -91,15 +93,22 @@ class LaunchRoutineCommand(
                 // Servo moves to LAUNCH position for 0.20s (200ms), then REST position for 0.10s (100ms)
                 val isPushing = (cycleTime < LAUNCH_PULSE_MS)
 
-                val servoPos = if (isPushing && launcherAtSpeed) {
+                val rightServoPos = if (isPushing && launcherAtSpeed) {
                     IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION
                 } else {
                     IntakeLauncherSubsystem.SERVO_REST_POSITION
                 }
+                val leftServoPos = if (isPushing && launcherAtSpeed) {
+                    IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
+                } else {
+                    IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                }
 
-                robot.launcherServo?.position = servoPos
+                robot.nectarLauncherServo?.position = rightServoPos
+                robot.pollenLauncherServo?.position = leftServoPos
             } else {
-                robot.launcherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+                robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
             }
         }
     }
@@ -119,6 +128,7 @@ class LaunchRoutineCommand(
         robot.pollenLauncher?.velocity = 0.0
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
-        robot.launcherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+        robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
     }
 }

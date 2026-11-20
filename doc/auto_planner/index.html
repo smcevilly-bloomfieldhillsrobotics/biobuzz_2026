@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BioBuzz Autonomous Planner</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 12px; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  #field { border: 1px solid #999; background: #fafafa; cursor: crosshair; user-select: none; }
+  .panel { flex: 1; min-width: 430px; max-width: 640px; }
+  .row { margin: 6px 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button { font-size: 13px; padding: 4px 8px; cursor: pointer; }
+  button.on { background: #2b6; color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border-bottom: 1px solid #ddd; padding: 3px 4px; text-align: left; vertical-align: middle; }
+  tr.sel { background: #fff4c2; }
+  tr.warn td.msg { color: #c00; }
+  input[type=number] { width: 62px; }
+  input.lbl { width: 150px; }
+  textarea { width: 100%; height: 220px; font-family: Menlo, monospace; font-size: 12px; }
+  .hint { font-size: 12px; color: #555; }
+  .bad { color: #c00; font-weight: bold; }
+  #readout { font-family: Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>BioBuzz Autonomous Planner (to scale, RED alliance)</h1>
+<div class="hint">
+  Field 144 x 144 in, tiles 24 in (Competition Manual section 9). Origin = corner of tile A1 (audience side, RED half),
+  +X toward column F, +Y toward row 6, heading 0 = facing +X, counter-clockwise positive (same as BioBuzzField).
+  Plan for RED; BLUE is the same plan turned half a turn about the field centre. Things marked "approx" were read off
+  the manual's drawings and are not measured.
+</div>
+
+<div class="row" style="background:#eef4ff;padding:6px;border:1px solid #9bd">
+  <b>Plan</b> <select id="plans" style="min-width:240px"></select>
+  <button id="newPlan">New</button>
+  <button id="copyPlan">Copy</button>
+  <button id="savePlan"><b>Save to robot code</b></button>
+  <span id="status" class="hint"></span>
+  <span id="saveWhere" class="hint"></span>
+</div>
+<div class="hint">Pick a plan in the list to switch to it (* = changes not saved yet). "Save to robot code" writes its
+  three Java files into TeamCode; then build and deploy as usual. Saving needs the page opened through the planner
+  server: double-click <code>doc/auto_planner/start_planner.command</code>, or run
+  <code>node doc/auto_planner/serve.js</code> and open http://127.0.0.1:8765.</div>
+
+<div class="wrap">
+<div>
+  <svg id="field" width="800" height="800" viewBox="0 0 800 800"></svg>
+  <div class="row">
+    <b>Show</b>
+    <label><input type="radio" name="view" value="all" checked> all steps</label>
+    <label><input type="radio" name="view" value="upto"> up to the selected step</label>
+    <label><input type="radio" name="view" value="only"> only the selected step</label>
+    <button id="prevStep">&larr; step</button><button id="nextStep">step &rarr;</button>
+  </div>
+  <div id="readout">move the mouse over the field</div>
+  <div class="hint">Click a row (or use the step buttons / left and right arrow keys) to select a step. Drives at the
+    same spot are drawn on top of each other; the selected step is always drawn on top.</div>
+</div>
+
+<div class="panel">
+  <div class="row"><b>Start pose</b>
+    x <input type="number" id="sx" step="0.1"> y <input type="number" id="sy" step="0.1">
+    heading <input type="number" id="sh" step="1">
+  </div>
+  <div class="row">
+    <button data-start="park">Config START_POSE_RED (left wall, row 4)</button>
+    <button data-start="second">Rear wall, col C, intake to wall</button>
+    <button data-start="first">Audience wall, col C, intake to wall</button>
+  </div>
+  <div class="row"><b>Robot (in)</b>
+    length <input type="number" id="rl" step="0.25"> width <input type="number" id="rw" step="0.25">
+    left extrusion out <input type="number" id="re" step="0.25"> extrusion long <input type="number" id="rel" step="0.25">
+  </div>
+  <div class="row"><b>FLOWER (in, manual Fig. 9-12)</b>
+    sticks out from wall <input type="number" id="fd" step="0.25"> wide <input type="number" id="fw" step="0.25">
+  </div>
+  <div class="row"><b>Flower remover down</b>
+    past intake <input type="number" id="ra" step="0.25"> width <input type="number" id="raw" step="0.25">
+    middle left of centre <input type="number" id="rao" step="0.25">
+  </div>
+  <div class="hint">The robot pose is its centre. Front = INTAKE (the arrow); the SHOOTER is at the back. The pink
+    strip in front is the flower remover, drawn while it is down. Drag the start robot to move it.</div>
+
+  <div class="row" style="margin-top:10px"><b>Add step</b></div>
+  <div class="row">
+    <button id="mDrive" class="on" title="click on the field to add a drive to that spot">Click field = drive to</button>
+    <button data-add="turn">Turn</button>
+    <button data-add="push">Push forward to wall</button>
+    <button data-add="aim">Aim</button>
+    <button data-add="undoAim" title="turn back to the heading from before the last Aim">Undo aim</button>
+    <button data-add="waitShooter">Wait shooter speed</button>
+    <button data-add="feed">Shoot (feed)</button>
+  </div>
+  <div class="row">
+    <button data-add="shooterOn">Shooter on</button>
+    <button data-add="shooterOff">Shooter off</button>
+    <button data-add="intakeOn">Intake on</button>
+    <button data-add="intakeOff">Intake off</button>
+    <button data-add="servoDown">Servo down</button>
+    <button data-add="servoUp">Servo up</button>
+    <button data-add="wiggle">Wiggle</button>
+    <button data-add="pause">Pause</button>
+  </div>
+  <div class="row">
+    <button data-add="waitCell">Wait for up CELL</button>
+    <button data-add="ifCell"><b>IF</b> up CELL seen</button>
+    <button data-add="else"><b>ELSE</b> (CELL not seen)</button>
+    <button data-add="endif"><b>END IF</b></button>
+    <button data-add="end">End (stop here)</button>
+  </div>
+  <div class="hint"><b>IF / ELSE:</b> "IF up CELL seen" waits for the CELL like "Wait for up CELL". The steps after it
+    run when the CELL is seen steady in time; the steps after "ELSE" run when it is not; "END IF" ends both (the steps
+    after it run either way). Without an ELSE, the steps up to END IF are skipped when the CELL is not seen. A plain
+    "Wait for up CELL" inside a path does not start a new IF. The ELSE path is
+    drawn orange and dashed. Put "End (stop here)" at the end of a path to stop there.</div>
+  <div class="hint">Drives keep the heading the robot already has (turning while driving made it drift), so turn
+    with a separate Turn step. Drag a numbered dot to move that drive. New steps go after the selected row.</div>
+
+  <table id="steps"><thead><tr><th>#</th><th>step</th><th>values</th><th>label</th><th>est s</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row"><span id="total"></span></div>
+
+  <div class="row" style="margin-top:10px">
+    plan name <input id="pname" class="lbl" value="Shoot Second">
+    <span id="jpkgRow">Java package <input id="jpkg" style="width:230px" value="org.firstinspires.ftc.teamcode"></span>
+    <button id="exportJava">Make Java files (download)</button>
+    <button id="exportJson">Save plan as text</button>
+    <button id="importJson">Load plan from text</button>
+    <button id="clear">Clear steps</button>
+  </div>
+  <div class="row" id="downloads"></div>
+  <div class="hint">Without the server: download the files (the plan, two OpModes and the PlanStep, PlanActions and
+    PlanRunner helpers) and put them in the folder of that Java package. The OpModes are
+    "BioBuzz Plan Red &lt;name&gt;" and "BioBuzz Plan Blue &lt;name&gt;". A different plan name makes different files, so
+    plans do not overwrite each other. "with N" on a servo, shooter or intake step makes it happen during step N
+    instead of after it.</div>
+  <textarea id="out" placeholder="Java or plan text appears here. To load a plan, paste its text here and press Load."></textarea>
+</div>
+</div>
+
+<script src="planner.js"></script>
+</body>
+</html>

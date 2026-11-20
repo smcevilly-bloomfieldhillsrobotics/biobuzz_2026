@@ -179,35 +179,60 @@ def generate_blue_std_routine():
         keyframes.append((132.0, 50.0, 270.0, "PARK_HOLD"))
     return keyframes
 
-# 2B. Red Opposite Standard (Flipped Y):
-# Start Pose: redTopStdStartPose = (63.0, 135.0, 270.0°)
-# Action:
-# 1. Drive 7" forward (Y=128) -> Strafe to X=55 (redOppositeShootPose)
-# 2. Wait up to 23s for primary AprilTag (30-33)
-# 3. 1st Shoot (distance-scaled RPM)
-# 4. Drive through Tile 7 to (0, 0) corner (10.5, 10.5, 270°)
-# 5. Intake at (0, 0) corner
-# 6. Return through Tile 7 back to (55, 128, 270°)
-# 7. 2nd Shoot
-# 8. Park in Tile 25
+# 2A. Red Opposite Standard (Flipped Y):
+# Start Pose: (63.0, 135.0, 270.0°)
 def generate_red_opposite_std_routine():
     keyframes = []
-    # Start flush at (63, 135, 270°)
     for _ in range(8):
         keyframes.append((63.0, 135.0, 270.0, "START_FLUSH_T33"))
-    # Step 1: Drive forward 7" south to Y=128 (avoids top flower at X=46.8, Y=140.5!)
     keyframes.extend(lerp((63.0, 135.0, 270.0), (63.0, 128.0, 270.0), 10, "BYPASS_FLOWER_FORWARD_7IN"))
-    # Step 2: Strafe West to previous launch X position (55.0, 128.0)
     keyframes.extend(lerp((63.0, 128.0, 270.0), (55.0, 128.0, 270.0), 10, "STRAFE_TO_LAUNCH_X55"))
-    # Wait / AprilTag check window
     for _ in range(14):
-        keyframes.append((55.0, 128.0, 270.0, "WAIT_TAG_CHECK_UP_TO_23S"))
-    # 1st Shoot (distance-scaled RPM)
+        keyframes.append((55.0, 128.0, 270.0, "WAIT_TAG_CHECK"))
     for i in range(25):
-        keyframes.append((55.0, 128.0, 270.0, f"SHOOT_1_SCALED_RPM_{i}"))
+        keyframes.append((55.0, 128.0, 270.0, f"SHOOT_1_{i}"))
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (14.0, 128.0, 270.0), 12, "STRAFE_WEST"))
+    keyframes.extend(lerp((14.0, 128.0, 270.0), (14.0, 36.0, 270.0), 20, "DRIVE_SOUTH"))
+    keyframes.extend(lerp((14.0, 36.0, 270.0), (10.5, 10.5, 270.0), 10, "GLIDE_CORNER"))
+    for i in range(16):
+        keyframes.append((10.5, 10.5, 270.0, f"INTAKE_CORNER_{i}"))
+    keyframes.extend(lerp((10.5, 10.5, 270.0), (14.0, 36.0, 270.0), 10, "PULL_OUT"))
+    keyframes.extend(lerp((14.0, 36.0, 270.0), (14.0, 128.0, 270.0), 20, "DRIVE_NORTH"))
+    keyframes.extend(lerp((14.0, 128.0, 270.0), (55.0, 128.0, 270.0), 12, "STRAFE_EAST"))
+    for i in range(25):
+        keyframes.append((55.0, 128.0, 270.0, f"SHOOT_2_{i}"))
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (24.0, 128.0, 270.0), 12, "PARK_X24"))
+    keyframes.extend(lerp((24.0, 128.0, 270.0), (24.0, 124.0, 270.0), 8, "PARK_Y124"))
+    keyframes.extend(lerp((24.0, 124.0, 270.0), (12.0, 124.0, 270.0), 10, "PARK_SLIDE"))
+    for _ in range(15):
+        keyframes.append((12.0, 124.0, 270.0, "PARK_HOLD"))
+    return keyframes
 
-    # Step 4: Drive through Tile 7 to (0, 0) corner maintaining 270° angle
-    keyframes.extend(lerp((55.0, 128.0, 270.0), (14.0, 128.0, 270.0), 12, "STRAFE_WEST_TO_CORRIDOR"))
+# 2B. Red Intake & Opposite Shoot Auto (Newest Auto):
+# Start Pose: aprilTagStartPose = (63.0, 9.0, 90.0°)
+# Action: 1st Shoot -> Tile 7 to (10.5, 10.5) Corner Intake -> Return through Tile 7 to (55, 128) -> 2nd Shoot -> Park Tile 25
+def generate_red_intake_opposite_routine():
+    keyframes = []
+    for _ in range(8):
+        keyframes.append((63.0, 9.0, 90.0, "START_FLUSH_T3"))
+    for i in range(25):
+        keyframes.append((63.0, 9.0, 90.0, f"SHOOT_1_{i}"))
+    keyframes.extend(lerp((63.0, 9.0, 90.0), (24.0, 9.0, 90.0), 12, "STRAFE_WEST_TO_X24"))
+    keyframes.extend(lerp((24.0, 9.0, 90.0), (24.0, 36.0, 90.0), 14, "DRIVE_NORTH_T7"))
+    keyframes.extend(lerp((24.0, 36.0, 90.0), (10.5, 10.5, 270.0), 16, "GLIDE_CORNER_270"))
+    for i in range(16):
+        keyframes.append((10.5, 10.5, 270.0, f"INTAKE_CORNER_{i}"))
+    keyframes.extend(lerp((10.5, 10.5, 270.0), (14.0, 36.0, 270.0), 12, "PULL_OUT_T7"))
+    keyframes.extend(lerp((14.0, 36.0, 270.0), (14.0, 128.0, 270.0), 22, "DRIVE_NORTH_TO_Y128"))
+    keyframes.extend(lerp((14.0, 128.0, 270.0), (55.0, 128.0, 270.0), 14, "STRAFE_EAST_TO_SHOOT"))
+    for i in range(25):
+        keyframes.append((55.0, 128.0, 270.0, f"SHOOT_2_{i}"))
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (24.0, 128.0, 270.0), 12, "PARK_X24"))
+    keyframes.extend(lerp((24.0, 128.0, 270.0), (24.0, 94.0, 270.0), 10, "PARK_Y94"))
+    keyframes.extend(lerp((24.0, 94.0, 270.0), (12.0, 94.0, 270.0), 10, "PARK_SLIDE"))
+    for _ in range(15):
+        keyframes.append((12.0, 94.0, 270.0, "PARK_HOLD"))
+    return keyframes
     keyframes.extend(lerp((14.0, 128.0, 270.0), (14.0, 36.0, 270.0), 20, "DRIVE_SOUTH_THROUGH_TILE_7"))
     keyframes.extend(lerp((14.0, 36.0, 270.0), (10.5, 10.5, 270.0), 10, "GLIDE_TO_ORIGIN_CORNER_0_0"))
 
@@ -386,14 +411,16 @@ def render_gif(keyframes, output_path, title, robot_color="#d32f2f", breadcrumb_
         output_path,
         save_all=True,
         append_images=frames[1:],
-        duration=65,
-        loop=0
+        duration=75,
+        loop=0,
+        disposal=2
     )
 
 def main():
     routines = [
         ("red_std_auto.gif", generate_red_std_routine(), "1. Red Standard Auto (Tile 3 Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
         ("red_opposite_std_auto.gif", generate_red_opposite_std_routine(), "2. Red Opposite Std Auto (Wait 23s -> 1st Shoot -> Corner Intake -> 2nd Shoot -> Park)", "#d32f2f", "#ff7043"),
+        ("red_intake_opposite_shoot_auto.gif", generate_red_intake_opposite_routine(), "10. Red Auto - Shoot -> Corner Intake -> Opposite Shoot -> Park", "#d32f2f", "#ff7043"),
         ("red_alt_auto_tag_found.gif", generate_red_alt_routine(True), "3. Red Alt Auto - Tag Found (Tile 2 Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
         ("red_alt_auto_traverse.gif", generate_red_alt_routine(False), "4. Red Alt Auto - Tag Lost (Bypass Corridor -> Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
         ("blue_std_auto.gif", generate_blue_std_routine(), "5. Blue Standard Auto (Tile 34 Shoot -> Park (132, 50))", "#1976d2", "#42a5f5"),

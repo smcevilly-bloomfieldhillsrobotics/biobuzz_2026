@@ -32,7 +32,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         get() {
             val forward = -driver1.gamepad.left_stick_y.toDouble()
             val strafe = -driver1.gamepad.left_stick_x.toDouble()
-            val rotate = driver1.gamepad.right_stick_x.toDouble()
+            val rotate = -driver1.gamepad.right_stick_x.toDouble() // Inverted to correct rotation
 
             val fwd = if (abs(forward) > 0.05) forward else 0.0
             val str = if (abs(strafe) > 0.05) strafe else 0.0
@@ -45,10 +45,10 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     private var lastTimeSec = 0.0
 
     /**
-     * Driver 1: Hold Left Bumper (LB) to auto-aim rotation toward detected AprilTag.
+     * Auto-aim turned OFF as requested.
      */
     val isAutoAimRequested: Boolean
-        get() = driver1.gamepad.left_bumper
+        get() = false
 
     /**
      * Returns drive powers with automated AprilTag centering on rotation axis.
@@ -60,7 +60,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble()
         val strafe = -driver1.gamepad.left_stick_x.toDouble()
-        val manualRotate = driver1.gamepad.right_stick_x.toDouble()
+        val manualRotate = -driver1.gamepad.right_stick_x.toDouble() // Inverted to correct rotation
 
         val fwd = if (abs(forward) > 0.05) forward else 0.0
         val str = if (abs(strafe) > 0.05) strafe else 0.0
@@ -95,8 +95,9 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     // --- Driver 2 Controls (Continuous Mechanism Polling) ---
 
+    // Launcher flywheels turned ON via Button 'A' (Driver 2 'A', or Driver 1 'A' in solo/fallback)
     val spinUpLaunchers: Boolean
-        get() = driver2.gamepad.a
+        get() = driver2.gamepad.a || driver1.gamepad.a
 
     val nectarLauncherTrigger: Float
         get() = driver2.gamepad.right_trigger

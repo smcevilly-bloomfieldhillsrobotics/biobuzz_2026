@@ -162,6 +162,7 @@ class RobotHardware {
         }
 
         nectarLauncher = tryGetMotorEx(hardwareMap, *NECTAR_LAUNCHER_NAMES)?.apply {
+            direction = DcMotorSimple.Direction.FORWARD
             zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             mode = DcMotor.RunMode.RUN_USING_ENCODER
         }
