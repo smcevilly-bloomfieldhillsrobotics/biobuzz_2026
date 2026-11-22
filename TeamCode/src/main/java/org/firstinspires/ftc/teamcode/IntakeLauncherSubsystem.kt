@@ -34,7 +34,7 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
 
     companion object {
         /**
-         * The SINGLE master target velocity for the launcher flywheel at base distance (24").
+         * The SINGLE master target velocity for the launcher flywheel at base distance (62").
          * Tunable live via FTC Dashboard (http://192.168.43.1:8080/dash) or Gamepad D-Pad.
          * Default: 1450.0 ticks/sec.
          */
@@ -43,11 +43,11 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
 
         val MIN_VELOCITY: Double get() = TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
 
-        // Reference distance for distance-based velocity scaling (Base 24")
-        @JvmField var BASE_DISTANCE_INCHES = 24.0
-        // Velocity scales exactly +200 ticks/sec for every 24 inches of distance (8.333 ticks/in)
-        @JvmField var VELOCITY_STEP_TICKS = 200.0
-        @JvmField var DISTANCE_SCALE_STEP_INCHES = 24.0
+        // Reference distance for distance-based velocity scaling (Base 62")
+        @JvmField var BASE_DISTANCE_INCHES = 62.0
+        // Velocity scales exactly +25 ticks/sec for every 10 inches of distance (2.5 ticks/in)
+        @JvmField var VELOCITY_STEP_TICKS = 25.0
+        @JvmField var DISTANCE_SCALE_STEP_INCHES = 10.0
 
         /**
          * Calculates scaled launcher target velocity based on distance from AprilTag.
@@ -79,6 +79,9 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
     }
 
     var intakePower: Double = 0.0
+        private set
+
+    var currentTargetVelocity: Double = 0.0
         private set
 
     init {
@@ -121,13 +124,15 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
      * - [pollenTrigger] (Left Trigger): Fires Pollen launcher (Left Launcher) servo for 200ms upon trigger press
      * - [rightBumper]: Intake forward
      * - [leftBumper]: Reverse intake and launcher feed servos (unjam)
+     * - [distanceToAprilTagInches]: Auto-adjusts launch velocity if within valid target distance
      */
     fun update(
         spinUpLaunchers: Boolean,
         nectarTrigger: Float,
         pollenTrigger: Float,
         rightBumper: Boolean,
-        leftBumper: Boolean
+        leftBumper: Boolean,
+        distanceToAprilTagInches: Double? = null
     ) {
         // Sync live PIDF changes made via FTC Dashboard
         if (LAUNCHER_P != lastP || LAUNCHER_I != lastI || LAUNCHER_D != lastD || LAUNCHER_F != lastF) {
@@ -143,7 +148,16 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         val triggerPressed = rightTriggerPressed || leftTriggerPressed
 
         // 1. Launcher Flywheel Spin Up: Turned ON via Button 'A' (spinUpLaunchers)
-        val currentTarget = if (spinUpLaunchers) TARGET_VELOCITY else 0.0
+        val currentTarget = if (spinUpLaunchers) {
+             if (distanceToAprilTagInches != null && distanceToAprilTagInches > 0.0) {
+                 getDistanceScaledVelocity(TARGET_VELOCITY, distanceToAprilTagInches)
+             } else {
+                 TARGET_VELOCITY
+             }
+        } else {
+            0.0
+        }
+        currentTargetVelocity = currentTarget
         robot.launcherMotor?.velocity = currentTarget
         robot.pollenLauncher?.velocity = currentTarget
 
@@ -162,7 +176,8 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         // 3. Feeder Servo Actuation:
         // Only allow opening/firing the feeder servos if the launcher flywheels have reached target velocity
         val currentVelocity = robot.launcherMotor?.velocity ?: 0.0
-        val atSpeed = currentVelocity >= MIN_VELOCITY
+        val minAcceptableVel = if (currentTarget > 0) currentTarget - MIN_VELOCITY_TOLERANCE_TICKS else MIN_VELOCITY
+        val atSpeed = spinUpLaunchers && currentVelocity >= minAcceptableVel
 
         val rightServoPos = if (rightTriggerPressed && atSpeed) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
         val leftServoPos = if (leftTriggerPressed && atSpeed) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION

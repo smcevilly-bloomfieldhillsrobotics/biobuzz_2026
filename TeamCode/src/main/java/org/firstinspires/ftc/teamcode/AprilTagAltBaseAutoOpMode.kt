@@ -145,7 +145,7 @@ abstract class AprilTagAltBaseAutoOpMode : NextOpMode() {
             currentStep = "Pulling off wall and aligning at 25° angle..."
             aprilTagFound = false
         },
-        followPath(follower, if (isBlueAlliance) paths.blueAltInitialAlignPaths() else paths.redAltInitialAlignPaths()),
+        *(if (isBlueAlliance) paths.blueAltInitialAlignPaths() else paths.redAltInitialAlignPaths()).map { followPath(follower, it) }.toTypedArray(),
         instant {
             aprilTagSearchStartTime = System.currentTimeMillis()
             currentStep = "Waiting 10s for partner to shoot & checking Hive status..."

@@ -117,6 +117,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         // Strictly search ONLY own alliance's tags and strictly ignore upside-down tags
         val aprilTag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         val estimatedHeading = aimingSubsystem.estimateRobotHeadingDeg(validTagIds, ignoreUpsideDown = true)
+        val targetDistanceInches = aimingSubsystem.getEffectiveTargetDistance(validTagIds, ignoreUpsideDown = true)
 
         // If automated sequence is executing, let follower control drive powers;
         // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LB).
@@ -130,7 +131,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 controls.nectarLauncherTrigger,
                 controls.pollenLauncherTrigger,
                 controls.intakeForward,
-                controls.intakeReverse
+                controls.intakeReverse,
+                targetDistanceInches
             )
         } else {
             // Cancel auto routine if driver pushes sticks significantly
@@ -156,7 +158,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         } else if (controls.isAutoAimRequested) {
             "ACTIVE (Searching for Upright $allianceName Tags $validTagIds...)"
         } else {
-            "READY (Hold LT / LB)"
+            "READY (Hold A)"
         }
 
         telemetry.addData("Alliance", allianceName)

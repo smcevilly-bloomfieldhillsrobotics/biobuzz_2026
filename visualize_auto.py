@@ -114,6 +114,19 @@ def draw_field(draw):
     draw.text((10, HEIGHT - 20), "Red Alliance Wall (Bottom / Audience)", fill="#aaaaaa")
     draw.text((10, 8), "Top Scoring Wall (Opposite)", fill="#aaaaaa")
 
+
+def draw_projectile(draw, cx, cy, heading, distance, t):
+    import math
+    c = math.cos(math.radians(heading))
+    s = math.sin(math.radians(heading))
+    start_x = cx - (16.875/2.0 * 5) * c
+    start_y = cy + (16.875/2.0 * 5) * s
+    end_x = start_x + (distance * 5) * c
+    end_y = start_y - (distance * 5) * s
+    curr_x = start_x + (end_x - start_x) * t
+    curr_y = start_y + (end_y - start_y) * t
+    draw.ellipse([curr_x - 4, curr_y - 4, curr_x + 4, curr_y + 4], fill="#ffff00", outline="#cc9900", width=2)
+
 def draw_robot(draw, x, y, heading_deg, color="#e53935"):
     cx, cy = field_to_canvas(x, y)
     hw = (ROBOT_W / 2.0) * SCALE
@@ -391,15 +404,31 @@ def render_gif(keyframes, output_path, title, robot_color="#d32f2f", breadcrumb_
         if "SHOOT" in action and action.split("_")[-1].isdigit():
             shoot_idx = int(action.split("_")[-1])
             r_cx, r_cy = field_to_canvas(rx, ry)
+
+            # draw the pink servo panel
+            r_c = math.cos(math.radians(rh))
+            r_s = math.sin(math.radians(rh))
+            armOut = 3.25 * SCALE
+            armWidth = 6.0 * SCALE
+            L = (ROBOT_L / 2.0) * SCALE
+            arm = [
+                (r_cx + (L + armOut) * r_c - (armWidth / 2) * r_s, r_cy - (L + armOut) * r_s - (armWidth / 2) * r_c),
+                (r_cx + (L + armOut) * r_c + (armWidth / 2) * r_s, r_cy - (L + armOut) * r_s + (armWidth / 2) * r_c),
+                (r_cx + L * r_c + (armWidth / 2) * r_s, r_cy - L * r_s + (armWidth / 2) * r_c),
+                (r_cx + L * r_c - (armWidth / 2) * r_s, r_cy - L * r_s - (armWidth / 2) * r_c)
+            ]
+            draw.polygon(arm, fill="#e2367a", outline="#990000")
+
             for b in range(4):
                 phase = ((shoot_idx + b * 7) % 28) / 28.0
-                bx = r_cx + (h_cx - r_cx) * phase
-                by = r_cy + (h_cy - r_cy) * phase
-                r_ball = 7
-                draw.ellipse([bx - r_ball, by - r_ball, bx + r_ball, by + r_ball], fill="#ffee58", outline="#f57f17", width=2)
+                draw_projectile(draw, r_cx, r_cy, rh, 60.0, phase)
+
         elif "INTAKE" in action:
             r_cx, r_cy = field_to_canvas(rx, ry)
-            draw.ellipse([r_cx - 15, r_cy - 15, r_cx + 15, r_cy + 15], outline="#00e676", width=3)
+            pulse = int(action.split("_")[-1]) % 10 / 10.0
+            r_front_x = r_cx + (ROBOT_L / 2.0 * SCALE) * math.cos(math.radians(rh))
+            r_front_y = r_cy - (ROBOT_L / 2.0 * SCALE) * math.sin(math.radians(rh))
+            draw.ellipse([r_front_x - 15 - 10*pulse, r_front_y - 15 - 10*pulse, r_front_x + 15 + 10*pulse, r_front_y + 15 + 10*pulse], outline="#00e676", width=3)
 
         draw.text((15, 25), title, fill="#ffffff")
         draw.text((15, HEIGHT - 45), f"Action: {action}", fill="#00e676")
@@ -416,25 +445,146 @@ def render_gif(keyframes, output_path, title, robot_color="#d32f2f", breadcrumb_
         disposal=2
     )
 
-def main():
-    routines = [
-        ("red_std_auto.gif", generate_red_std_routine(), "1. Red Standard Auto (Tile 3 Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
-        ("red_opposite_std_auto.gif", generate_red_opposite_std_routine(), "2. Red Opposite Std Auto (Wait 23s -> 1st Shoot -> Corner Intake -> 2nd Shoot -> Park)", "#d32f2f", "#ff7043"),
-        ("red_intake_opposite_shoot_auto.gif", generate_red_intake_opposite_routine(), "10. Red Auto - Shoot -> Corner Intake -> Opposite Shoot -> Park", "#d32f2f", "#ff7043"),
-        ("red_alt_auto_tag_found.gif", generate_red_alt_routine(True), "3. Red Alt Auto - Tag Found (Tile 2 Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
-        ("red_alt_auto_traverse.gif", generate_red_alt_routine(False), "4. Red Alt Auto - Tag Lost (Bypass Corridor -> Shoot -> Park (12, 94))", "#d32f2f", "#ff7043"),
-        ("blue_std_auto.gif", generate_blue_std_routine(), "5. Blue Standard Auto (Tile 34 Shoot -> Park (132, 50))", "#1976d2", "#42a5f5"),
-        ("blue_opposite_std_auto.gif", generate_blue_opposite_std_routine(), "6. Blue Opposite Std Auto (Tile 4 Wait 23s -> Shoot -> Park)", "#1976d2", "#42a5f5"),
-        ("blue_alt_auto_tag_found.gif", generate_blue_alt_routine(True), "7. Blue Alt Auto - Tag Found (Tile 35 Shoot -> Park)", "#1976d2", "#42a5f5"),
-        ("blue_alt_auto_traverse.gif", generate_blue_alt_routine(False), "8. Blue Alt Auto - Tag Lost (Tile 35 Bypass -> Bottom Shoot -> Park)", "#1976d2", "#42a5f5"),
-        ("blue_simple_auto.gif", generate_blue_simple_routine(), "9. Blue Simple Auto (Tile 5/6 Seam -> Park closer to Tile 6)", "#1976d2", "#42a5f5"),
-    ]
 
-    base_dir = "C:/Users/smcev/StudioProjects/Quickstart"
-    for filename, kf, title, r_color, b_color in routines:
-        path = os.path.join(base_dir, filename)
-        render_gif(kf, path, title, robot_color=r_color, breadcrumb_color=b_color)
-        print(f"Rendered: {filename}")
 
-if __name__ == "__main__":
-    main()
+def gen_park_only(color, start_pos):
+    kf = []
+    if color == "red":
+        if start_pos == "std":
+            start = (63.0, 9.0, 90.0)
+            end = (12.0, 94.0, 90.0)
+        elif start_pos == "45":
+            start = (39.0, 9.0, 90.0)
+            end = (12.0, 94.0, 90.0)
+        else:
+            start = (63.0, 135.0, 270.0)
+            end = (12.0, 124.0, 270.0)
+    else:
+        if start_pos == "std":
+            start = (89.0, 135.0, 270.0)
+            end = (132.0, 50.0, 270.0)
+        elif start_pos == "45":
+            start = (105.0, 135.0, 270.0)
+            end = (132.0, 50.0, 270.0)
+        else:
+            start = (81.0, 9.0, 90.0)
+            end = (132.0, 20.0, 90.0)
+
+    for _ in range(8):
+        kf.append((start[0], start[1], start[2], "START"))
+
+    mid_x = 24.0 if color == "red" else 120.0
+    mid1 = (mid_x, start[1], start[2])
+    mid2 = (mid_x, end[1], start[2])
+
+    kf.extend(lerp(start, mid1, 15, "DRIVE_X"))
+    kf.extend(lerp(mid1, mid2, 20, "DRIVE_Y"))
+    kf.extend(lerp(mid2, end, 15, "SLIDE_PARK"))
+
+    for _ in range(15):
+        kf.append((end[0], end[1], end[2], "PARK_HOLD"))
+
+    return kf
+
+def gen_full_auto(color, start_pos, garden_pickup):
+    kf = []
+    RED_STD, RED_45, RED_OPP = (63.0, 9.0, 90.0), (39.0, 9.0, 90.0), (63.0, 135.0, 270.0)
+    RED_SHOOT_STD, RED_SHOOT_OPP = (63.0, 9.0, 90.0), (55.0, 128.0, 270.0)
+    RED_CORNER = (10.5, 10.5, 270.0)
+    RED_PARK, RED_PARK_OPP = (12.0, 94.0, 90.0), (12.0, 124.0, 270.0)
+
+    BLUE_STD, BLUE_45, BLUE_OPP = (89.0, 135.0, 270.0), (105.0, 135.0, 270.0), (81.0, 9.0, 90.0)
+    BLUE_SHOOT_STD, BLUE_SHOOT_OPP = (89.0, 135.0, 270.0), (89.0, 16.0, 90.0)
+    BLUE_CORNER = (133.5, 133.5, 90.0)
+    BLUE_PARK, BLUE_PARK_OPP = (132.0, 50.0, 270.0), (132.0, 20.0, 90.0)
+
+    if color == "red":
+        start = RED_STD if start_pos == "std" else RED_45 if start_pos == "45" else RED_OPP
+        shoot1 = RED_SHOOT_STD if start_pos in ["std", "45"] else RED_SHOOT_OPP
+        corner = RED_CORNER
+        shoot2 = RED_SHOOT_OPP
+        park = RED_PARK_OPP if start_pos == "opposite" else RED_PARK
+        mid_x = 24.0
+    else:
+        start = BLUE_STD if start_pos == "std" else BLUE_45 if start_pos == "45" else BLUE_OPP
+        shoot1 = BLUE_SHOOT_STD if start_pos in ["std", "45"] else BLUE_SHOOT_OPP
+        corner = BLUE_CORNER
+        shoot2 = BLUE_SHOOT_OPP
+        park = BLUE_PARK_OPP if start_pos == "opposite" else BLUE_PARK
+        mid_x = 120.0
+
+    for _ in range(8):
+        kf.append((start[0], start[1], start[2], "START"))
+
+    if start_pos == "45":
+        if color == "red":
+            align = (39.0, 12.0, 65.0)
+            kf.extend(lerp(start, align, 10, "ALIGN"))
+            kf.extend(lerp(align, shoot1, 15, "TO_SHOOT"))
+        else:
+            align = (105.0, 132.0, 245.0)
+            kf.extend(lerp(start, align, 10, "ALIGN"))
+            kf.extend(lerp(align, shoot1, 15, "TO_SHOOT"))
+    elif start_pos == "opposite":
+        if color == "red":
+            kf.extend(lerp(start, (start[0], 128.0, 270.0), 10, "BYPASS"))
+            kf.extend(lerp((start[0], 128.0, 270.0), shoot1, 10, "TO_SHOOT"))
+        else:
+            kf.extend(lerp(start, (start[0], 16.0, 90.0), 10, "BYPASS"))
+            kf.extend(lerp((start[0], 16.0, 90.0), shoot1, 10, "TO_SHOOT"))
+
+    for i in range(25):
+        kf.append((shoot1[0], shoot1[1], shoot1[2], f"SHOOT_1_{i}"))
+
+    if garden_pickup:
+        if color == "red":
+            kf.extend(lerp(shoot1, (14.0, shoot1[1], 270.0), 12, "TO_T7"))
+            kf.extend(lerp((14.0, shoot1[1], 270.0), (14.0, 36.0, 270.0), 15, "DRIVE_SOUTH"))
+            kf.extend(lerp((14.0, 36.0, 270.0), corner, 12, "GLIDE_CORNER"))
+            for i in range(16):
+                kf.append((corner[0], corner[1], corner[2], f"INTAKE_{i}"))
+            kf.extend(lerp(corner, (14.0, 36.0, 270.0), 12, "PULL_OUT"))
+            kf.extend(lerp((14.0, 36.0, 270.0), (14.0, shoot2[1], 270.0), 22, "DRIVE_NORTH"))
+            kf.extend(lerp((14.0, shoot2[1], 270.0), shoot2, 14, "TO_SHOOT2"))
+        else:
+            kf.extend(lerp(shoot1, (130.0, shoot1[1], 90.0), 12, "TO_T12"))
+            kf.extend(lerp((130.0, shoot1[1], 90.0), (130.0, 108.0, 90.0), 15, "DRIVE_NORTH"))
+            kf.extend(lerp((130.0, 108.0, 90.0), corner, 12, "GLIDE_CORNER"))
+            for i in range(16):
+                kf.append((corner[0], corner[1], corner[2], f"INTAKE_{i}"))
+            kf.extend(lerp(corner, (130.0, 108.0, 90.0), 12, "PULL_OUT"))
+            kf.extend(lerp((130.0, 108.0, 90.0), (130.0, shoot2[1], 90.0), 22, "DRIVE_SOUTH"))
+            kf.extend(lerp((130.0, shoot2[1], 90.0), shoot2, 14, "TO_SHOOT2"))
+
+        for i in range(25):
+            kf.append((shoot2[0], shoot2[1], shoot2[2], f"SHOOT_2_{i}"))
+
+        kf.extend(lerp(shoot2, (mid_x, shoot2[1], shoot2[2]), 12, "TO_CORRIDOR"))
+        kf.extend(lerp((mid_x, shoot2[1], shoot2[2]), (mid_x, park[1], shoot2[2]), 15, "TO_PARK_Y"))
+        kf.extend(lerp((mid_x, park[1], shoot2[2]), park, 12, "SLIDE_PARK"))
+    else:
+        kf.extend(lerp(shoot1, (mid_x, shoot1[1], shoot1[2]), 12, "TO_CORRIDOR"))
+        kf.extend(lerp((mid_x, shoot1[1], shoot1[2]), (mid_x, park[1], shoot1[2]), 15, "TO_PARK_Y"))
+        kf.extend(lerp((mid_x, park[1], shoot1[2]), park, 12, "SLIDE_PARK"))
+
+    for _ in range(15):
+        kf.append((park[0], park[1], park[2], "PARK_HOLD"))
+
+    return kf
+
+if __name__ == '__main__':
+    import os
+    if not os.path.exists("doc/media"):
+        os.makedirs("doc/media")
+
+    for color in ["red", "blue"]:
+        r_color = "#d32f2f" if color == "red" else "#1976d2"
+        b_color = "#ff7043" if color == "red" else "#42a5f5"
+        for start in ["std", "45", "opposite"]:
+            render_gif(gen_park_only(color, start), f"doc/media/{color}_{start}_park_only.gif", f"{color.upper()} {start.upper()} Park Only", r_color, b_color)
+            render_gif(gen_full_auto(color, start, False), f"doc/media/{color}_{start}_standard.gif", f"{color.upper()} {start.upper()} Standard", r_color, b_color)
+            if start != "opposite":
+                render_gif(gen_full_auto(color, start, True), f"doc/media/{color}_{start}_garden.gif", f"{color.upper()} {start.upper()} Garden Pickup", r_color, b_color)
+
+
+    print("Done! Rendered all combinations into doc/media/.")

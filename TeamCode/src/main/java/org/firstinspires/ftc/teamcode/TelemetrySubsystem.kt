@@ -54,7 +54,13 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         rightServoPos: Double = 0.0,
         leftServoPos: Double = 0.0
     ) {
-        val targetLauncherVel = IntakeLauncherSubsystem.TARGET_VELOCITY
+        val targetLauncherVel = if (intakeLauncher.currentTargetVelocity > 0.0) {
+            intakeLauncher.currentTargetVelocity
+        } else if (aprilTag != null && aprilTag.distanceInches > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, aprilTag.distanceInches)
+        } else {
+            IntakeLauncherSubsystem.TARGET_VELOCITY
+        }
 
         val packet = TelemetryPacket()
         packet.put("Drive Mode", if (fieldCentric) "Field-Centric" else "Robot-Centric")
@@ -128,7 +134,13 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         rightServoPos: Double = 0.0,
         leftServoPos: Double = 0.0
     ) {
-        val targetLauncherVel = IntakeLauncherSubsystem.TARGET_VELOCITY
+        val targetLauncherVel = if (intakeLauncher.currentTargetVelocity > 0.0) {
+            intakeLauncher.currentTargetVelocity
+        } else if (aprilTag != null && aprilTag.distanceInches > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, aprilTag.distanceInches)
+        } else {
+            IntakeLauncherSubsystem.TARGET_VELOCITY
+        }
 
         val launcherAtSpeed = nectarLauncherVel >= (targetLauncherVel - 15.0)
 

@@ -45,16 +45,16 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     private var lastTimeSec = 0.0
 
     /**
-     * Auto-aim turned OFF as requested.
+     * Auto-aim turned ON when driver 1 holds 'A'.
      */
     val isAutoAimRequested: Boolean
-        get() = false
+        get() = driver1.gamepad.a
 
     /**
      * Returns drive powers with automated AprilTag centering on rotation axis.
      * Maintains full translation (forward/strafe) via Left Stick while turning.
-     * Auto-aim activates ONLY when an AprilTag is detected AND Left Bumper is held.
-     * When no AprilTag is detected or LB is released, control is 100% manual.
+     * Auto-aim activates ONLY when an AprilTag is detected AND Button A is held.
+     * When no AprilTag is detected or A is released, control is 100% manual.
      * If driver moves Right Stick (manual turn), manual control overrides auto-aim.
      */
     fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean): DrivePowers {

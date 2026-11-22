@@ -29,6 +29,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
@@ -46,15 +47,70 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
         // Physical camera mount offsets on chassis:
         // - Lateral Offset (X): 16 mm Left of center (+16.0 mm / +0.630 in)
-        // - Longitudinal Offset (Y): Mounted at the Front of the robot (+half-length = +8.25 in / +209.55 mm)
+        // - Longitudinal Offset (Y): Mounted at 4 inches back from the center of the robot (-4.0 in)
+        // - Z Offset: Camera is 15 inches from ground
+        // - Angle: Camera is mounted at a 120 degree angle
         @JvmField var CAMERA_OFFSET_X_MM = 16.0
-        @JvmField var CAMERA_OFFSET_Y_INCHES = 8.25 // Front bumper relative to robot center
+        @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0 // 4 inches back from robot center
+        @JvmField var CAMERA_PITCH_DEGREES = 120.0
     }
 
     var isInitialized = false
         private set
 
     val visionLocalizer by lazy { MT1VisionLocalizer(limelight) }
+
+    var latestDistanceInches: Double? = null
+        private set
+
+    /**
+     * Calculates the horizontal planar distance from the robot's center (72, 72 is field center for hive)
+     * using the 3D MegaTag1 botpose if available.
+     * Hive center is at (72, 72) in Pedro coordinates.
+     */
+    fun getBotposeDistanceInches(): Double? {
+        val estimate = visionLocalizer.update()
+        if (estimate != null && estimate.isValid) {
+            val dx = estimate.pose.x() - 72.0
+            val dy = estimate.pose.y() - 72.0
+            val dist = hypot(dx, dy)
+            latestDistanceInches = dist
+            return dist
+        }
+
+        // Fallback to raw Limelight result botpose if MT1VisionLocalizer didn't solve tilt
+        val ll = limelight ?: return null
+        val result = ll.latestResult ?: return null
+        val botpose = result.botpose
+        if (botpose != null && result.isValid) {
+            val dist = hypot(botpose.position.x * 39.3701, botpose.position.y * 39.3701)
+            latestDistanceInches = dist
+            return dist
+        }
+        return null
+    }
+
+    /**
+     * Gets the most accurate distance to target:
+     * 1. MegaTag1 / botpose field calculation (if available)
+     * 2. Direct single AprilTag 3D camera-space distance calculation
+     * 3. Retained latest valid read distance
+     */
+    fun getEffectiveTargetDistance(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
+        val botposeDist = getBotposeDistanceInches()
+        if (botposeDist != null && botposeDist > 0.0) {
+            latestDistanceInches = botposeDist
+            return botposeDist
+        }
+
+        val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
+        if (tag != null && tag.isValid && tag.distanceInches > 0.0) {
+            latestDistanceInches = tag.distanceInches
+            return tag.distanceInches
+        }
+
+        return latestDistanceInches
+    }
 
     init {
         if (limelight != null) {
@@ -110,7 +166,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 val pose = fr.targetPoseCameraSpace
                 val distInches = if (pose != null) {
                     // Convert camera-relative pose to robot center coordinates accounting for mounting offsets:
-                    // Camera is mounted at Front (+8.25" forward) and 16mm (+0.630") Left of center
+                    // Camera is mounted 4 inches back (-4.0") and 16mm (+0.630") Left of center, and 15 inches from ground
                     val camX_m = pose.position.x + (CAMERA_OFFSET_X_MM / 1000.0)
                     val camZ_m = pose.position.z + (CAMERA_OFFSET_Y_INCHES * 0.0254)
                     sqrt(camX_m * camX_m + pose.position.y * pose.position.y + camZ_m * camZ_m) * 39.3701
