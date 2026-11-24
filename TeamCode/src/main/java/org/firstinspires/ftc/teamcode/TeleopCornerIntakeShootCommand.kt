@@ -86,14 +86,19 @@ object TeleopCornerIntakeShootCommand {
             },
             *backToShootPaths.toTypedArray(),
 
-            // 5. Second Launch Sequence
+            // 5. Second Launch Sequence (checks if AprilTag is seen for respective side)
             instant {
-                val secondDist = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.distanceInches ?: distInches
+                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                val secondDist = tag?.distanceInches ?: distInches
                 val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
                     IntakeLauncherSubsystem.TARGET_VELOCITY,
                     secondDist
                 )
-                onStatusUpdate?.invoke("TeleOp Auto: 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
+                if (tag != null && tag.isValid) {
+                    onStatusUpdate?.invoke("AprilTag confirmed! 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
+                } else {
+                    onStatusUpdate?.invoke("Checking AprilTag... attempting 2nd Launch @ ${secondLaunchVel.toInt()} RPM...")
+                }
             },
             LaunchRoutineCommand(
                 robot = robot,
@@ -107,9 +112,12 @@ object TeleopCornerIntakeShootCommand {
                         t?.distanceInches ?: distInches
                     )
                 },
-                tagValidator = { true },
+                tagValidator = {
+                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    tag != null && tag.isValid
+                },
                 onStatusUpdate = onStatusUpdate,
-                onStart = { onStatusUpdate?.invoke("Spinning up flywheels for 2nd launch...") }
+                onStart = { onStatusUpdate?.invoke("Spinning up flywheels & verifying AprilTag for 2nd launch...") }
             ),
             instant {
                 robot.intake?.power = 0.0

@@ -52,12 +52,14 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         nectarLauncherVel: Double,
         pollenLauncherVel: Double,
         rightServoPos: Double = 0.0,
-        leftServoPos: Double = 0.0
+        leftServoPos: Double = 0.0,
+        effectiveDistanceInches: Double? = null
     ) {
+        val activeDistance = effectiveDistanceInches ?: aprilTag?.distanceInches
         val targetLauncherVel = if (intakeLauncher.currentTargetVelocity > 0.0) {
             intakeLauncher.currentTargetVelocity
-        } else if (aprilTag != null && aprilTag.distanceInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, aprilTag.distanceInches)
+        } else if (activeDistance != null && activeDistance > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, activeDistance)
         } else {
             IntakeLauncherSubsystem.TARGET_VELOCITY
         }
@@ -104,13 +106,30 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         packet.put("Launcher F", IntakeLauncherSubsystem.LAUNCHER_F)
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
+        val scooperHwConnected = intakeLauncher.robot.scooperServo != null
+        val lightHwConnected = intakeLauncher.robot.aimLightServo != null
+        telemetry.addData(
+            "Scooper Pos",
+            "%.2f (Up: %.2f, Down: %.2f) [%s]",
+            intakeLauncher.scooperPosition,
+            IntakeLauncherSubsystem.SCOOPER_UP_POSITION,
+            IntakeLauncherSubsystem.SCOOPER_DOWN_POSITION,
+            if (scooperHwConnected) "OK" else "NOT FOUND IN CONFIG!"
+        )
+        telemetry.addData(
+            "RGB Aim Light",
+            "Pos: %.3f [%s]",
+            intakeLauncher.robot.aimLightServo?.position ?: 0.0,
+            if (lightHwConnected) "OK" else "NOT FOUND IN CONFIG ('light_aim')!"
+        )
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
 
-        if (aprilTag != null && aprilTag.isValid) {
-            val tagStr = if (aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
-            telemetry.addData("Limelight AprilTag", "%s | Distance: %.1f in | Offset: %.1f°", tagStr, aprilTag.distanceInches, aprilTag.txDegrees)
+        if (activeDistance != null && activeDistance > 0.0) {
+            val tagStr = if (aprilTag != null && aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
+            val offsetStr = if (aprilTag != null) String.format(Locale.US, "%.1f°", aprilTag.txDegrees) else "N/A"
+            telemetry.addData("Limelight Target", "%s | Active Dist: %.1f in | Offset: %s", tagStr, activeDistance, offsetStr)
         } else {
-            telemetry.addData("Limelight AprilTag", "No AprilTag Target Detected")
+            telemetry.addData("Limelight Target", "No Target Detected")
         }
 
         telemetry.addData("--- Odometry (Pinpoint / Pedro) ---", "")
@@ -209,6 +228,22 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         )
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
+        val scooperHwConnected = intakeLauncher.robot.scooperServo != null
+        val lightHwConnected = intakeLauncher.robot.aimLightServo != null
+        telemetry.addData(
+            "Scooper Pos",
+            "%.2f (Up: %.2f, Down: %.2f) [%s]",
+            intakeLauncher.scooperPosition,
+            IntakeLauncherSubsystem.SCOOPER_UP_POSITION,
+            IntakeLauncherSubsystem.SCOOPER_DOWN_POSITION,
+            if (scooperHwConnected) "OK" else "NOT FOUND IN CONFIG!"
+        )
+        telemetry.addData(
+            "RGB Aim Light",
+            "Pos: %.3f [%s]",
+            intakeLauncher.robot.aimLightServo?.position ?: 0.0,
+            if (lightHwConnected) "OK" else "NOT FOUND IN CONFIG ('light_aim')!"
+        )
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
 
         if (aprilTag != null && aprilTag.isValid) {

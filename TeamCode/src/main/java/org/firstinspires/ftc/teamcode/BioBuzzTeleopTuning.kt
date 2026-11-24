@@ -67,30 +67,10 @@ class BioBuzzTeleopTuning : NextOpMode() {
 
         odometry.resetPosition(0.0, 0.0, 0.0)
 
-        // Bind driver controls to live tuning callbacks & auto corner sequence:
+        // Bind driver controls to live tuning callbacks:
         controls.bind(
             onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
-            onTriggerCornerSequence = {
-                if (!isCommandActive) {
-                    val cmd = TeleopCornerIntakeShootCommand.create(
-                        follower = follower,
-                        robot = robot,
-                        aimingSubsystem = aimingSubsystem,
-                        paths = paths,
-                        onStatusUpdate = { autoStatusMessage = it }
-                    )
-                    scheduleCommand(cmd)
-                }
-            },
-            onCancelAutoSequence = {
-                if (isCommandActive) {
-                    cancelActiveCommand()
-                    autoStatusMessage = "Auto sequence canceled! Manual Control"
-                    robot.intake?.power = 0.0
-                    robot.nectarLauncher?.velocity = 0.0
-                    robot.pollenLauncher?.velocity = 0.0
-                }
-            },
+
             onNectarVelocityUp = { intakeLauncher.adjustNectarLauncherVelocity(50.0) },
             onNectarVelocityDown = { intakeLauncher.adjustNectarLauncherVelocity(-50.0) },
             onPollenVelocityUp = { intakeLauncher.adjustPollenLauncherVelocity(50.0) },
@@ -99,7 +79,6 @@ class BioBuzzTeleopTuning : NextOpMode() {
 
         telemetry.addData("Status", "TeleOp Tuning Mode Initialized")
         telemetry.addData("Controls", "D-Pad Up/Down: Nectar RPM | D-Pad Left/Right: Pollen RPM")
-        telemetry.addData("Auto Trigger", "Gamepad 1 'X' = Corner Sequence | 'B' = Cancel")
         telemetry.update()
     }
 

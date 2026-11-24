@@ -26,6 +26,7 @@ import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.drivetrains.MecanumConfig
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver
 import com.qualcomm.hardware.limelightvision.Limelight3A
+import com.qualcomm.hardware.rev.RevBlinkinLedDriver
 import com.qualcomm.robotcore.hardware.CRServo
 import com.qualcomm.robotcore.hardware.Servo
 import com.qualcomm.robotcore.hardware.DcMotor
@@ -55,6 +56,9 @@ class RobotHardware {
         val CAMERA_MOTOR_NAMES = arrayOf("camera_motor", "motor3", "motor_3", "cameraMotor", "pan_motor")
         val POLLEN_LAUNCHER_SERVO_NAMES = arrayOf("pollen_launcher_servo", "pollenLauncherServo", "left_launcher_servo", "leftLauncherServo", "left_intake_servo", "leftIntakeServo", "left_servo", "leftServo", "servo1", "servo3")
         val NECTAR_LAUNCHER_SERVO_NAMES = arrayOf("nectar_launcher_servo", "nectarLauncherServo", "right_launcher_servo", "rightLauncherServo", "right_intake_servo", "rightIntakeServo", "right_servo", "rightServo", "servo2", "servo4")
+        val SCOOPER_SERVO_NAMES = arrayOf("scoop", "scooper", "scoop_servo", "scooper_servo", "scooperServo", "Scoop", "Scooper", "arm_servo", "armServo", "servo0", "servo5")
+        val RGB_LIGHT_NAMES = arrayOf("light_aim", "lightAim", "rgb", "indicator", "light", "led", "blinkin")
+        val BLINKIN_NAMES = arrayOf("light_aim", "lightAim", "blinkin", "blinkinLedDriver", "led", "lights", "rgb", "blinkin_led", "leds")
         val LIMELIGHT_NAMES = arrayOf("limelight", "limelight3a", "camera")
         val PINPOINT_NAMES = arrayOf("pinpoint", "odometry", "pinpoint_odom")
     }
@@ -70,6 +74,9 @@ class RobotHardware {
     var cameraMotor: DcMotor? = null
     var nectarLauncherServo: Servo? = null
     var pollenLauncherServo: Servo? = null
+    var scooperServo: Servo? = null
+    var aimLightServo: Servo? = null
+    var blinkin: RevBlinkinLedDriver? = null
 
     // Single Unified Launcher aliases
     val launcherMotor: DcMotorEx? get() = nectarLauncher ?: pollenLauncher
@@ -180,6 +187,23 @@ class RobotHardware {
         pollenLauncherServo = tryGetServo(hardwareMap, *POLLEN_LAUNCHER_SERVO_NAMES)?.apply {
             position = 0.15
         }
+
+        scooperServo = tryGetServo(hardwareMap, *SCOOPER_SERVO_NAMES)?.apply {
+            position = 1.0
+        }
+
+        // Initialize REV Digital / Servo-based Indicator Light (configured on servo port e.g. "light_aim")
+        aimLightServo = tryGetServo(hardwareMap, *RGB_LIGHT_NAMES)
+
+        // Initialize REV Blinkin LED Driver if configured as Blinkin
+        for (name in BLINKIN_NAMES) {
+            try {
+                blinkin = hardwareMap[RevBlinkinLedDriver::class.java, name]?.apply {
+                    setPattern(RevBlinkinLedDriver.BlinkinPattern.RED)
+                }
+                if (blinkin != null) break
+            } catch (_: Exception) {}
+        }
     }
 
     fun initLimelight(hardwareMap: HardwareMap) {
@@ -254,6 +278,18 @@ class RobotHardware {
                 if (servo != null) return servo
             } catch (_: Exception) {
             }
+        }
+        // Case-insensitive fallback through hardwareMap device mapping
+        try {
+            for (entry in hardwareMap.servo) {
+                val deviceName = hardwareMap.getNamesOf(entry).firstOrNull() ?: ""
+                for (target in names) {
+                    if (deviceName.equals(target, ignoreCase = true)) {
+                        return entry
+                    }
+                }
+            }
+        } catch (_: Exception) {
         }
         return null
     }

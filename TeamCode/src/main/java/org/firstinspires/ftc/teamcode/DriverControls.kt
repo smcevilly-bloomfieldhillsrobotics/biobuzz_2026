@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode
 
+import com.acmerobotics.dashboard.config.Config
 import com.pedropathing.drivetrain.DrivePowers
 import org.firstinspires.ftc.teamcode.nextftc.NextGamepad
 import kotlin.math.abs
@@ -15,7 +16,13 @@ import kotlin.math.sign
  * - Driver 1: Drivetrain movement and odometry reset
  * - Driver 2: Launcher spin-up, triggers, intake, and launcher speed adjustments
  */
+@Config
 class DriverControls(private val driver1: NextGamepad, private val driver2: NextGamepad) {
+
+    companion object {
+        // Static aim offset: -5.0 degrees
+        const val STATIC_AIM_OFFSET_DEGREES = -5.0
+    }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
     private fun getDeadbandStick(raw: Float, deadband: Float = 0.05f, exponent: Double = 1.0): Double {
@@ -45,19 +52,44 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     private var lastTimeSec = 0.0
 
     /**
-     * Auto-aim turned ON when driver 1 holds 'A'.
+     * Auto-aim activates when Left Trigger is pulled (or Driver 2 holds 'X'):
+     * - UNLESS Driver 2 holds 'Y' to temporarily disable auto-aim.
      */
     val isAutoAimRequested: Boolean
-        get() = driver1.gamepad.a
+        get() {
+            // Holding 'Y' on Gamepad 2 (or Gamepad 1 fallback) disables auto-aim
+            if (driver2.gamepad.y || driver1.gamepad.y) return false
+
+            val leftTriggerPulled = driver2.gamepad.left_trigger > 0.1f || driver1.gamepad.left_trigger > 0.1f
+            return leftTriggerPulled || driver2.gamepad.x || driver1.gamepad.x
+        }
+
+    /**
+     * Target angle offset relative to center:
+     * Static -5.0° offset.
+     */
+    fun getAimOffsetDegrees(distanceInches: Double? = null): Double {
+        return STATIC_AIM_OFFSET_DEGREES
+    }
+
+    /**
+     * Backward-compatible property when distance is not provided.
+     */
+    val aimOffsetDegrees: Double
+        get() = getAimOffsetDegrees(null)
+
+    /** True if the robot is aimed within tolerance of the target angle. */
+    var isAimedAtTarget = false
+        private set
 
     /**
      * Returns drive powers with automated AprilTag centering on rotation axis.
      * Maintains full translation (forward/strafe) via Left Stick while turning.
-     * Auto-aim activates ONLY when an AprilTag is detected AND Button A is held.
-     * When no AprilTag is detected or A is released, control is 100% manual.
-     * If driver moves Right Stick (manual turn), manual control overrides auto-aim.
+     * Auto-aim activates ONLY when an AprilTag is detected AND Button X is held on Gamepad 2 (or triggers pressed).
+     * Includes a deadband tolerance of 1.0° to prevent oscillation.
+     * Operates at gentler, slower turn speeds for smooth settling.
      */
-    fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean): DrivePowers {
+    fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean, targetDistanceInches: Double? = null): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble()
         val strafe = -driver1.gamepad.left_stick_x.toDouble()
         val manualRotate = -driver1.gamepad.right_stick_x.toDouble() // Inverted to correct rotation
@@ -67,10 +99,13 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         val manualRot = if (abs(manualRotate) > 0.05) manualRotate else 0.0
 
         val rot = if (isAutoAimRequested && isTagValid && targetTxDegrees != null && abs(manualRot) < 0.05) {
-            val kP = 0.030 // Proportional gain
-            val kD = 0.000 // Derivative gain
-            val minPower = 0.08 // Static friction compensation
-            val error = targetTxDegrees
+            val kP = 0.047 // Increased proportional gain as requested
+            val kD = 0.002 // Small derivative damping to prevent overshoot/oscillation
+            val minPower = 0.04 // Gentler static friction feedforward
+            val maxTurnPower = 0.35 // Clean turn power ceiling
+            val toleranceDeg = 1.0 // 1.0 degree deadband tolerance
+
+            val error = targetTxDegrees - getAimOffsetDegrees(targetDistanceInches)
 
             val currentTimeSec = System.currentTimeMillis() / 1000.0
             val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.005, 0.1) else 0.02
@@ -78,14 +113,25 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
             lastErrorTx = error
             lastTimeSec = currentTimeSec
 
-            if (abs(error) > 0.5) {
-                val p = (-error * kP - derivative * kD).coerceIn(-0.45, 0.45)
+            // Continuous calculation of whether robot is on target angle:
+            // Turns true whenever error <= 1.0° (inside the target circle)
+            isAimedAtTarget = abs(error) <= toleranceDeg
+
+            if (!isAimedAtTarget) {
+                val p = (-error * kP - derivative * kD).coerceIn(-maxTurnPower, maxTurnPower)
                 val s = sign(p)
-                s * (abs(p) + minPower).coerceAtMost(0.45)
+                s * (abs(p) + minPower).coerceAtMost(maxTurnPower)
             } else {
                 0.0
             }
         } else {
+            // Even when not auto-aiming, if tag is visible calculate if robot happens to be inside target circle
+            if (isTagValid && targetTxDegrees != null) {
+                val error = targetTxDegrees - getAimOffsetDegrees(targetDistanceInches)
+                isAimedAtTarget = abs(error) <= 1.0
+            } else {
+                isAimedAtTarget = false
+            }
             lastTimeSec = 0.0
             manualRot
         }
@@ -115,27 +161,27 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     /**
      * Binds one-shot events using NextGamepad's onPress.
-     * Driver 1 controls odometry reset and automated routine triggers.
-     * Driver 2 D-Pad adjusts launcher speed.
+     * Driver 1 controls odometry reset.
+     * Driver 2 D-Pad Up/Down controls the scooper servo.
+     * Driver 2 D-Pad Left/Right controls launcher tuning.
      */
     fun bind(
         onResetOdometry: (() -> Unit)? = null,
-        onTriggerCornerSequence: (() -> Unit)? = null,
-        onCancelAutoSequence: (() -> Unit)? = null,
+        onScooperUp: (() -> Unit)? = null,
+        onScooperDown: (() -> Unit)? = null,
         onNectarVelocityUp: (() -> Unit)? = null,
         onNectarVelocityDown: (() -> Unit)? = null,
         onPollenVelocityUp: (() -> Unit)? = null,
         onPollenVelocityDown: (() -> Unit)? = null,
     ) {
-        // Driver 1: Odometry reset, Auto Corner Sequence trigger (X) and Cancel (B)
+        // Driver 1: Odometry reset
         onResetOdometry?.let { driver1.back.onPress(it) }
-        onTriggerCornerSequence?.let { driver1.x.onPress(it) }
-        onCancelAutoSequence?.let { driver1.b.onPress(it) }
 
-        // Driver 2 D-Pad: Speed adjustment (Velocity)
-        onNectarVelocityUp?.let { driver2.dpadUp.onPress(it) }
-        onNectarVelocityDown?.let { driver2.dpadDown.onPress(it) }
+        // Driver 2 D-Pad Up/Down: Scooper servo control (or Nectar tuning fallback)
+        onScooperUp?.let { driver2.dpadUp.onPress(it) } ?: onNectarVelocityUp?.let { driver2.dpadUp.onPress(it) }
+        onScooperDown?.let { driver2.dpadDown.onPress(it) } ?: onNectarVelocityDown?.let { driver2.dpadDown.onPress(it) }
 
+        // Driver 2 D-Pad Left/Right: Speed adjustments
         onPollenVelocityUp?.let { driver2.dpadRight.onPress(it) }
         onPollenVelocityDown?.let { driver2.dpadLeft.onPress(it) }
     }

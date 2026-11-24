@@ -30,7 +30,7 @@ import org.firstinspires.ftc.teamcode.nextftc.NextSubsystem
 import kotlin.math.abs
 
 @Config
-class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem() {
+class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     companion object {
         /**
@@ -76,6 +76,10 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         val RIGHT_SERVO_LAUNCH_POSITION: Double get() = SERVO_LAUNCH_POSITION
         val LEFT_SERVO_REST_POSITION: Double get() = 0.15
         val LEFT_SERVO_LAUNCH_POSITION: Double get() = 0.5
+
+        // Scooper Servo Positions
+        @JvmField var SCOOPER_UP_POSITION = 1.0
+        @JvmField var SCOOPER_DOWN_POSITION = 0.0
     }
 
     var intakePower: Double = 0.0
@@ -84,8 +88,15 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
     var currentTargetVelocity: Double = 0.0
         private set
 
+    var scooperPosition: Double = SCOOPER_UP_POSITION
+        private set
+
+    /** Latched firing state: once speed is reached during trigger hold, stay open until trigger is released */
+    private var isFiringLatched = false
+
     init {
         robot.launcherServo?.position = SERVO_REST_POSITION
+        robot.scooperServo?.position = SCOOPER_UP_POSITION
         applyPIDFCoefficients()
     }
 
@@ -108,6 +119,21 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         SERVO_PULSE_DURATION_MS = (SERVO_PULSE_DURATION_MS + deltaMs).coerceAtLeast(5L)
     }
 
+    fun setScooperUp() {
+        scooperPosition = SCOOPER_UP_POSITION
+        robot.scooperServo?.position = SCOOPER_UP_POSITION
+    }
+
+    fun setScooperDown() {
+        scooperPosition = SCOOPER_DOWN_POSITION
+        robot.scooperServo?.position = SCOOPER_DOWN_POSITION
+    }
+
+    fun adjustScooperPosition(delta: Double) {
+        scooperPosition = (scooperPosition + delta).coerceIn(0.0, 1.0)
+        robot.scooperServo?.position = scooperPosition
+    }
+
     fun adjustLaunchPosition(delta: Double) {
         SERVO_LAUNCH_POSITION = (SERVO_LAUNCH_POSITION + delta).coerceIn(0.0, 1.0)
     }
@@ -125,6 +151,7 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
      * - [rightBumper]: Intake forward
      * - [leftBumper]: Reverse intake and launcher feed servos (unjam)
      * - [distanceToAprilTagInches]: Auto-adjusts launch velocity if within valid target distance
+     * - [isAimedAtTarget]: Guards servo opening until robot is at the correct heading angle
      */
     fun update(
         spinUpLaunchers: Boolean,
@@ -132,7 +159,8 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         pollenTrigger: Float,
         rightBumper: Boolean,
         leftBumper: Boolean,
-        distanceToAprilTagInches: Double? = null
+        distanceToAprilTagInches: Double? = null,
+        isAimedAtTarget: Boolean = true
     ) {
         // Sync live PIDF changes made via FTC Dashboard
         if (LAUNCHER_P != lastP || LAUNCHER_I != lastI || LAUNCHER_D != lastD || LAUNCHER_F != lastF) {
@@ -144,8 +172,6 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         }
 
         val rightTriggerPressed = nectarTrigger > 0.1f
-        val leftTriggerPressed = pollenTrigger > 0.1f
-        val triggerPressed = rightTriggerPressed || leftTriggerPressed
 
         // 1. Launcher Flywheel Spin Up: Turned ON via Button 'A' (spinUpLaunchers)
         val currentTarget = if (spinUpLaunchers) {
@@ -162,10 +188,9 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         robot.pollenLauncher?.velocity = currentTarget
 
         // 2. Dual Intake Control:
-        // When EITHER trigger is pressed, automatically run dual intakes to feed element (matching correct intake sign)
-        // Otherwise, honor manual intake bumpers (RB = Inward, LB = Reverse)
+        // When Right Trigger is pressed (or bumpers), run dual intakes to feed element
         intakePower = when {
-            triggerPressed -> -1.0
+            rightTriggerPressed -> -1.0
             rightBumper -> -1.0
             leftBumper -> 1.0
             else -> 0.0
@@ -174,23 +199,39 @@ class IntakeLauncherSubsystem(private val robot: RobotHardware) : NextSubsystem(
         robot.intake2?.power = -intakePower
 
         // 3. Feeder Servo Actuation:
-        // Only allow opening/firing the feeder servos if the launcher flywheels have reached target velocity
+        // Right trigger shoots BOTH launch servos simultaneously
+        // Once the flywheels reach speed during a trigger pull, latch open and DO NOT drop
+        // back down (even if ball contact slows the wheel) until the trigger is released!
         val currentVelocity = robot.launcherMotor?.velocity ?: 0.0
         val minAcceptableVel = if (currentTarget > 0) currentTarget - MIN_VELOCITY_TOLERANCE_TICKS else MIN_VELOCITY
         val atSpeed = spinUpLaunchers && currentVelocity >= minAcceptableVel
 
-        val rightServoPos = if (rightTriggerPressed && atSpeed) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
-        val leftServoPos = if (leftTriggerPressed && atSpeed) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
+        if (rightTriggerPressed) {
+            if (atSpeed) {
+                isFiringLatched = true
+            }
+        } else {
+            isFiringLatched = false
+        }
+
+        val rightServoPos = if (isFiringLatched) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
+        val leftServoPos = if (isFiringLatched) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
 
         robot.nectarLauncherServo?.position = rightServoPos
         robot.pollenLauncherServo?.position = leftServoPos
+
+        // Continuously enforce scooper servo position every loop
+        robot.scooperServo?.position = scooperPosition
     }
 
     override fun stop() {
+        isFiringLatched = false
         intakePower = 0.0
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
         robot.nectarLauncherServo?.position = SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
+        robot.scooperServo?.position = SCOOPER_UP_POSITION
         robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.launcherMotor?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0

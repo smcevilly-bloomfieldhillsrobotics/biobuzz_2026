@@ -152,19 +152,34 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
             // 4. Return through Tile 7 to Tile 33 / opposite shooting pose (55, 128) facing North/Opposite Hive
             *backToShootPaths.toTypedArray(),
 
-            // 5. Second Launch Sequence (Opposite North Hive Face)
+            // 5. Second Launch Sequence (Opposite North Hive Face) - check AprilTag before launching
             instant {
-                currentStep = "At opposite shoot position (55, 128)! Launching 2nd load..."
+                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                if (tag != null && tag.isValid) {
+                    currentStep = "At opposite shoot position! Tag #${tag.id} confirmed. Launching 2nd load..."
+                } else {
+                    currentStep = "At opposite shoot position (55, 128)! Checking AprilTag for 2nd load..."
+                }
             },
             LaunchRoutineCommand(
                 robot = robot,
                 durationMs = 4000L,
                 targetVelocity = launchVel,
                 minVelocity = launchVel - 15.0,
-                velocitySupplier = { IntakeLauncherSubsystem.TARGET_VELOCITY },
-                tagValidator = { true },
+                velocitySupplier = {
+                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    if (tag != null && tag.isValid) {
+                        IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
+                    } else {
+                        IntakeLauncherSubsystem.TARGET_VELOCITY
+                    }
+                },
+                tagValidator = {
+                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    tag != null && tag.isValid
+                },
                 onStatusUpdate = { currentStep = it },
-                onStart = { currentStep = "Spinning up flywheels for 2nd launch..." }
+                onStart = { currentStep = "Spinning up flywheels & verifying AprilTag for 2nd launch..." }
             ),
 
             // 6. Park in Tile 25

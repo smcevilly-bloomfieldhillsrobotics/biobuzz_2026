@@ -6,6 +6,7 @@ import com.pedropathing.follower.Follower
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
+import com.qualcomm.hardware.rev.RevBlinkinLedDriver
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import java.util.Locale
@@ -30,6 +31,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
     private lateinit var odometry: OdometrySubsystem
     private lateinit var telemetrySubsystem: TelemetrySubsystem
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
+    private lateinit var rgbIndicator: RgbIndicatorSubsystem
 
     private lateinit var controls: DriverControls
     private val paths = PedroPaths()
@@ -64,6 +66,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         intakeLauncher = IntakeLauncherSubsystem(robot)
         odometry = OdometrySubsystem(robot)
         aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
+        rgbIndicator = RgbIndicatorSubsystem(robot)
         telemetrySubsystem = TelemetrySubsystem(telemetry)
         controls = DriverControls(driver1, driver2)
 
@@ -71,39 +74,34 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
         // Bind driver controls:
         // - Back: Reset Odometry
-        // - 'X': Trigger automated Shoot -> (0, 0) Corner Intake -> Shoot sequence
-        // - 'B': Cancel automated sequence & return to manual control
+        // - D-Pad Up: Scooper Up
+        // - D-Pad Down: Scooper Down
         controls.bind(
             onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
-            onTriggerCornerSequence = {
-                if (!isCommandActive) {
-                    val cmd = TeleopCornerIntakeShootCommand.create(
-                        follower = follower,
-                        robot = robot,
-                        aimingSubsystem = aimingSubsystem,
-                        paths = paths,
-                        validTagIds = validTagIds,
-                        onStatusUpdate = { autoStatusMessage = it }
-                    )
-                    scheduleCommand(cmd)
-                }
-            },
-            onCancelAutoSequence = {
-                if (isCommandActive) {
-                    cancelActiveCommand()
-                    autoStatusMessage = "Auto sequence canceled! Manual Control"
-                    robot.intake?.power = 0.0
-                    robot.nectarLauncher?.velocity = 0.0
-                    robot.pollenLauncher?.velocity = 0.0
-                }
-            }
+            onScooperUp = { intakeLauncher.setScooperUp() },
+            onScooperDown = { intakeLauncher.setScooperDown() }
         )
 
         telemetry.addData("Alliance", allianceName)
         telemetry.addData("Recognized AprilTags", "$validTagIds (Upside-down tags strictly ignored)")
+        telemetry.addData("Controls", "D-Pad Up/Down: Scoop")
         telemetry.addData("Status", "TeleOp Initialized")
-        telemetry.addData("Auto Trigger", "Gamepad 1 'X' = Corner Sequence | 'B' = Cancel")
         telemetry.update()
+
+        rgbIndicator.updateStatus(aimingSubsystem.isInitialized, aprilTagValid = false, isAimed = false, isBlueAlliance = isBlueAlliance, isInitPhase = true)
+    }
+
+    override fun onInitLoop() {
+        aimingSubsystem.update(null)
+
+        val previewTag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+        rgbIndicator.updateStatus(
+            cameraInitialized = aimingSubsystem.isInitialized,
+            aprilTagValid = (previewTag != null && previewTag.isValid),
+            isAimed = false,
+            isBlueAlliance = isBlueAlliance,
+            isInitPhase = true
+        )
     }
 
     override fun onLoop() {
@@ -117,12 +115,36 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         // Strictly search ONLY own alliance's tags and strictly ignore upside-down tags
         val aprilTag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         val estimatedHeading = aimingSubsystem.estimateRobotHeadingDeg(validTagIds, ignoreUpsideDown = true)
+        // Direct AprilTag distance from camera
+        val directAprilTagDistance = aprilTag?.distanceInches
+        // Retained/effective AprilTag distance (with fallback if momentarily lost)
         val targetDistanceInches = aimingSubsystem.getEffectiveTargetDistance(validTagIds, ignoreUpsideDown = true)
+
+        val isAimValid = aprilTag != null && aprilTag.isValid
+
+        // Calculate live aiming status continuously (whether auto-aim is pressed or manual driving)
+        val expectedOffset = controls.getAimOffsetDegrees(directAprilTagDistance ?: targetDistanceInches)
+        val currentError = if (isAimValid) aprilTag.txDegrees - expectedOffset else null
+        val isAimed = isAimValid && currentError != null && abs(currentError) <= 1.0
+
+        // Always update RGB LED indicator in real-time
+        rgbIndicator.updateStatus(
+            cameraInitialized = aimingSubsystem.isInitialized,
+            aprilTagValid = isAimValid,
+            isAimed = isAimed,
+            isBlueAlliance = isBlueAlliance,
+            isInitPhase = false
+        )
 
         // If automated sequence is executing, let follower control drive powers;
         // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LB).
         if (!isCommandActive) {
-            val powers = controls.getDrivePowersWithAutoAim(aprilTag?.txDegrees, aprilTag?.isValid == true)
+            // Auto-aiming is based SOLELY on the AprilTag / Limelight tx optical offset
+            val powers = controls.getDrivePowersWithAutoAim(
+                aprilTag?.txDegrees,
+                isAimValid,
+                directAprilTagDistance ?: targetDistanceInches
+            )
             pedroMecanum.drive(powers, true)
 
             // Driver 2: Dual Launcher & Intake controls
@@ -132,7 +154,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 controls.pollenLauncherTrigger,
                 controls.intakeForward,
                 controls.intakeReverse,
-                targetDistanceInches
+                targetDistanceInches,
+                isAimed
             )
         } else {
             // Cancel auto routine if driver pushes sticks significantly
@@ -153,16 +176,23 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         val blPower = if (wheelPowers.size > 2) wheelPowers[2] else 0.0
         val brPower = if (wheelPowers.size > 3) wheelPowers[3] else 0.0
 
-        val aimStatus = if (controls.isAutoAimRequested && aprilTag != null && aprilTag.isValid) {
-            String.format(Locale.US, "ACTIVE LOCKED (tx: %.1f°)", aprilTag.txDegrees)
-        } else if (controls.isAutoAimRequested) {
-            "ACTIVE (Searching for Upright $allianceName Tags $validTagIds...)"
-        } else {
-            "READY (Hold A)"
+        val expectedOffsetDeg = controls.getAimOffsetDegrees(directAprilTagDistance ?: targetDistanceInches)
+        val currentTx = aprilTag?.txDegrees
+        val aimErrorDeg = if (currentTx != null) currentTx - expectedOffsetDeg else null
+
+        val aimLockStatus = when {
+            controls.isAimedAtTarget -> "LOCKED ON TARGET (GREEN)"
+            controls.isAutoAimRequested && aprilTag != null && aprilTag.isValid -> String.format(Locale.US, "TRACKING (Err: %+.1f°)", aimErrorDeg ?: 0.0)
+            aprilTag != null && aprilTag.isValid -> String.format(Locale.US, "TAG IN SIGHT (tx: %.1f°, Target: %.1f°)", currentTx ?: 0.0, expectedOffsetDeg)
+            else -> "SEARCHING FOR TAG..."
         }
 
+        telemetry.addData("--- Auto-Aim & Targeting ---", "")
+        telemetry.addData("Aim Status", aimLockStatus)
+        telemetry.addData("Aim Error", if (aimErrorDeg != null) String.format(Locale.US, "%+.2f° (Tol: ±1.0°)", aimErrorDeg) else "N/A")
+        telemetry.addData("Target Offset", "%.1f°", expectedOffsetDeg)
+        telemetry.addData("AprilTag tx", if (currentTx != null) String.format(Locale.US, "%.2f°", currentTx) else "No Tag")
         telemetry.addData("Alliance", allianceName)
-        telemetry.addData("Auto-Aim Assist (Option A)", aimStatus)
         if (estimatedHeading != null) {
             telemetry.addData("LL Upright Tag Heading", "%.1f°", estimatedHeading)
         }
@@ -176,7 +206,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             robot.nectarLauncher?.velocity ?: 0.0,
             robot.pollenLauncher?.velocity ?: 0.0,
             robot.nectarLauncherServo?.position ?: 0.0,
-            robot.pollenLauncherServo?.position ?: 0.0
+            robot.pollenLauncherServo?.position ?: 0.0,
+            targetDistanceInches
         )
     }
 }

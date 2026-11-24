@@ -46,12 +46,14 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val LIMELIGHT_NAMES = arrayOf("limelight", "limelight3a", "camera")
 
         // Physical camera mount offsets on chassis:
-        // - Lateral Offset (X): 16 mm Left of center (+16.0 mm / +0.630 in)
+        // - Lateral Offset (X): 3.5 inches Right of center (-3.5 in / -88.9 mm)
         // - Longitudinal Offset (Y): Mounted at 4 inches back from the center of the robot (-4.0 in)
-        // - Z Offset: Camera is 15 inches from ground
+        // - Z Offset: Camera is 15.5 inches from ground
         // - Angle: Camera is mounted at a 120 degree angle
-        @JvmField var CAMERA_OFFSET_X_MM = 16.0
+        @JvmField var CAMERA_OFFSET_X_INCHES = -3.5
+        @JvmField var CAMERA_OFFSET_X_MM = -3.5 * 25.4 // -88.9 mm (Right of center is negative)
         @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0 // 4 inches back from robot center
+        @JvmField var CAMERA_HEIGHT_INCHES = 15.5 // 15.5 inches from ground
         @JvmField var CAMERA_PITCH_DEGREES = 120.0
     }
 
@@ -64,45 +66,74 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         private set
 
     /**
-     * Calculates the horizontal planar distance from the robot's center (72, 72 is field center for hive)
-     * using the 3D MegaTag1 botpose if available.
-     * Hive center is at (72, 72) in Pedro coordinates.
+     * Calculates the horizontal aiming error angle (in degrees) to field center Hive (72, 72)
+     * using the 3D MegaTag1 botpose position and heading.
+     * Returns tx-equivalent degrees: positive when target is to the right of robot heading.
      */
-    fun getBotposeDistanceInches(): Double? {
+    fun getBotposeAimingAngleDeg(): Double? {
         val estimate = visionLocalizer.update()
         if (estimate != null && estimate.isValid) {
-            val dx = estimate.pose.x() - 72.0
-            val dy = estimate.pose.y() - 72.0
-            val dist = hypot(dx, dy)
-            latestDistanceInches = dist
-            return dist
+            val robotX = estimate.pose.x()
+            val robotY = estimate.pose.y()
+            val robotHeadingRad = estimate.pose.heading()
+
+            // Vector from robot center to Hive center (72, 72)
+            val dx = 72.0 - robotX
+            val dy = 72.0 - robotY
+            val targetAngleRad = atan2(dy, dx)
+
+            // Angle difference: targetAngle - robotHeading
+            var diffRad = targetAngleRad - robotHeadingRad
+            while (diffRad > Math.PI) diffRad -= 2.0 * Math.PI
+            while (diffRad < -Math.PI) diffRad += 2.0 * Math.PI
+
+            // In Limelight convention, positive tx is to the right.
+            // In standard field coords: CCW is positive. If robot heading is to the right of target,
+            // target is to the left (negative tx). So angle to target relative to robot:
+            return -Math.toDegrees(diffRad)
         }
 
-        // Fallback to raw Limelight result botpose if MT1VisionLocalizer didn't solve tilt
+        // Fallback: raw Limelight result botpose
         val ll = limelight ?: return null
         val result = ll.latestResult ?: return null
         val botpose = result.botpose
         if (botpose != null && result.isValid) {
-            val dist = hypot(botpose.position.x * 39.3701, botpose.position.y * 39.3701)
-            latestDistanceInches = dist
-            return dist
+            // botpose is in meters relative to field center (0,0)
+            val robotX = botpose.position.x * 39.3701
+            val robotY = botpose.position.y * 39.3701
+            val robotYawRad = botpose.orientation.getYaw(AngleUnit.RADIANS)
+
+            val dx = -robotX
+            val dy = -robotY
+            val targetAngleRad = atan2(dy, dx)
+            var diffRad = targetAngleRad - robotYawRad
+            while (diffRad > Math.PI) diffRad -= 2.0 * Math.PI
+            while (diffRad < -Math.PI) diffRad += 2.0 * Math.PI
+            return -Math.toDegrees(diffRad)
         }
         return null
     }
 
     /**
-     * Gets the most accurate distance to target:
-     * 1. MegaTag1 / botpose field calculation (if available)
-     * 2. Direct single AprilTag 3D camera-space distance calculation
-     * 3. Retained latest valid read distance
+     * Gets the best aiming error angle in degrees:
+     * 1. MegaTag1 / botpose angle to hive center (if available)
+     * 2. Direct AprilTag horizontal offset (txDegrees)
+     */
+    fun getEffectiveAimingAngleDeg(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
+        val botposeAngle = getBotposeAimingAngleDeg()
+        if (botposeAngle != null) {
+            return botposeAngle
+        }
+        val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
+        return if (tag != null && tag.isValid) tag.txDegrees else null
+    }
+
+    /**
+     * Gets the direct camera distance to target AprilTag:
+     * 1. Direct single AprilTag 3D camera-space distance calculation
+     * 2. Retained latest valid read distance as fallback
      */
     fun getEffectiveTargetDistance(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
-        val botposeDist = getBotposeDistanceInches()
-        if (botposeDist != null && botposeDist > 0.0) {
-            latestDistanceInches = botposeDist
-            return botposeDist
-        }
-
         val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
         if (tag != null && tag.isValid && tag.distanceInches > 0.0) {
             latestDistanceInches = tag.distanceInches

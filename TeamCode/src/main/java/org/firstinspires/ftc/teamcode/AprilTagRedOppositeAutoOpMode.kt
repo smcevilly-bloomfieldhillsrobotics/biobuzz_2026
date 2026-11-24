@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
  * If seen: launches elements at the Hive for 7s, then parks in Tile 25 (12, 94).
  * Completely ignores the opposite team's AprilTags (Blue IDs 38-45).
  */
-@Autonomous(name = "Red Opposite Standard", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+@Autonomous(name = "Blue Garden - Red Auto", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
 class AprilTagRedOppositeAutoOpMode : AprilTagBaseAutoOpMode() {
     override val isBlueAlliance: Boolean = false
     override val isOppositeStart: Boolean = true

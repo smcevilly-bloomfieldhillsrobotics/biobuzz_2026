@@ -430,6 +430,24 @@ def render_gif(keyframes, output_path, title, robot_color="#d32f2f", breadcrumb_
             r_front_y = r_cy - (ROBOT_L / 2.0 * SCALE) * math.sin(math.radians(rh))
             draw.ellipse([r_front_x - 15 - 10*pulse, r_front_y - 15 - 10*pulse, r_front_x + 15 + 10*pulse, r_front_y + 15 + 10*pulse], outline="#00e676", width=3)
 
+        elif "CHECK_CAMERA" in action:
+            # Draw a black camera overlay icon/viewfinder to represent camera checking AprilTags
+            cam_box_w = 120
+            cam_box_h = 70
+            cam_x = WIDTH - cam_box_w - 20
+            cam_y = 20
+            # Black camera body
+            draw.rectangle([cam_x, cam_y, cam_x + cam_box_w, cam_y + cam_box_h], fill="#0a0a0c", outline="#4fc3f7", width=2)
+            # Camera lens
+            lens_cx = cam_x + cam_box_w // 2
+            lens_cy = cam_y + cam_box_h // 2 + 4
+            draw.ellipse([lens_cx - 20, lens_cy - 20, lens_cx + 20, lens_cy + 20], fill="#1c202a", outline="#00e676", width=2)
+            draw.ellipse([lens_cx - 10, lens_cy - 10, lens_cx + 10, lens_cy + 10], fill="#0277bd")
+            # Camera top flash bump
+            draw.rectangle([cam_x + 15, cam_y - 8, cam_x + 40, cam_y], fill="#0a0a0c", outline="#4fc3f7", width=1)
+            # Label
+            draw.text((cam_x + 10, cam_y + 4), "CAM CHECK", fill="#00e676")
+
         draw.text((15, 25), title, fill="#ffffff")
         draw.text((15, HEIGHT - 45), f"Action: {action}", fill="#00e676")
         draw.text((15, HEIGHT - 28), f"Pose: X={rx:.1f}\", Y={ry:.1f}\", Heading={rh:.1f}°", fill="#81d4fa")
@@ -546,6 +564,8 @@ def gen_full_auto(color, start_pos, garden_pickup):
             kf.extend(lerp(corner, (14.0, 36.0, 270.0), 12, "PULL_OUT"))
             kf.extend(lerp((14.0, 36.0, 270.0), (14.0, shoot2[1], 270.0), 22, "DRIVE_NORTH"))
             kf.extend(lerp((14.0, shoot2[1], 270.0), shoot2, 14, "TO_SHOOT2"))
+            for i in range(10):
+                kf.append((shoot2[0], shoot2[1], shoot2[2], f"CHECK_CAMERA_{i}"))
         else:
             kf.extend(lerp(shoot1, (130.0, shoot1[1], 90.0), 12, "TO_T12"))
             kf.extend(lerp((130.0, shoot1[1], 90.0), (130.0, 108.0, 90.0), 15, "DRIVE_NORTH"))
@@ -555,6 +575,8 @@ def gen_full_auto(color, start_pos, garden_pickup):
             kf.extend(lerp(corner, (130.0, 108.0, 90.0), 12, "PULL_OUT"))
             kf.extend(lerp((130.0, 108.0, 90.0), (130.0, shoot2[1], 90.0), 22, "DRIVE_SOUTH"))
             kf.extend(lerp((130.0, shoot2[1], 90.0), shoot2, 14, "TO_SHOOT2"))
+            for i in range(10):
+                kf.append((shoot2[0], shoot2[1], shoot2[2], f"CHECK_CAMERA_{i}"))
 
         for i in range(25):
             kf.append((shoot2[0], shoot2[1], shoot2[2], f"SHOOT_2_{i}"))

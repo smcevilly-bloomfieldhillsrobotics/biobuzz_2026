@@ -102,32 +102,6 @@ class BioBuzzSoloTeleop : NextOpMode() {
             launcherSpinUpActive = !launcherSpinUpActive
         }
 
-        // 'X' triggers the automated corner sequence
-        driver1.x.onPress {
-            if (!isCommandActive) {
-                val cmd = TeleopCornerIntakeShootCommand.create(
-                    follower = follower,
-                    robot = robot,
-                    aimingSubsystem = aimingSubsystem,
-                    paths = paths,
-                    onStatusUpdate = { autoStatusMessage = it }
-                )
-                scheduleCommand(cmd)
-            }
-        }
-
-        // 'B' cancels the automated sequence
-        driver1.b.onPress {
-            if (isCommandActive) {
-                cancelActiveCommand()
-                autoStatusMessage = "Auto sequence canceled! Manual Control"
-                robot.intake?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
-                launcherSpinUpActive = false
-            }
-        }
-
         // D-Pad tunes flywheel target velocities on the fly
         driver1.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(50.0) }
         driver1.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-50.0) }

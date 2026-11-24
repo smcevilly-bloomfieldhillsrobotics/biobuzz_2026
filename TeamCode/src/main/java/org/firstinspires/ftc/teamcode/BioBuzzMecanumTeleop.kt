@@ -69,35 +69,11 @@ class BioBuzzMecanumTeleop : NextOpMode() {
 
         // Bind driver controls:
         // - Back: Reset Odometry
-        // - 'X': Trigger automated Shoot -> (0, 0) Corner Intake -> Shoot sequence
-        // - 'B': Cancel automated sequence & return to manual control
         controls.bind(
-            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
-            onTriggerCornerSequence = {
-                if (!isCommandActive) {
-                    val cmd = TeleopCornerIntakeShootCommand.create(
-                        follower = follower,
-                        robot = robot,
-                        aimingSubsystem = aimingSubsystem,
-                        paths = paths,
-                        onStatusUpdate = { autoStatusMessage = it }
-                    )
-                    scheduleCommand(cmd)
-                }
-            },
-            onCancelAutoSequence = {
-                if (isCommandActive) {
-                    cancelActiveCommand()
-                    autoStatusMessage = "Auto sequence canceled! Manual Control"
-                    robot.intake?.power = 0.0
-                    robot.nectarLauncher?.velocity = 0.0
-                    robot.pollenLauncher?.velocity = 0.0
-                }
-            }
+            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) }
         )
 
         telemetry.addData("Status", "Pedro Mecanum TeleOp Initialized")
-        telemetry.addData("Auto Trigger", "Gamepad 1 'X' = Corner Sequence | 'B' = Cancel")
         telemetry.update()
     }
 

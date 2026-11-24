@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 /**
  * Autonomous OpMode that checks for a Blue AprilTag (IDs 38-45).
  */
-@Autonomous(name = "Blue Standard", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+@Autonomous(name = "Blue Garden", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
 class AprilTagBlueAutoOpMode : AprilTagBaseAutoOpMode() {
     override val isBlueAlliance: Boolean = true
     override val validTagIds: IntRange = 38..45
