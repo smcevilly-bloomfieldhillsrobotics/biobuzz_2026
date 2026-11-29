@@ -21,12 +21,14 @@ class UniversalAutoOpMode : NextOpMode() {
 
     enum class StartPosition { RED_GARDEN, ANGLED_45, BLUE_GARDEN }
     enum class AllianceColor { RED, BLUE }
+    enum class ParkTileSection { BOTTOM_HALF, TOP_HALF }
 
     data class AutoConfiguration(
         var alliance: AllianceColor = AllianceColor.RED,
         var startPosition: StartPosition = StartPosition.RED_GARDEN,
         var parkOnly: Boolean = false,
         var gardenPickup: Boolean = false,
+        var parkTileSection: ParkTileSection = ParkTileSection.BOTTOM_HALF,
         var startDelaySeconds: Int = 0
     )
 
@@ -46,6 +48,8 @@ class UniversalAutoOpMode : NextOpMode() {
     private var lastDpadRight = false
     private var lastDpadUp = false
     private var lastDpadDown = false
+    private var lastLeftBumper = false
+    private var lastRightBumper = false
     private var lastX = false
     private var lastB = false
     private var lastY = false
@@ -149,11 +153,23 @@ class UniversalAutoOpMode : NextOpMode() {
         if (gp.y && !lastY) config.parkOnly = !config.parkOnly
         if (gp.a && !lastA) config.gardenPickup = !config.gardenPickup
         
+        // Toggle Park Entry: TOP_HALF vs BOTTOM_HALF using Bumpers
+        val lb = gp.left_bumper
+        val rb = gp.right_bumper
+        if ((lb && !lastLeftBumper) || (rb && !lastRightBumper)) {
+            config.parkTileSection = if (config.parkTileSection == ParkTileSection.BOTTOM_HALF) {
+                ParkTileSection.TOP_HALF
+            } else {
+                ParkTileSection.BOTTOM_HALF
+            }
+        }
+        
         if (gp.dpad_up && !lastDpadUp) config.startDelaySeconds = (config.startDelaySeconds + 1).coerceAtMost(15)
         if (gp.dpad_down && !lastDpadDown) config.startDelaySeconds = (config.startDelaySeconds - 1).coerceAtLeast(0)
 
         // Save last state
         lastX = gp.x; lastB = gp.b; lastY = gp.y; lastA = gp.a
+        lastLeftBumper = lb; lastRightBumper = rb
         lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
         lastDpadUp = gp.dpad_up; lastDpadDown = gp.dpad_down
 
@@ -167,6 +183,7 @@ class UniversalAutoOpMode : NextOpMode() {
         telemetry.addData("START POS (D-Pad L/R)", config.startPosition.name)
         telemetry.addData("PARK ONLY (Y to toggle)", if (config.parkOnly) "YES" else "NO")
         telemetry.addData("GARDEN PICKUP (A to toggle)", if (config.gardenPickup) "YES" else "NO")
+        telemetry.addData("PARK ENTRY (LB/RB toggle)", config.parkTileSection.name)
         telemetry.addData("START DELAY (D-Pad U/D)", "${config.startDelaySeconds} seconds")
         
         telemetry.addLine()
@@ -194,7 +211,12 @@ class UniversalAutoOpMode : NextOpMode() {
         
         val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
         val backToShootPaths = paths.originCornerToShootPaths(shootPose).map { followPath(follower, it) }
-        val parkPaths = paths.createOrthogonalParkPath(shootPose, isBlueAlliance = isBlue, isOppositeAuto = isOppositeStart).map { followPath(follower, it) }
+        val parkPaths = paths.createOrthogonalParkPath(
+            fromPose = shootPose,
+            isBlueAlliance = isBlue,
+            isOppositeAuto = isOppositeStart,
+            useTopHalf = (config.parkTileSection == ParkTileSection.TOP_HALF)
+        ).map { followPath(follower, it) }
 
         val launchVel = IntakeLauncherSubsystem.TARGET_VELOCITY
 
