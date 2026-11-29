@@ -108,6 +108,98 @@ class PedroPaths {
         return pathList
     }
 
+    // =========================================================================
+    // Flower 1..4 Geometry & Paths (1=Top, 2=Right, 3=Bottom, 4=Left)
+    // Robot 18x18 (half=9"): Facing forward directly at the flower.
+    // 12" approach pose: robot center sits 12" back from flower contact.
+    // Scoop pose: robot moves right up to flower.
+    // =========================================================================
+
+    // Flower 1 (Top Wall): center at (46.8, 140.5). Wall at Y=144. Heading = 90° (Facing North)
+    val flower1ApproachPose: Pose = poseFactory.of(46.8, 119.5, 90.0) // 12" back
+    val flower1ScoopPose: Pose = poseFactory.of(46.8, 131.5, 90.0)
+
+    // Flower 2 (Right Wall): center at (140.5, 94.8). Wall at X=144. Heading = 0° (Facing East)
+    val flower2ApproachPose: Pose = poseFactory.of(119.5, 94.8, 0.0) // 12" back
+    val flower2ScoopPose: Pose = poseFactory.of(131.5, 94.8, 0.0)
+
+    // Flower 3 (Bottom Wall): center at (94.5, 3.5). Wall at Y=0. Heading = 270° (Facing South)
+    val flower3ApproachPose: Pose = poseFactory.of(94.5, 24.5, 270.0) // 12" back
+    val flower3ScoopPose: Pose = poseFactory.of(94.5, 12.5, 270.0)
+
+    // Flower 4 (Left Wall): center at (3.5, 47.0). Wall at X=0. Heading = 180° (Facing West)
+    val flower4ApproachPose: Pose = poseFactory.of(24.5, 47.0, 180.0) // 12" back
+    val flower4ScoopPose: Pose = poseFactory.of(12.5, 47.0, 180.0)
+
+    fun getFlowerApproachPose(flowerNum: Int): Pose {
+        return when (flowerNum) {
+            1 -> flower1ApproachPose
+            2 -> flower2ApproachPose
+            3 -> flower3ApproachPose
+            4 -> flower4ApproachPose
+            else -> flower1ApproachPose
+        }
+    }
+
+    fun getFlowerScoopPose(flowerNum: Int): Pose {
+        return when (flowerNum) {
+            1 -> flower1ScoopPose
+            2 -> flower2ScoopPose
+            3 -> flower3ScoopPose
+            4 -> flower4ScoopPose
+            else -> flower1ScoopPose
+        }
+    }
+
+    /**
+     * Transit from shooting position to Flower Approach (12" away, facing forward toward flower)
+     */
+    fun shootToFlowerApproachPaths(fromPose: Pose, flowerNum: Int): List<Path> {
+        val approach = getFlowerApproachPose(flowerNum)
+        val pathList = mutableListOf<Path>()
+        // Transit through safe corridor
+        val corridorX = if (fromPose.x() < 72.0) 36.0 else 108.0
+        val p1 = poseFactory.of(corridorX, fromPose.y(), Math.toDegrees(fromPose.heading()))
+        val p2 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
+        pathList.add(Paths.line(fromPose, p1).constant(fromPose.heading()))
+        pathList.add(Paths.line(p1, p2).linear(fromPose.heading(), approach.heading()))
+        pathList.add(Paths.line(p2, approach).constant(approach.heading()))
+        return pathList
+    }
+
+    /**
+     * Drive from 12" back directly into the flower with scooper down
+     */
+    fun flowerApproachToScoopPath(flowerNum: Int): Path {
+        val approach = getFlowerApproachPose(flowerNum)
+        val scoop = getFlowerScoopPose(flowerNum)
+        return Paths.line(approach, scoop).constant(approach.heading())
+    }
+
+    /**
+     * Reverse 12" back away from the flower after scooping
+     */
+    fun flowerScoopToReversePath(flowerNum: Int): Path {
+        val scoop = getFlowerScoopPose(flowerNum)
+        val approach = getFlowerApproachPose(flowerNum)
+        return Paths.line(scoop, approach).constant(scoop.heading())
+    }
+
+    /**
+     * Transit from Flower Approach back to the opposite shooting position
+     */
+    fun flowerApproachToOppositeShootPaths(flowerNum: Int, oppositeShootPose: Pose): List<Path> {
+        val approach = getFlowerApproachPose(flowerNum)
+        val pathList = mutableListOf<Path>()
+        val corridorX = if (oppositeShootPose.x() < 72.0) 36.0 else 108.0
+        val p1 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
+        val p2 = poseFactory.of(corridorX, oppositeShootPose.y(), Math.toDegrees(oppositeShootPose.heading()))
+        pathList.add(Paths.line(approach, p1).constant(approach.heading()))
+        pathList.add(Paths.line(p1, p2).linear(approach.heading(), oppositeShootPose.heading()))
+        pathList.add(Paths.line(p2, oppositeShootPose).constant(oppositeShootPose.heading()))
+        return pathList
+    }
+
     fun originCornerToShootPaths(targetShootPose: Pose): List<Path> {
         val pathList = mutableListOf<Path>()
         val isBlue = targetShootPose.x() > 72.0

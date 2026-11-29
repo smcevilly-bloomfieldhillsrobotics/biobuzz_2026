@@ -89,14 +89,19 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
      * Includes a deadband tolerance of 1.0° to prevent oscillation.
      * Operates at gentler, slower turn speeds for smooth settling.
      */
-    fun getDrivePowersWithAutoAim(targetTxDegrees: Double?, isTagValid: Boolean, targetDistanceInches: Double? = null): DrivePowers {
-        val forward = -driver1.gamepad.left_stick_y.toDouble()
-        val strafe = -driver1.gamepad.left_stick_x.toDouble()
-        val manualRotate = -driver1.gamepad.right_stick_x.toDouble() // Inverted to correct rotation
+    fun getDrivePowersWithAutoAim(
+        targetTxDegrees: Double?,
+        isTagValid: Boolean,
+        targetDistanceInches: Double? = null,
+        speedScale: Double = 1.0
+    ): DrivePowers {
+        val forward = -driver1.gamepad.left_stick_y.toDouble() * speedScale
+        val strafe = -driver1.gamepad.left_stick_x.toDouble() * speedScale
+        val manualRotate = -driver1.gamepad.right_stick_x.toDouble() * speedScale // Inverted to correct rotation
 
-        val fwd = if (abs(forward) > 0.05) forward else 0.0
-        val str = if (abs(strafe) > 0.05) strafe else 0.0
-        val manualRot = if (abs(manualRotate) > 0.05) manualRotate else 0.0
+        val fwd = if (abs(forward) > 0.05 * speedScale) forward else 0.0
+        val str = if (abs(strafe) > 0.05 * speedScale) strafe else 0.0
+        val manualRot = if (abs(manualRotate) > 0.05 * speedScale) manualRotate else 0.0
 
         val rot = if (isAutoAimRequested && isTagValid && targetTxDegrees != null && abs(manualRot) < 0.05) {
             val kP = 0.047 // Increased proportional gain as requested

@@ -140,10 +140,15 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         // otherwise, allow manual driver stick controls with Option A Auto-Aim assist (Hold LB).
         if (!isCommandActive) {
             // Auto-aiming is based SOLELY on the AprilTag / Limelight tx optical offset
+            // When scooper is down in teleop, drive speed is reduced to 50%
+            val isScoopDown = (intakeLauncher.scooperPosition <= IntakeLauncherSubsystem.SCOOPER_DOWN_POSITION + 0.1)
+            val driveSpeedScale = if (isScoopDown) 0.5 else 1.0
+
             val powers = controls.getDrivePowersWithAutoAim(
                 aprilTag?.txDegrees,
                 isAimValid,
-                directAprilTagDistance ?: targetDistanceInches
+                directAprilTagDistance ?: targetDistanceInches,
+                speedScale = driveSpeedScale
             )
             pedroMecanum.drive(powers, true)
 
