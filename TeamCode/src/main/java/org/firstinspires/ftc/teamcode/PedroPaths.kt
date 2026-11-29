@@ -30,10 +30,10 @@ class PedroPaths {
     // Red Alliance Active Starting Poses & Dest Poses
     // =========================================================================
     // altStartPose: Red alt start, bottom wall against glass.
-    val altStartPose: Pose = poseFactory.of(39.0, 9.0, 90.0) // Flat against wall
-    val altIntermediateTarget: Pose = poseFactory.of(39.0, 19.0, 65.0) // Pulled off wall, angled 25° to hive (90° -> 65°)
+    val altStartPose: Pose = poseFactory.of(39.0, 14.0, 90.0) // Pulled 5" off wall to prevent grinding
+    val altIntermediateTarget: Pose = poseFactory.of(39.0, 24.0, 65.0) // Pulled off wall, angled 25° to hive (90° -> 65°)
 
-    val aprilTagStartPose: Pose = poseFactory.of(63.0, 9.0, 90.0)
+    val aprilTagStartPose: Pose = poseFactory.of(63.0, 14.0, 90.0) // Pulled 5" off wall
     val aprilTagIntermediatePose: Pose = poseFactory.of(36.0, 120.0, 90.0)
     val aprilTagFinalPose: Pose = poseFactory.of(55.0, 125.0, 270.0)
     val parkEndPose: Pose = poseFactory.of(18.0, 94.0, 90.0) // Red Park (Mirrored: X=18.0", Y=94.0")
@@ -41,11 +41,11 @@ class PedroPaths {
     val redOppositeParkEndPose: Pose = poseFactory.of(18.0, 124.0, 270.0) // Red Opposite Park (Touching Tile 25 top half)
     val blueOppositeParkEndPose: Pose = poseFactory.of(126.0, 20.0, 90.0) // Blue Opposite Park (Touching Tile 12 bottom half)
 
-    val redTopAltStartPose: Pose = poseFactory.of(39.0, 128.0, 278.0)
+    val redTopAltStartPose: Pose = poseFactory.of(39.0, 130.0, 278.0) // Pulled 5" off wall
     // Red Opposite Standard Start:
     // Left side of robot along seam of Tile 34 (X=72.0) with majority in Tile 33.
     // Robot width = 17.75" (half = 8.875"). Left side in 270° heading is +X -> center X = 72.0 - 8.875 = 63.125" (or 63.0")
-    val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.0, 270.0)
+    val redTopStdStartPose: Pose = poseFactory.of(63.0, 130.0, 270.0) // Pulled 5" off wall
     val redOppositeShootPose: Pose = poseFactory.of(55.0, 128.0, 270.0) // 7" forward (Y=128), X=55
 
     // Destination at (0, 0) corner: robot 18x18, center at X=10.5, Y=10.5 gives 1.5" wall buffer
@@ -60,7 +60,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -68,7 +68,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -95,12 +95,12 @@ class PedroPaths {
         val isBlue = fromPose.x() > 72.0
 
         if (!isBlue) {
-            // RED: from (63, 9, 90) to (10.5, 10.5, 270)
+            // RED: from (63, 14, 90) to (10.5, 10.5, 270)
             // 1. Move North to Y=24 for turning clearance
             val p1 = poseFactory.of(fromPose.x(), 36.0, 90.0) // Clearance
             pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(90.0)))
 
-            // 2. Strafe West to X=24 while turning to 270
+            // 2. Strafe West to X=36 while turning to 270 (X=36 stays perfectly clear of flowers!)
             val p2 = poseFactory.of(36.0, 36.0, 270.0)
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(90.0), Math.toRadians(270.0)))
 
@@ -109,7 +109,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -117,7 +117,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -140,7 +140,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -148,7 +148,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -161,7 +161,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -169,7 +169,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -197,7 +197,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -205,7 +205,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -228,7 +228,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -236,7 +236,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -249,7 +249,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -257,7 +257,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -276,7 +276,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -284,7 +284,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -302,7 +302,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -310,7 +310,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -328,7 +328,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -336,7 +336,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -354,7 +354,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -362,7 +362,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -387,7 +387,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -395,7 +395,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -429,7 +429,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -437,7 +437,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -460,7 +460,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -468,7 +468,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -490,7 +490,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -498,7 +498,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -516,7 +516,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -524,7 +524,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -542,7 +542,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -550,7 +550,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -568,7 +568,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -576,7 +576,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -605,7 +605,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -613,7 +613,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -651,7 +651,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -659,7 +659,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -673,7 +673,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -681,7 +681,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -695,7 +695,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -703,7 +703,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -714,7 +714,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -722,7 +722,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -741,7 +741,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -749,7 +749,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -763,7 +763,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -771,7 +771,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -785,7 +785,7 @@ class PedroPaths {
             
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -793,7 +793,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -804,7 +804,7 @@ class PedroPaths {
         
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -812,7 +812,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -824,7 +824,7 @@ class PedroPaths {
     
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -832,7 +832,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
@@ -843,7 +843,7 @@ class PedroPaths {
 
     // Explicit 10" pull off wall before rotation (45 degree start)
     fun redAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(altStartPose.x(), 19.0, Math.toRadians(90.0))
+        val p1 = poseFactory.of(altStartPose.x(), 24.0, Math.toRadians(90.0))
         return listOf(
             Paths.line(altStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, altIntermediateTarget).linear(Math.toRadians(90.0), Math.toRadians(65.0))
@@ -851,7 +851,7 @@ class PedroPaths {
     }
 
     fun blueAltInitialAlignPaths(): List<Path> {
-        val p1 = poseFactory.of(blueAltStartPose.x(), 125.0, Math.toRadians(270.0))
+        val p1 = poseFactory.of(blueAltStartPose.x(), 120.0, Math.toRadians(270.0))
         return listOf(
             Paths.line(blueAltStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, blueAltIntermediateTarget).linear(Math.toRadians(270.0), Math.toRadians(245.0))
