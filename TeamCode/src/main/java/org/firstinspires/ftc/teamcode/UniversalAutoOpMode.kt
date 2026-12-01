@@ -14,6 +14,7 @@ import java.util.OptionalDouble
 import com.pedropathing.api.Paths
 import com.pedropathing.api.PoseFactory
 import com.pedropathing.paths.Path
+import com.qualcomm.robotcore.eventloop.opmode.OpMode
 
 enum class AllianceColor { RED, BLUE }
 enum class StartSide { AUDIENCE, FAR_SIDE }
@@ -42,7 +43,8 @@ data class AutoConfig(
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
 )
 
-@Autonomous(name = "Universal Configurable Auto", group = "Competition", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+// We omit the hardcoded 'preselectTeleOp' here because we will inject it dynamically in onInit based on config
+@Autonomous(name = "Universal Configurable Auto", group = "Competition")
 class UniversalAutoOpMode : NextOpMode() {
 
     private val config = AutoConfig()
@@ -106,6 +108,18 @@ class UniversalAutoOpMode : NextOpMode() {
         // X = 24 (wall) + 10 (clearance) + 8.75 (half width) = 42.75 for Red
         // X = 120 (wall) - 10 (clearance) - 8.75 (half width) = 101.25 for Blue
         return if (!isBlue) 42.75 else 101.25
+    }
+
+    // Set the Next OpMode name string manually using reflection since we want dynamic runtime evaluation
+    private fun preselectNextOpMode(opModeName: String) {
+        try {
+            // Check if standard FTC next op mode setter exists
+            val field = OpMode::class.java.getDeclaredField("nextOpModeName")
+            field.isAccessible = true
+            field.set(this, opModeName)
+        } catch (e: Exception) {
+            telemetry.addData("Preselect Warning", "Could not set next op mode: ${e.message}")
+        }
     }
 
     override fun onInit() {
@@ -261,6 +275,12 @@ class UniversalAutoOpMode : NextOpMode() {
         // Show corresponding starting tile based on config
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = config.startSide == StartSide.AUDIENCE
+        
+        // Dynamically configure the next TeleOp string
+        val nextOpModeStr = if (isBlue) "BioBuzz Teleop - BLUE ALLIANCE" else "BioBuzz Teleop - RED ALLIANCE"
+        preselectNextOpMode(nextOpModeStr)
+        telemetry.addLine("Auto-Preselecting: $nextOpModeStr")
+        
         val startTileStr = if (!isBlue) {
             if (isAud) {
                 if (config.c1Shoot == ShootPos.ANGLED) "Tile 1 (Angled)" else "Tile 3 (Straight)"
