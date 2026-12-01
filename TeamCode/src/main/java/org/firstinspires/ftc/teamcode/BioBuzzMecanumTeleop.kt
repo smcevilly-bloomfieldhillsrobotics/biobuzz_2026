@@ -18,6 +18,9 @@ import kotlin.math.abs
  * BioBuzz Mecanum TeleOp powered directly by Pedro Pathing's Mecanum Drivetrain & Pinpoint Odometry.
  * Features full manual driving, and press 'X' for automated shoot -> (0, 0) intake -> shoot sequence.
  */
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
+
+@Disabled
 @TeleOp(name = "BioBuzz Mecanum Teleop (Pedro)", group = "StarterBot")
 class BioBuzzMecanumTeleop : NextOpMode() {
 

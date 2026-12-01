@@ -36,6 +36,9 @@ import kotlin.math.sign
  * - D-Pad Up / Down: Adjust Nectar Launcher Target Speed (+/- 50 ticks/sec)
  * - D-Pad Right / Left: Adjust Pollen Launcher Target Speed (+/- 50 ticks/sec)
  */
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
+
+@Disabled
 @TeleOp(name = "BioBuzz Solo Teleop (1 Player)", group = "TeleOp")
 class BioBuzzSoloTeleop : NextOpMode() {
 

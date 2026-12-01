@@ -16,6 +16,9 @@ import java.util.OptionalDouble
  * Moves directly into the Blue Park zone closer to Tile 6 (X=132.0, Y=20.0).
  * Preselects BioBuzz Mecanum Teleop (Pedro).
  */
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
+
+@Disabled
 @Autonomous(name = "Blue Simple", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
 class BlueSimpleAutoOpMode : NextOpMode() {
 

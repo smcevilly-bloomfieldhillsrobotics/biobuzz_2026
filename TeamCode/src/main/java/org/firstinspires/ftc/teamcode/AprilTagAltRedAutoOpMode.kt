@@ -6,6 +6,9 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
  * Red Alternative Autonomous: Starts flush at Tile 1 (X=24, Y=9, 90°), pulls out 3" and turns 8°,
  * shoots at the Hive, and parks in Tile 25.
  */
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
+
+@Disabled
 @Autonomous(name = "Red Alt", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
 class AprilTagAltRedAutoOpMode : AprilTagAltBaseAutoOpMode() {
     override val isBlueAlliance: Boolean = false

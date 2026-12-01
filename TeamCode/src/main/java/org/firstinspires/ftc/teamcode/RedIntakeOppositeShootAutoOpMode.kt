@@ -19,6 +19,9 @@ import java.util.OptionalDouble
  * 4. Returns through Tile 7 up to Tile 33 / Tile 3 (X=55, Y=128, heading=270°) facing toward the opposite North Hive face.
  * 5. Fires the second load into the opposite Hive face, then parks in Tile 25.
  */
+import com.qualcomm.robotcore.eventloop.opmode.Disabled
+
+@Disabled
 @Autonomous(name = "Red Auto - Shoot -> Corner Intake -> Opposite Shoot", group = "Competition")
 class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
 
