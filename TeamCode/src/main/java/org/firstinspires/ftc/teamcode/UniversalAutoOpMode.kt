@@ -478,7 +478,10 @@ class UniversalAutoOpMode : NextOpMode() {
             
             // Dynamic Launch Command with Custom Timeout & Tag Requirements
             val waitTimeoutMs = if (cycleConfig.requireTag) cycleConfig.maxTagWaitMs else 1000L
-            routine.add(LaunchRoutineCommand(
+            
+            // We use a custom object that wraps the LaunchRoutineCommand so we can detect if it failed to find a tag.
+            // If it failed AND requireTag is true, we immediately queue up the opposite side sequence!
+            val launchCmd = LaunchRoutineCommand(
                 robot = robot, 
                 durationMs = 4000L + waitTimeoutMs, 
                 targetVelocity = launchVel, 
@@ -493,7 +496,63 @@ class UniversalAutoOpMode : NextOpMode() {
                 } else null,
                 onStatusUpdate = { currentStep = it },
                 onStart = { currentStep = "C$cycleNum: Firing..." }
-            ))
+            )
+            
+            var recoverySequence: NextCommand? = null
+            
+            routine.add(object : NextCommand {
+                override fun start() { launchCmd.start() }
+                override fun execute() { 
+                    if (recoverySequence != null) {
+                        recoverySequence!!.execute()
+                    } else {
+                        launchCmd.execute() 
+                    }
+                }
+                override fun isFinished(): Boolean {
+                    if (recoverySequence != null) return recoverySequence!!.isFinished()
+                    
+                    // If launch finishes normally, check if we need to spawn recovery
+                    if (launchCmd.isFinished()) {
+                        if (!launchCmd.isLaunching && cycleConfig.requireTag) {
+                            currentStep = "C$cycleNum: Tag not found! Re-routing to opposite side..."
+                            
+                            val oppositeSide = if (cycleConfig.side == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
+                            val oppositeShoot = getShootPose(cycleConfig.shootPos, oppositeSide)
+                            val oppositePathList = generateSegment(nextShoot, cycleConfig.route, oppositeShoot)
+                            
+                            recoverySequence = series(
+                                *oppositePathList.map { followPath(follower, it) }.toTypedArray(),
+                                instant { currentStep = "C$cycleNum: Opposite side reached. Re-attempting launch." },
+                                LaunchRoutineCommand(
+                                    robot = robot, 
+                                    // 30000L duration ensures the wait timer for the tag will basically never expire, 
+                                    // holding it in phase 0 checking for the tag over and over until the 26.5s park timeout kills it!
+                                    durationMs = 30000L, 
+                                    targetVelocity = launchVel, 
+                                    minVelocity = launchVel - 15.0,
+                                    velocitySupplier = {
+                                        val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                                        if (tag != null && tag.isValid) IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
+                                        else IntakeLauncherSubsystem.TARGET_VELOCITY
+                                    },
+                                    tagValidator = { aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true }, 
+                                    onStatusUpdate = { currentStep = "C$cycleNum (Recovery): $it" },
+                                    onStart = { currentStep = "C$cycleNum (Recovery): Waiting for tag indefinitely..." }
+                                )
+                            )
+                            val seq = recoverySequence
+                            seq?.start()
+                            return false // We are not finished, we must run the recovery!
+                        }
+                        return true
+                    }
+                    return false
+                }
+                override fun end(interrupted: Boolean) {
+                    recoverySequence?.end(interrupted) ?: launchCmd.end(interrupted)
+                }
+            })
             currentPose = nextShoot
         }
 
