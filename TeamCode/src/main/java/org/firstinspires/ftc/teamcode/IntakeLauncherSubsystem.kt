@@ -91,6 +91,9 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     var scooperPosition: Double = SCOOPER_UP_POSITION
         private set
 
+    val isScooperEngaged: Boolean
+        get() = abs(scooperPosition - SCOOPER_DOWN_POSITION) < 0.1
+
     /** Latched firing state: once speed is reached during trigger hold, stay open until trigger is released */
     private var isFiringLatched = false
 
@@ -128,6 +131,13 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         scooperPosition = SCOOPER_DOWN_POSITION
         robot.scooperServo?.position = SCOOPER_DOWN_POSITION
     }
+    
+    fun adjustScooperDegrees(degrees: Double) {
+        // Assume 270 degree continuous/or standard servo range (1.0 = 270 deg)
+        // Delta = degrees / 270.0 
+        val delta = degrees / 270.0
+        adjustScooperPosition(delta)
+    }
 
     fun adjustScooperPosition(delta: Double) {
         scooperPosition = (scooperPosition + delta).coerceIn(0.0, 1.0)
@@ -142,6 +152,24 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     private var lastI = LAUNCHER_I
     private var lastD = LAUNCHER_D
     private var lastF = LAUNCHER_F
+
+    fun runIntakeForward() {
+        intakePower = -1.0
+        robot.intake?.power = intakePower
+        robot.intake2?.power = -intakePower
+    }
+    
+    fun runIntakeReverse() {
+        intakePower = 1.0
+        robot.intake?.power = intakePower
+        robot.intake2?.power = -intakePower
+    }
+
+    fun stopIntake() {
+        intakePower = 0.0
+        robot.intake?.power = 0.0
+        robot.intake2?.power = 0.0
+    }
 
     /**
      * Updates intake and launcher controls:
@@ -188,15 +216,12 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         robot.pollenLauncher?.velocity = currentTarget
 
         // 2. Dual Intake Control:
-        // When Right Trigger is pressed (or bumpers), run dual intakes to feed element
-        intakePower = when {
-            rightTriggerPressed -> -1.0
-            rightBumper -> -1.0
-            leftBumper -> 1.0
-            else -> 0.0
+        when {
+            rightTriggerPressed -> runIntakeForward()
+            rightBumper -> runIntakeForward()
+            leftBumper -> runIntakeReverse()
+            else -> stopIntake()
         }
-        robot.intake?.power = intakePower
-        robot.intake2?.power = -intakePower
 
         // 3. Feeder Servo Actuation:
         // Right trigger shoots BOTH launch servos simultaneously

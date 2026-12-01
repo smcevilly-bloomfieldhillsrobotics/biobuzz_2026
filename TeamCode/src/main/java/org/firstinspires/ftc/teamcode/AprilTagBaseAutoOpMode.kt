@@ -71,7 +71,11 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
             }
         })
 
-        follower = Follower(pinpointLocalizer, pedroMecanum, PedroAlgorithm())
+        val pedroAlgorithm = PedroAlgorithm().apply {
+            speedScaleSupplier = { if (intakeLauncher.isScooperEngaged) 0.5 else 1.0 }
+        }
+
+        follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
             .withLogger { _ ->
                 val pose = follower.pose()
                 val packet = TelemetryPacket()
@@ -254,24 +258,21 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                             // 2. Drive from shooting position through Tile 7 to (0, 0) corner (270° angle throughout)
                             instant {
                                 currentStep = "Driving through Tile 7 to (0, 0) corner @ 270°..."
-                                robot.intake?.power = 0.0
-                                robot.intake2?.power = 0.0
+                                intakeLauncher.stopIntake()
                                 robot.launcherMotor?.velocity = 0.0
                                 robot.pollenLauncher?.velocity = 0.0
                             },
                             *toOriginPaths.toTypedArray(),
 
-                            // 3. Intake at (0, 0) Corner for 2 seconds
+                            // 3. Intake at (0, 0) Corner for 3 seconds
                             instant {
                                 currentStep = "At (0, 0) corner: running intake to collect elements..."
-                                robot.intake?.power = 1.0
-                                robot.intake2?.power = -1.0
+                                intakeLauncher.runIntakeForward()
                             },
-                            delay(2000L),
+                            delay(3000L),
                             instant {
                                 currentStep = "Intake complete! Preparing to return to shoot position..."
-                                robot.intake?.power = 0.0
-                                robot.intake2?.power = 0.0
+                                intakeLauncher.stopIntake()
                             },
 
                             // 4. Return from (0, 0) corner through Tile 7 back to shooting position @ 270°
@@ -339,7 +340,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
             override fun end(interrupted: Boolean) {
                 activeCommand?.end(interrupted)
                 // Positively shut down intake and flywheels so they never carry over into parking
-                robot.intake?.power = 0.0
+                intakeLauncher.stopIntake()
                 robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
                 robot.leftLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION

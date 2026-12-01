@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode
 import com.acmerobotics.dashboard.FtcDashboard
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.pedropathing.follower.Follower
+import com.pedropathing.math.Pose
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
@@ -56,6 +57,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             c.xPodOffset.set(PedroConstants.X_POD_OFFSET_MM)
             c.yPodOffset.set(PedroConstants.Y_POD_OFFSET_MM)
             c.offsetUnits.set(DistanceUnit.MM)
+            c.resetMode.set(PinpointLocalizer.ResetMode.NONE)
             if (PedroConstants.USE_CUSTOM_TICKS_PER_INCH) {
                 c.ticksPerUnit.set(OptionalDouble.of(PedroConstants.CUSTOM_TICKS_PER_INCH))
                 c.encoderResolutionUnit.set(DistanceUnit.INCH)
@@ -71,13 +73,17 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         controls = DriverControls(driver1, driver2)
 
         odometry.resetPosition(0.0, 0.0, 0.0)
+        follower.setPose(Pose(0.0, 0.0, 0.0))
 
         // Bind driver controls:
         // - Back: Reset Odometry
         // - D-Pad Up: Scooper Up
         // - D-Pad Down: Scooper Down
         controls.bind(
-            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
+            onResetOdometry = {
+                odometry.resetPosition(0.0, 0.0, 0.0)
+                follower.setPose(Pose(0.0, 0.0, 0.0))
+            },
             onScooperUp = { intakeLauncher.setScooperUp() },
             onScooperDown = { intakeLauncher.setScooperDown() }
         )
@@ -105,11 +111,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
     }
 
     override fun onLoop() {
-        if (isCommandActive) {
-            follower.update()
-        } else {
-            odometry.update(null)
-        }
+        follower.update()
+        odometry.update(null)
         aimingSubsystem.update(null)
 
         // Strictly search ONLY own alliance's tags and strictly ignore upside-down tags

@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 
 /**
- * Red Alternative Autonomous: Starts flush at Tile 2 (X=39, Y=9, 90°), pulls out 3" and turns 8°,
+ * Red Alternative Autonomous: Starts flush at Tile 1 (X=24, Y=9, 90°), pulls out 3" and turns 8°,
  * shoots at the Hive, and parks in Tile 25.
  */
 @Autonomous(name = "Red Alt", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")

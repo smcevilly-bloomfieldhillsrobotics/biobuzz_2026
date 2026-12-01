@@ -4,6 +4,7 @@ import com.acmerobotics.dashboard.FtcDashboard
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.follower.Follower
+import com.pedropathing.math.Pose
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
@@ -78,6 +79,7 @@ class BioBuzzSoloTeleop : NextOpMode() {
             c.xPodOffset.set(PedroConstants.X_POD_OFFSET_MM)
             c.yPodOffset.set(PedroConstants.Y_POD_OFFSET_MM)
             c.offsetUnits.set(DistanceUnit.MM)
+            c.resetMode.set(PinpointLocalizer.ResetMode.NONE)
             if (PedroConstants.USE_CUSTOM_TICKS_PER_INCH) {
                 c.ticksPerUnit.set(OptionalDouble.of(PedroConstants.CUSTOM_TICKS_PER_INCH))
                 c.encoderResolutionUnit.set(DistanceUnit.INCH)
@@ -91,10 +93,12 @@ class BioBuzzSoloTeleop : NextOpMode() {
         telemetrySubsystem = TelemetrySubsystem(telemetry)
 
         odometry.resetPosition(0.0, 0.0, 0.0)
+        follower.setPose(Pose(0.0, 0.0, 0.0))
 
         // Gamepad 1 Event Bindings
         driver1.back.onPress {
             odometry.resetPosition(0.0, 0.0, 0.0)
+            follower.setPose(Pose(0.0, 0.0, 0.0))
         }
 
         // 'A' toggles flywheel spin-up on and off
@@ -116,11 +120,8 @@ class BioBuzzSoloTeleop : NextOpMode() {
     }
 
     override fun onLoop() {
-        if (isCommandActive) {
-            follower.update()
-        } else {
-            odometry.update(null)
-        }
+        follower.update()
+        odometry.update(null)
         aimingSubsystem.update(null)
         val aprilTag = aimingSubsystem.getBestAprilTag()
 

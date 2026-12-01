@@ -13,7 +13,7 @@ import java.util.OptionalDouble
 
 /**
  * Alternative Autonomous OpMode:
- * Starts 1 tile to the left of standard start (X=39 for Red, X=105 for Blue) at a 45° angle.
+ * Starts 1 tile to the left of standard start (X=24 for Red, X=120 for Blue) at a 45° angle.
  * Searches for an AprilTag for 10 seconds:
  * - If AprilTag is detected: Shoots at Hive from the 45° start position, then parks.
  * - If AprilTag is NOT detected after 10s: Traverses to the opposite side, shoots, then parks.
@@ -65,7 +65,11 @@ abstract class AprilTagAltBaseAutoOpMode : NextOpMode() {
             }
         })
 
-        follower = Follower(pinpointLocalizer, pedroMecanum, PedroAlgorithm())
+        val pedroAlgorithm = PedroAlgorithm().apply {
+            speedScaleSupplier = { if (intakeLauncher.isScooperEngaged) 0.5 else 1.0 }
+        }
+
+        follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
             .withLogger { _ ->
                 val pose = follower.pose()
                 val packet = TelemetryPacket()

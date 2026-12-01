@@ -162,7 +162,7 @@ def lerp(p1, p2, steps, action_name):
 
 # 1. Red Standard:
 # Start Pose: (63.0, 9.0, 90.0°)
-# Action: Launch directly -> createOrthogonalParkPath -> (12.0, 94.0, 90.0°)
+# Action: Launch directly -> createOrthogonalParkPath -> (18.0, 102.0, 90.0°)
 def generate_red_std_routine():
     keyframes = []
     for _ in range(8):
@@ -170,15 +170,15 @@ def generate_red_std_routine():
     for i in range(35):
         keyframes.append((63.0, 9.0, 90.0, f"SHOOT_{i}"))
     keyframes.extend(lerp((63.0, 9.0, 90.0), (24.0, 9.0, 90.0), 20, "STRAFE_WEST_TO_X24"))
-    keyframes.extend(lerp((24.0, 9.0, 90.0), (24.0, 94.0, 90.0), 32, "DRIVE_NORTH_TO_Y94"))
-    keyframes.extend(lerp((24.0, 94.0, 90.0), (12.0, 94.0, 90.0), 14, "SLIDE_WEST_INTO_PARK"))
+    keyframes.extend(lerp((24.0, 9.0, 90.0), (36.0, 102.0, 90.0), 32, "DRIVE_NORTH_TO_Y94"))
+    keyframes.extend(lerp((36.0, 102.0, 90.0), (18.0, 102.0, 90.0), 14, "SLIDE_WEST_INTO_PARK"))
     for _ in range(15):
-        keyframes.append((12.0, 94.0, 90.0, "PARK_HOLD"))
+        keyframes.append((18.0, 102.0, 90.0, "PARK_HOLD"))
     return keyframes
 
 # 2. Blue Standard:
 # Start Pose: blueAprilTagStartPose = (89.0, 135.0, 270.0°)
-# Action: Launch directly -> createOrthogonalParkPath -> (132.0, 50.0, 270.0°)
+# Action: Launch directly -> createOrthogonalParkPath -> (126.0, 42.0, 270.0°)
 def generate_blue_std_routine():
     keyframes = []
     for _ in range(8):
@@ -186,10 +186,10 @@ def generate_blue_std_routine():
     for i in range(35):
         keyframes.append((89.0, 135.0, 270.0, f"SHOOT_{i}"))
     keyframes.extend(lerp((89.0, 135.0, 270.0), (120.0, 135.0, 270.0), 20, "STRAFE_EAST_TO_X120"))
-    keyframes.extend(lerp((120.0, 135.0, 270.0), (120.0, 50.0, 270.0), 32, "DRIVE_SOUTH_TO_Y50"))
-    keyframes.extend(lerp((120.0, 50.0, 270.0), (132.0, 50.0, 270.0), 14, "SLIDE_EAST_INTO_PARK"))
+    keyframes.extend(lerp((120.0, 135.0, 270.0), (108.0, 42.0, 270.0), 32, "DRIVE_SOUTH_TO_Y50"))
+    keyframes.extend(lerp((108.0, 42.0, 270.0), (126.0, 42.0, 270.0), 14, "SLIDE_EAST_INTO_PARK"))
     for _ in range(15):
-        keyframes.append((132.0, 50.0, 270.0, "PARK_HOLD"))
+        keyframes.append((126.0, 42.0, 270.0, "PARK_HOLD"))
     return keyframes
 
 # 2A. Red Opposite Standard (Flipped Y):
@@ -214,11 +214,11 @@ def generate_red_opposite_std_routine():
     keyframes.extend(lerp((14.0, 128.0, 270.0), (55.0, 128.0, 270.0), 12, "STRAFE_EAST"))
     for i in range(25):
         keyframes.append((55.0, 128.0, 270.0, f"SHOOT_2_{i}"))
-    keyframes.extend(lerp((55.0, 128.0, 270.0), (24.0, 128.0, 270.0), 12, "PARK_X24"))
-    keyframes.extend(lerp((24.0, 128.0, 270.0), (24.0, 124.0, 270.0), 8, "PARK_Y124"))
-    keyframes.extend(lerp((24.0, 124.0, 270.0), (12.0, 124.0, 270.0), 10, "PARK_SLIDE"))
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (36.0, 128.0, 270.0), 12, "PARK_X24"))
+    keyframes.extend(lerp((36.0, 128.0, 270.0), (36.0, 114.0, 270.0), 8, "PARK_Y124"))
+    keyframes.extend(lerp((36.0, 114.0, 270.0), (18.0, 114.0, 270.0), 10, "PARK_SLIDE"))
     for _ in range(15):
-        keyframes.append((12.0, 124.0, 270.0, "PARK_HOLD"))
+        keyframes.append((18.0, 114.0, 270.0, "PARK_HOLD"))
     return keyframes
 
 # 2B. Red Intake & Opposite Shoot Auto (Newest Auto):
@@ -240,11 +240,11 @@ def generate_red_intake_opposite_routine():
     keyframes.extend(lerp((14.0, 128.0, 270.0), (55.0, 128.0, 270.0), 14, "STRAFE_EAST_TO_SHOOT"))
     for i in range(25):
         keyframes.append((55.0, 128.0, 270.0, f"SHOOT_2_{i}"))
-    keyframes.extend(lerp((55.0, 128.0, 270.0), (24.0, 128.0, 270.0), 12, "PARK_X24"))
-    keyframes.extend(lerp((24.0, 128.0, 270.0), (24.0, 94.0, 270.0), 10, "PARK_Y94"))
-    keyframes.extend(lerp((24.0, 94.0, 270.0), (12.0, 94.0, 270.0), 10, "PARK_SLIDE"))
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (36.0, 128.0, 270.0), 12, "PARK_X24"))
+    keyframes.extend(lerp((36.0, 128.0, 270.0), (36.0, 102.0, 270.0), 10, "PARK_Y94"))
+    keyframes.extend(lerp((36.0, 102.0, 270.0), (18.0, 102.0, 270.0), 10, "PARK_SLIDE"))
     for _ in range(15):
-        keyframes.append((12.0, 94.0, 270.0, "PARK_HOLD"))
+        keyframes.append((18.0, 102.0, 270.0, "PARK_HOLD"))
     return keyframes
     keyframes.extend(lerp((14.0, 128.0, 270.0), (14.0, 36.0, 270.0), 20, "DRIVE_SOUTH_THROUGH_TILE_7"))
     keyframes.extend(lerp((14.0, 36.0, 270.0), (10.5, 10.5, 270.0), 10, "GLIDE_TO_ORIGIN_CORNER_0_0"))
@@ -262,12 +262,12 @@ def generate_red_intake_opposite_routine():
     for i in range(25):
         keyframes.append((55.0, 128.0, 270.0, f"SHOOT_2_SCALED_RPM_{i}"))
 
-    # Step 8: Orthogonal park to Tile 25 top half (12.0, 124.0, 270.0°)
-    keyframes.extend(lerp((55.0, 128.0, 270.0), (24.0, 128.0, 270.0), 12, "STRAFE_WEST_TO_X24"))
-    keyframes.extend(lerp((24.0, 128.0, 270.0), (24.0, 124.0, 270.0), 8, "ALIGN_PARK_Y124"))
-    keyframes.extend(lerp((24.0, 124.0, 270.0), (12.0, 124.0, 270.0), 10, "SLIDE_WEST_INTO_PARK"))
+    # Step 8: Orthogonal park to Tile 25 top half (18.0, 114.0, 270.0°)
+    keyframes.extend(lerp((55.0, 128.0, 270.0), (36.0, 128.0, 270.0), 12, "STRAFE_WEST_TO_X24"))
+    keyframes.extend(lerp((36.0, 128.0, 270.0), (36.0, 114.0, 270.0), 8, "ALIGN_PARK_Y124"))
+    keyframes.extend(lerp((36.0, 114.0, 270.0), (18.0, 114.0, 270.0), 10, "SLIDE_WEST_INTO_PARK"))
     for _ in range(15):
-        keyframes.append((12.0, 124.0, 270.0, "PARK_HOLD"))
+        keyframes.append((18.0, 114.0, 270.0, "PARK_HOLD"))
     return keyframes
 
 # 2C. Blue Opposite Standard (Flipped Y):
@@ -288,25 +288,25 @@ def generate_blue_opposite_std_routine():
     # Shoot
     for i in range(35):
         keyframes.append((89.0, 16.0, 90.0, f"SHOOT_{i}"))
-    # Orthogonal park to Tile 12 bottom half (132.0, 20.0, 90.0°)
-    keyframes.extend(lerp((89.0, 16.0, 90.0), (120.0, 16.0, 90.0), 16, "STRAFE_EAST_TO_X120"))
-    keyframes.extend(lerp((120.0, 16.0, 90.0), (120.0, 20.0, 90.0), 10, "ALIGN_PARK_Y20"))
-    keyframes.extend(lerp((120.0, 20.0, 90.0), (132.0, 20.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
+    # Orthogonal park to Tile 12 bottom half (126.0, 30.0, 90.0°)
+    keyframes.extend(lerp((89.0, 16.0, 90.0), (108.0, 16.0, 90.0), 16, "STRAFE_EAST_TO_X120"))
+    keyframes.extend(lerp((108.0, 16.0, 90.0), (108.0, 30.0, 90.0), 10, "ALIGN_PARK_Y20"))
+    keyframes.extend(lerp((108.0, 30.0, 90.0), (126.0, 30.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
     for _ in range(15):
-        keyframes.append((132.0, 20.0, 90.0, "PARK_HOLD"))
+        keyframes.append((126.0, 30.0, 90.0, "PARK_HOLD"))
     return keyframes
 
 # 2D. Blue Simple:
 # Start Pose: Centered on Tile 5/6 seam (X=120.0, Y=9.0, 90.0°) against glass
-# Action: Drive north along X=120 to Y=20 -> Slide east into Tile 6 / Tile 12 bottom park (132.0, 20.0, 90.0°)
+# Action: Drive north along X=120 to Y=20 -> Slide east into Tile 6 / Tile 12 bottom park (126.0, 30.0, 90.0°)
 def generate_blue_simple_routine():
     keyframes = []
     for _ in range(8):
         keyframes.append((120.0, 9.0, 90.0, "START_FLUSH_T5_T6"))
-    keyframes.extend(lerp((120.0, 9.0, 90.0), (120.0, 20.0, 90.0), 14, "DRIVE_NORTH_TO_Y20"))
-    keyframes.extend(lerp((120.0, 20.0, 90.0), (132.0, 20.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
+    keyframes.extend(lerp((120.0, 9.0, 90.0), (108.0, 30.0, 90.0), 14, "DRIVE_NORTH_TO_Y20"))
+    keyframes.extend(lerp((108.0, 30.0, 90.0), (126.0, 30.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
     for _ in range(15):
-        keyframes.append((132.0, 20.0, 90.0, "PARK_HOLD"))
+        keyframes.append((126.0, 30.0, 90.0, "PARK_HOLD"))
     return keyframes
 
 # 3 & 4. Red Alt:
@@ -323,9 +323,9 @@ def generate_red_alt_routine(tag_found=True):
             keyframes.append((39.0, 12.0, 65.0, f"SHOOT_{i}"))
         # createOrthogonalParkPath from (39.0, 12.0, 65.0°):
         keyframes.extend(lerp((39.0, 12.0, 65.0), (24.0, 12.0, 90.0), 14, "STRAFE_WEST_TO_LANE"))
-        keyframes.extend(lerp((24.0, 12.0, 90.0), (24.0, 94.0, 90.0), 28, "DRIVE_NORTH_TO_Y94"))
-        keyframes.extend(lerp((24.0, 94.0, 90.0), (12.0, 94.0, 90.0), 14, "SLIDE_WEST_INTO_PARK"))
-        park_end = (12.0, 94.0, 90.0)
+        keyframes.extend(lerp((24.0, 12.0, 90.0), (36.0, 102.0, 90.0), 28, "DRIVE_NORTH_TO_Y94"))
+        keyframes.extend(lerp((36.0, 102.0, 90.0), (18.0, 102.0, 90.0), 14, "SLIDE_WEST_INTO_PARK"))
+        park_end = (18.0, 102.0, 90.0)
     else:
         for _ in range(12):
             keyframes.append((39.0, 12.0, 65.0, "SEARCHING_TAG_LOST"))
@@ -339,9 +339,9 @@ def generate_red_alt_routine(tag_found=True):
         for i in range(35):
             keyframes.append((55.0, 125.0, 270.0, f"SHOOT_OPPOSITE_{i}"))
         # createOrthogonalParkPath from (55, 125, 270°) staying at 270°:
-        keyframes.extend(lerp((55.0, 125.0, 270.0), (24.0, 94.0, 270.0), 18, "RETURN_TO_X24_Y94"))
-        keyframes.extend(lerp((24.0, 94.0, 270.0), (12.0, 94.0, 270.0), 14, "SLIDE_WEST_INTO_PARK"))
-        park_end = (12.0, 94.0, 270.0)
+        keyframes.extend(lerp((55.0, 125.0, 270.0), (36.0, 102.0, 270.0), 18, "RETURN_TO_X24_Y94"))
+        keyframes.extend(lerp((36.0, 102.0, 270.0), (18.0, 102.0, 270.0), 14, "SLIDE_WEST_INTO_PARK"))
+        park_end = (18.0, 102.0, 270.0)
 
     for _ in range(15):
         keyframes.append((*park_end[:3], "PARK_HOLD"))
@@ -361,9 +361,9 @@ def generate_blue_alt_routine(tag_found=True):
             keyframes.append((105.0, 132.0, 245.0, f"SHOOT_{i}"))
         # createOrthogonalParkPath from (105, 132, 245°):
         keyframes.extend(lerp((105.0, 132.0, 245.0), (120.0, 132.0, 270.0), 14, "STRAFE_EAST_TO_LANE"))
-        keyframes.extend(lerp((120.0, 132.0, 270.0), (120.0, 50.0, 270.0), 32, "DRIVE_SOUTH_TO_Y50"))
-        keyframes.extend(lerp((120.0, 50.0, 270.0), (132.0, 50.0, 270.0), 14, "SLIDE_EAST_INTO_PARK"))
-        park_end = (132.0, 50.0, 270.0)
+        keyframes.extend(lerp((120.0, 132.0, 270.0), (108.0, 42.0, 270.0), 32, "DRIVE_SOUTH_TO_Y50"))
+        keyframes.extend(lerp((108.0, 42.0, 270.0), (126.0, 42.0, 270.0), 14, "SLIDE_EAST_INTO_PARK"))
+        park_end = (126.0, 42.0, 270.0)
     else:
         for _ in range(12):
             keyframes.append((105.0, 132.0, 245.0, "SEARCHING_TAG_LOST"))
@@ -377,9 +377,9 @@ def generate_blue_alt_routine(tag_found=True):
         for i in range(35):
             keyframes.append((89.0, 19.0, 90.0, f"SHOOT_OPPOSITE_{i}"))
         # createOrthogonalParkPath from (89, 19, 90°):
-        keyframes.extend(lerp((89.0, 19.0, 90.0), (120.0, 50.0, 90.0), 16, "RETURN_TO_X120"))
-        keyframes.extend(lerp((120.0, 50.0, 90.0), (132.0, 50.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
-        park_end = (132.0, 50.0, 90.0)
+        keyframes.extend(lerp((89.0, 19.0, 90.0), (108.0, 42.0, 90.0), 16, "RETURN_TO_X120"))
+        keyframes.extend(lerp((108.0, 42.0, 90.0), (126.0, 42.0, 90.0), 14, "SLIDE_EAST_INTO_PARK"))
+        park_end = (126.0, 42.0, 90.0)
 
     for _ in range(15):
         keyframes.append((*park_end[:3], "PARK_HOLD"))
@@ -470,28 +470,28 @@ def gen_park_only(color, start_pos):
     if color == "red":
         if start_pos == "std":
             start = (63.0, 9.0, 90.0)
-            end = (12.0, 94.0, 90.0)
+            end = (18.0, 102.0, 90.0)
         elif start_pos == "45":
             start = (39.0, 9.0, 90.0)
-            end = (12.0, 94.0, 90.0)
+            end = (18.0, 102.0, 90.0)
         else:
             start = (63.0, 135.0, 270.0)
-            end = (12.0, 124.0, 270.0)
+            end = (18.0, 114.0, 270.0)
     else:
         if start_pos == "std":
             start = (89.0, 135.0, 270.0)
-            end = (132.0, 50.0, 270.0)
+            end = (126.0, 42.0, 270.0)
         elif start_pos == "45":
             start = (105.0, 135.0, 270.0)
-            end = (132.0, 50.0, 270.0)
+            end = (126.0, 42.0, 270.0)
         else:
             start = (81.0, 9.0, 90.0)
-            end = (132.0, 20.0, 90.0)
+            end = (126.0, 30.0, 90.0)
 
     for _ in range(8):
         kf.append((start[0], start[1], start[2], "START"))
 
-    mid_x = 24.0 if color == "red" else 120.0
+    mid_x = 36.0 if color == "red" else 120.0
     mid1 = (mid_x, start[1], start[2])
     mid2 = (mid_x, end[1], start[2])
 
@@ -509,12 +509,12 @@ def gen_full_auto(color, start_pos, garden_pickup):
     RED_STD, RED_45, RED_OPP = (63.0, 9.0, 90.0), (39.0, 9.0, 90.0), (63.0, 135.0, 270.0)
     RED_SHOOT_STD, RED_SHOOT_OPP = (63.0, 9.0, 90.0), (55.0, 128.0, 270.0)
     RED_CORNER = (10.5, 10.5, 270.0)
-    RED_PARK, RED_PARK_OPP = (12.0, 94.0, 90.0), (12.0, 124.0, 270.0)
+    RED_PARK, RED_PARK_OPP = (18.0, 102.0, 90.0), (18.0, 114.0, 270.0)
 
     BLUE_STD, BLUE_45, BLUE_OPP = (89.0, 135.0, 270.0), (105.0, 135.0, 270.0), (81.0, 9.0, 90.0)
     BLUE_SHOOT_STD, BLUE_SHOOT_OPP = (89.0, 135.0, 270.0), (89.0, 16.0, 90.0)
     BLUE_CORNER = (133.5, 133.5, 90.0)
-    BLUE_PARK, BLUE_PARK_OPP = (132.0, 50.0, 270.0), (132.0, 20.0, 90.0)
+    BLUE_PARK, BLUE_PARK_OPP = (126.0, 42.0, 270.0), (126.0, 30.0, 90.0)
 
     if color == "red":
         start = RED_STD if start_pos == "std" else RED_45 if start_pos == "45" else RED_OPP
@@ -522,14 +522,14 @@ def gen_full_auto(color, start_pos, garden_pickup):
         corner = RED_CORNER
         shoot2 = RED_SHOOT_OPP
         park = RED_PARK_OPP if start_pos == "opposite" else RED_PARK
-        mid_x = 24.0
+        mid_x = 36.0
     else:
         start = BLUE_STD if start_pos == "std" else BLUE_45 if start_pos == "45" else BLUE_OPP
         shoot1 = BLUE_SHOOT_STD if start_pos in ["std", "45"] else BLUE_SHOOT_OPP
         corner = BLUE_CORNER
         shoot2 = BLUE_SHOOT_OPP
         park = BLUE_PARK_OPP if start_pos == "opposite" else BLUE_PARK
-        mid_x = 120.0
+        mid_x = 108.0
 
     for _ in range(8):
         kf.append((start[0], start[1], start[2], "START"))

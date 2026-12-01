@@ -11,30 +11,45 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.teamcode.nextftc.*
 import java.util.OptionalDouble
+import com.pedropathing.api.Paths
+import com.pedropathing.api.PoseFactory
+import com.pedropathing.paths.Path
 
-/**
- * Universal Configurable Autonomous OpMode.
- * Uses Gamepad 1 during the INIT phase to dynamically configure the auto routine.
- */
+enum class AllianceColor { RED, BLUE }
+enum class StartSide { AUDIENCE, FAR_SIDE }
+enum class ShootPos { STRAIGHT, ANGLED }
+enum class TraverseRoute { CORRIDOR, CENTER }
+enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
+enum class PickupTarget { NONE, GARDEN, FLOWER_1, FLOWER_2, FLOWER_3, FLOWER_4 }
+
+data class CycleConfig(
+    var target: PickupTarget = PickupTarget.NONE,
+    var route: TraverseRoute = TraverseRoute.CORRIDOR,
+    var shootPos: ShootPos = ShootPos.STRAIGHT,
+    var side: StartSide = StartSide.AUDIENCE,
+    var requireTag: Boolean = false,
+    var maxTagWaitMs: Long = 2000L
+)
+
+data class AutoConfig(
+    var alliance: AllianceColor = AllianceColor.RED,
+    var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1
+    var startDelay: Int = 0,
+    var c1Shoot: ShootPos = ShootPos.ANGLED,
+    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE, true, 3000L),
+    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.AUDIENCE, true, 2000L),
+    var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
+    var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
+)
+
 @Autonomous(name = "Universal Configurable Auto", group = "Competition", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
 class UniversalAutoOpMode : NextOpMode() {
 
-    enum class StartPosition { RED_GARDEN, ANGLED_45, BLUE_GARDEN }
-    enum class AllianceColor { RED, BLUE }
-    enum class ParkTileSection { BOTTOM_HALF, TOP_HALF }
-    enum class PickupTarget { NONE, GARDEN, FLOWER }
+    private val config = AutoConfig()
+    private var menuIndex = 0
+    private val NUM_MENU_ITEMS = 17
 
-    data class AutoConfiguration(
-        var alliance: AllianceColor = AllianceColor.RED,
-        var startPosition: StartPosition = StartPosition.RED_GARDEN,
-        var parkOnly: Boolean = false,
-        var pickupTarget: PickupTarget = PickupTarget.NONE,
-        var selectedFlower: Int = 1, // 1 to 4 (1=Top, increment clockwise)
-        var parkTileSection: ParkTileSection = ParkTileSection.BOTTOM_HALF,
-        var startDelaySeconds: Int = 0
-    )
-
-    private val config = AutoConfiguration()
+    private var autoStartTimeMs = 0L
 
     private val robot = RobotHardware()
     private lateinit var follower: Follower
@@ -42,39 +57,49 @@ class UniversalAutoOpMode : NextOpMode() {
     private lateinit var intakeLauncher: IntakeLauncherSubsystem
     private lateinit var telemetrySubsystem: TelemetrySubsystem
 
-    private var currentStep = "Configuring Universal Auto"
+    private var currentStep = "Configuring Auto"
     private val paths = PedroPaths()
+    private val poseFactory = PoseFactory.degrees()
 
-    // Gamepad debouncing state
-    private var lastDpadLeft = false
-    private var lastDpadRight = false
     private var lastDpadUp = false
     private var lastDpadDown = false
-    private var lastLeftBumper = false
-    private var lastRightBumper = false
-    private var lastStartBtn = false
+    private var lastDpadLeft = false
+    private var lastDpadRight = false
     private var lastX = false
     private var lastB = false
-    private var lastY = false
-    private var lastA = false
 
     private val validTagIds: IntRange
         get() = if (config.alliance == AllianceColor.BLUE) 38..45 else 30..37
 
-    private val currentStartPose: Pose
-        get() = if (config.alliance == AllianceColor.BLUE) {
-            when (config.startPosition) {
-                StartPosition.RED_GARDEN -> paths.blueAprilTagStartPose
-                StartPosition.ANGLED_45 -> paths.blueAltStartPose
-                StartPosition.BLUE_GARDEN -> paths.blueAprilTagFinalPose
-            }
+    private fun getStartPose(): Pose {
+        val isBlue = config.alliance == AllianceColor.BLUE
+        val isAud = config.startSide == StartSide.AUDIENCE
+        return if (!isBlue) {
+            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 8.5, 90.0)
+            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 135.5, 270.0)
         } else {
-            when (config.startPosition) {
-                StartPosition.RED_GARDEN -> paths.aprilTagStartPose
-                StartPosition.ANGLED_45 -> paths.altStartPose
-                StartPosition.BLUE_GARDEN -> paths.redTopStdStartPose
-            }
+            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 135.5, 90.0)
+            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 89.0 else 111.25, 8.5, 270.0)
         }
+    }
+
+    private fun getShootPose(shootType: ShootPos, targetSide: StartSide): Pose {
+        val isBlue = config.alliance == AllianceColor.BLUE
+        val isAud = targetSide == StartSide.AUDIENCE
+        return if (!isBlue) {
+            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 14.0, 90.0) else poseFactory.of(32.75, 24.0, 55.5)
+            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 130.0, 270.0) else poseFactory.of(32.75, 120.0, 304.5)
+        } else {
+            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 135.0, 270.0) else poseFactory.of(111.25, 24.0, 124.5)
+            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(89.0, 14.0, 90.0) else poseFactory.of(111.25, 120.0, 235.5)
+        }
+    }
+
+    private fun getRouteX(route: TraverseRoute): Double {
+        val isBlue = config.alliance == AllianceColor.BLUE
+        if (route == TraverseRoute.CENTER) return 72.0
+        return if (!isBlue) 36.0 else 108.0
+    }
 
     override fun onInit() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
@@ -97,27 +122,24 @@ class UniversalAutoOpMode : NextOpMode() {
             }
         })
 
-        follower = Follower(pinpointLocalizer, pedroMecanum, PedroAlgorithm())
+        val pedroAlgorithm = PedroAlgorithm().apply {
+            speedScaleSupplier = { if (intakeLauncher.isScooperEngaged) 0.5 else 1.0 }
+        }
+
+        follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
             .withLogger { _ ->
                 val pose = follower.pose()
                 val packet = TelemetryPacket()
                 packet.put("Step", currentStep)
-                packet.put("X", pose.x())
-                packet.put("Y", pose.y())
-                packet.put("Heading (deg)", Math.toDegrees(pose.heading()))
-                
                 val fieldOverlay = packet.fieldOverlay()
                 fieldOverlay.setStroke(if (config.alliance == AllianceColor.BLUE) "#3B82F6" else "#EF4444")
                 fieldOverlay.setStrokeWidth(2)
-                
                 val drawX = pose.x() - 72.0
                 val drawY = 72.0 - pose.y() 
                 val drawHeading = pose.heading() - Math.PI / 2.0 
-
                 fieldOverlay.strokeCircle(drawX, drawY, 9.0)
                 val length = 12.0
                 fieldOverlay.strokeLine(drawX, drawY, drawX + length * Math.cos(drawHeading), drawY + length * Math.sin(drawHeading))
-
                 FtcDashboard.getInstance().sendTelemetryPacket(packet)
             }
 
@@ -125,305 +147,390 @@ class UniversalAutoOpMode : NextOpMode() {
         intakeLauncher = IntakeLauncherSubsystem(robot)
         telemetrySubsystem = TelemetrySubsystem(telemetry)
 
-        telemetry.addData("Status", "Initialization complete. Awaiting configuration.")
+        telemetry.addData("Status", "Initialized. Use Gamepad 1 to configure.")
         telemetry.update()
+    }
+
+    private inline fun <reified T : Enum<T>> nextEnum(current: T): T {
+        val vals = enumValues<T>()
+        return vals[(current.ordinal + 1) % vals.size]
+    }
+    private inline fun <reified T : Enum<T>> prevEnum(current: T): T {
+        val vals = enumValues<T>()
+        return vals[(current.ordinal - 1 + vals.size) % vals.size]
     }
 
     override fun onInitLoop() {
         aimingSubsystem.update(null)
-
-        // Read Gamepad inputs with debouncing
         val gp = gamepad1
-        
+
+        // Quick toggles
         if (gp.x && !lastX) config.alliance = AllianceColor.BLUE
         if (gp.b && !lastB) config.alliance = AllianceColor.RED
         
+        // Menu Navigation
+        if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + NUM_MENU_ITEMS) % NUM_MENU_ITEMS
+        if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % NUM_MENU_ITEMS
+
+        // Menu Value Modification
         if (gp.dpad_right && !lastDpadRight) {
-            config.startPosition = when (config.startPosition) {
-                StartPosition.RED_GARDEN -> StartPosition.ANGLED_45
-                StartPosition.ANGLED_45 -> StartPosition.BLUE_GARDEN
-                StartPosition.BLUE_GARDEN -> StartPosition.RED_GARDEN
+            when (menuIndex) {
+                0 -> config.alliance = nextEnum(config.alliance)
+                1 -> config.startSide = nextEnum(config.startSide)
+                2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
+                3 -> config.c1Shoot = nextEnum(config.c1Shoot)
+                4 -> config.cycle2.target = nextEnum(config.cycle2.target)
+                5 -> config.cycle2.route = nextEnum(config.cycle2.route)
+                6 -> config.cycle2.side = nextEnum(config.cycle2.side)
+                7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
+                8 -> config.cycle2.requireTag = !config.cycle2.requireTag
+                9 -> config.cycle2.maxTagWaitMs = (config.cycle2.maxTagWaitMs + 500L).coerceAtMost(5000L)
+                10 -> config.cycle3.target = nextEnum(config.cycle3.target)
+                11 -> config.cycle3.route = nextEnum(config.cycle3.route)
+                12 -> config.cycle3.side = nextEnum(config.cycle3.side)
+                13 -> config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
+                14 -> config.cycle3.requireTag = !config.cycle3.requireTag
+                15 -> config.cycle3.maxTagWaitMs = (config.cycle3.maxTagWaitMs + 500L).coerceAtMost(5000L)
+                16 -> config.parkTarget = nextEnum(config.parkTarget)
             }
         }
         if (gp.dpad_left && !lastDpadLeft) {
-            config.startPosition = when (config.startPosition) {
-                StartPosition.RED_GARDEN -> StartPosition.BLUE_GARDEN
-                StartPosition.ANGLED_45 -> StartPosition.RED_GARDEN
-                StartPosition.BLUE_GARDEN -> StartPosition.ANGLED_45
+            when (menuIndex) {
+                0 -> config.alliance = prevEnum(config.alliance)
+                1 -> config.startSide = prevEnum(config.startSide)
+                2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
+                3 -> config.c1Shoot = prevEnum(config.c1Shoot)
+                4 -> config.cycle2.target = prevEnum(config.cycle2.target)
+                5 -> config.cycle2.route = prevEnum(config.cycle2.route)
+                6 -> config.cycle2.side = prevEnum(config.cycle2.side)
+                7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
+                8 -> config.cycle2.requireTag = !config.cycle2.requireTag
+                9 -> config.cycle2.maxTagWaitMs = (config.cycle2.maxTagWaitMs - 500L).coerceAtLeast(0L)
+                10 -> config.cycle3.target = prevEnum(config.cycle3.target)
+                11 -> config.cycle3.route = prevEnum(config.cycle3.route)
+                12 -> config.cycle3.side = prevEnum(config.cycle3.side)
+                13 -> config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
+                14 -> config.cycle3.requireTag = !config.cycle3.requireTag
+                15 -> config.cycle3.maxTagWaitMs = (config.cycle3.maxTagWaitMs - 500L).coerceAtLeast(0L)
+                16 -> config.parkTarget = prevEnum(config.parkTarget)
             }
         }
-        
-        if (gp.y && !lastY) config.parkOnly = !config.parkOnly
 
-        // Button A toggles Pickup Target: NONE -> GARDEN -> FLOWER -> NONE
-        if (gp.a && !lastA) {
-            config.pickupTarget = when (config.pickupTarget) {
-                PickupTarget.NONE -> PickupTarget.GARDEN
-                PickupTarget.GARDEN -> PickupTarget.FLOWER
-                PickupTarget.FLOWER -> PickupTarget.NONE
-            }
-        }
-
-        // When FLOWER is selected, Guide/Back (or D-Pad Left/Right with A, or X/B) cycles Flower 1..4
-        // Let's allow cycling selected flower using Gamepad 1 Left/Right Trigger or X (when not toggling alliance)
-        // Or cleaner: D-Pad Up/Down when Holding 'A' / using Start button to cycle flower 1..4
-        val startBtn = gp.start
-        if (startBtn && !lastStartBtn) {
-            config.selectedFlower = if (config.selectedFlower >= 4) 1 else config.selectedFlower + 1
-        }
-        
-        // Toggle Park Entry: TOP_HALF vs BOTTOM_HALF using Bumpers
-        val lb = gp.left_bumper
-        val rb = gp.right_bumper
-        if ((lb && !lastLeftBumper) || (rb && !lastRightBumper)) {
-            config.parkTileSection = if (config.parkTileSection == ParkTileSection.BOTTOM_HALF) {
-                ParkTileSection.TOP_HALF
-            } else {
-                ParkTileSection.BOTTOM_HALF
-            }
-        }
-        
-        if (gp.dpad_up && !lastDpadUp) config.startDelaySeconds = (config.startDelaySeconds + 1).coerceAtMost(15)
-        if (gp.dpad_down && !lastDpadDown) config.startDelaySeconds = (config.startDelaySeconds - 1).coerceAtLeast(0)
-
-        // Save last state
-        lastX = gp.x; lastB = gp.b; lastY = gp.y; lastA = gp.a; lastStartBtn = startBtn
-        lastLeftBumper = lb; lastRightBumper = rb
-        lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
+        lastX = gp.x; lastB = gp.b
         lastDpadUp = gp.dpad_up; lastDpadDown = gp.dpad_down
+        lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
 
-        // Force robot pose continuously in init so Dashboard shows starting position
-        val sp = currentStartPose
-        follower.setPose(sp)
+        follower.setPose(getStartPose())
 
-        telemetry.addLine("=== UNIVERSAL AUTO CONFIGURATION ===")
-        telemetry.addLine("Use Gamepad 1 to customize routine:")
-        telemetry.addData("ALLIANCE (X=Blue, B=Red)", config.alliance.name)
-        telemetry.addData("START POS (D-Pad L/R)", config.startPosition.name)
-        telemetry.addData("PARK ONLY (Y to toggle)", if (config.parkOnly) "YES" else "NO")
-        telemetry.addData("PICKUP (A to toggle)", config.pickupTarget.name)
-        if (config.pickupTarget == PickupTarget.FLOWER) {
-            val flowerDesc = when (config.selectedFlower) {
-                1 -> "Flower #1 (Top Wall)"
-                2 -> "Flower #2 (Right Wall)"
-                3 -> "Flower #3 (Bottom Wall)"
-                4 -> "Flower #4 (Left Wall)"
-                else -> "Flower #${config.selectedFlower}"
-            }
-            telemetry.addData("SELECTED FLOWER (Start to cycle)", flowerDesc)
+        telemetry.addLine("=== CYCLE AUTO CONFIGURATION ===")
+        telemetry.addLine("D-Pad Up/Down to Select, L/R to Change")
+        
+        fun p(idx: Int, label: String, value: String) {
+            val prefix = if (menuIndex == idx) " > " else "   "
+            val suffix = if (menuIndex == idx) " < " else ""
+            telemetry.addLine("$prefix$label: $value$suffix")
         }
-        telemetry.addData("PARK ENTRY (LB/RB toggle)", config.parkTileSection.name)
-        telemetry.addData("START DELAY (D-Pad U/D)", "${config.startDelaySeconds} seconds")
+
+        p(0, "Alliance", config.alliance.name)
+        p(1, "Start Side", config.startSide.name)
+        p(2, "C1 Start Delay", "${config.startDelay}s")
+        p(3, "C1 Shoot Pos", config.c1Shoot.name)
+        p(4, "C2 Target", config.cycle2.target.name)
+        p(5, "C2 Route", config.cycle2.route.name)
+        p(6, "C2 Side", config.cycle2.side.name)
+        p(7, "C2 Shoot Pos", config.cycle2.shootPos.name)
+        p(8, "C2 Require Tag", if (config.cycle2.requireTag) "YES" else "NO")
+        p(9, "C2 Tag Wait Timeout", "${config.cycle2.maxTagWaitMs / 1000.0}s")
+        p(10, "C3 Target", config.cycle3.target.name)
+        p(11, "C3 Route", config.cycle3.route.name)
+        p(12, "C3 Side", config.cycle3.side.name)
+        p(13, "C3 Shoot Pos", config.cycle3.shootPos.name)
+        p(14, "C3 Require Tag", if (config.cycle3.requireTag) "YES" else "NO")
+        p(15, "C3 Tag Wait Timeout", "${config.cycle3.maxTagWaitMs / 1000.0}s")
+        p(16, "End Game Park", config.parkTarget.name)
         
-        telemetry.addLine()
-        telemetry.addData("Calculated Start Pose", "(%.2f, %.2f, %.1f°)", sp.x(), sp.y(), Math.toDegrees(sp.heading()))
+        telemetry.addLine("--------------------------------")
         
+        // Show corresponding starting tile based on config
+        val isBlue = config.alliance == AllianceColor.BLUE
+        val isAud = config.startSide == StartSide.AUDIENCE
+        val startTileStr = if (!isBlue) {
+            if (isAud) "Tile 1" else "Tile 31"
+        } else {
+            if (isAud) "Tile 6" else "Tile 36"
+        }
+        telemetry.addLine("Start Position: $startTileStr")
+
         val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         if (target != null && target.isValid) {
-            telemetry.addData("AprilTag Preview", "Tag #${target.id} | Dist: %.1f\" | Offset: %.1f°", target.distanceInches, target.txDegrees)
+            telemetry.addData("Limelight", "Tag #${target.id} | Dist: %.1f\"", target.distanceInches)
         } else {
-            telemetry.addData("AprilTag Preview", "Searching for alliance tags in range $validTagIds...")
+            telemetry.addData("Limelight", "Searching for tags in range $validTagIds...")
         }
         
         telemetry.update()
     }
 
-    override fun onStartCommand(): NextCommand {
-        val isBlue = config.alliance == AllianceColor.BLUE
-        val isOppositeStart = config.startPosition == StartPosition.BLUE_GARDEN
-        val is45Start = config.startPosition == StartPosition.ANGLED_45
-        val shootPose = if (isBlue) {
-            if (isOppositeStart) paths.blueOppositeShootPose else paths.blueAprilTagStartPose
+    private fun generatePathList(from: Pose, to: Pose, keepHeading: Boolean = false): List<Path> {
+        return if (keepHeading) {
+            listOf(Paths.line(from, to).constant(from.heading()))
         } else {
-            if (isOppositeStart) paths.redOppositeShootPose else paths.aprilTagStartPose
+            listOf(Paths.line(from, to).linear(from.heading(), to.heading()))
         }
-        val oppositeShootPose = if (isBlue) {
-            if (isOppositeStart) paths.blueAprilTagStartPose else paths.blueOppositeShootPose
-        } else {
-            if (isOppositeStart) paths.aprilTagStartPose else paths.redOppositeShootPose
+    }
+
+    private fun generateSegment(from: Pose, route: TraverseRoute, to: Pose): List<Path> {
+        val rx = getRouteX(route)
+        val startHeading = from.heading()
+        val targetHeading = to.heading()
+        
+        val p1 = poseFactory.of(rx, from.y(), Math.toDegrees(startHeading))
+        val p2 = poseFactory.of(rx, to.y(), Math.toDegrees(targetHeading))
+        
+        val pList = mutableListOf<Path>()
+        
+        // 1. Move to the route X coordinate (maintaining start heading)
+        // Only trigger this if we are significantly off the route line
+        if (Math.abs(from.x() - rx) > 1.0) {
+            pList.add(Paths.line(from, p1).constant(startHeading))
         }
         
-        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
-        val backToShootPaths = paths.originCornerToShootPaths(shootPose).map { followPath(follower, it) }
-        val parkPaths = paths.createOrthogonalParkPath(
-            fromPose = if (config.pickupTarget != PickupTarget.NONE) oppositeShootPose else shootPose,
-            isBlueAlliance = isBlue,
-            isOppositeAuto = isOppositeStart,
-            useTopHalf = (config.parkTileSection == ParkTileSection.TOP_HALF)
-        ).map { followPath(follower, it) }
+        // 2. Drive vertically to the target Y coordinate (turning to target heading simultaneously)
+        val step2Start = if (pList.isNotEmpty()) p1 else from
+        if (Math.abs(step2Start.y() - to.y()) > 1.0) {
+            if (Math.abs(startHeading - targetHeading) > 1e-3) {
+                pList.add(Paths.line(step2Start, p2).linear(startHeading, targetHeading))
+            } else {
+                pList.add(Paths.line(step2Start, p2).constant(targetHeading))
+            }
+        }
+        
+        // 3. Move from route X coordinate horizontally to target X coordinate
+        // Only trigger if we actually need to change X
+        val step3Start = if (Math.abs(step2Start.y() - to.y()) > 1.0) p2 else step2Start
+        if (Math.abs(step3Start.x() - to.x()) > 1.0) {
+            pList.add(Paths.line(step3Start, to).constant(targetHeading))
+        }
+        
+        return pList
+    }
 
+    override fun onStartCommand(): NextCommand {
         val launchVel = IntakeLauncherSubsystem.TARGET_VELOCITY
-
         val routine = mutableListOf<NextCommand>()
 
-        // 1. Optional Start Delay
-        if (config.startDelaySeconds > 0) {
-            routine.add(instant { currentStep = "Waiting for start delay (${config.startDelaySeconds}s)..." })
-            routine.add(delay(config.startDelaySeconds * 1000L))
+        routine.add(instant { autoStartTimeMs = System.currentTimeMillis() })
+
+        // 1. Start Delay
+        if (config.startDelay > 0) {
+            routine.add(instant { currentStep = "Waiting for start delay (${config.startDelay}s)..." })
+            routine.add(delay(config.startDelay * 1000L))
         }
 
-        // 2. Immediate Park-Only Abort
-        if (config.parkOnly) {
-            routine.add(instant { currentStep = "Park Only Mode: Executing parking sequences..." })
-            routine.addAll(parkPaths)
-            routine.add(instant { currentStep = "Autonomous Complete & Parked!" })
-            return series(*routine.toTypedArray())
-        }
-
-        // 3. Pre-Alignment for 45 Degree Starts
-        if (is45Start) {
-            routine.add(instant { currentStep = "Aligning from 45-degree off wall..." })
-            routine.addAll((if (isBlue) paths.blueAltInitialAlignPaths() else paths.redAltInitialAlignPaths()).map { followPath(follower, it) })
-            val bypassPaths = if (isBlue) paths.blueAltToOppositePaths() else paths.redAltToOppositePaths()
-            routine.addAll(bypassPaths.map { followPath(follower, it) })
-            routine.add(instant { currentStep = "Alignment complete, ready to shoot." })
+        // C1 (PRELOAD)
+        val c1Start = getStartPose()
+        var currentPose = getShootPose(config.c1Shoot, config.startSide)
+        
+        if (Math.abs(c1Start.x() - currentPose.x()) > 0.5 || Math.abs(c1Start.y() - currentPose.y()) > 0.5) {
+            routine.add(instant { currentStep = "Moving from Start to C1 Shoot Pos..." })
+            routine.addAll(generatePathList(c1Start, currentPose).map { followPath(follower, it) })
         }
         
-        // 4. Pre-Alignment for Opposite Starts (Bypass Flower)
-        if (isOppositeStart) {
-            routine.add(instant { currentStep = "Bypassing flower: driving 7\" forward..." })
-            val bypassPaths = if (isBlue) paths.blueOppositeBypassPaths() else paths.redOppositeBypassPaths()
-            routine.addAll(bypassPaths.map { followPath(follower, it) })
-        }
-
-        // 5. Initial Launch Sequence (Standard or after alignment)
-        routine.add(instant { currentStep = "1st Launch @ ${launchVel.toInt()} RPM..." })
         routine.add(LaunchRoutineCommand(
-            robot = robot,
-            durationMs = 4000L,
-            targetVelocity = launchVel,
-            minVelocity = launchVel - 15.0,
+            robot = robot, durationMs = 4000L, targetVelocity = launchVel, minVelocity = launchVel - 15.0,
             velocitySupplier = { IntakeLauncherSubsystem.TARGET_VELOCITY },
-            tagValidator = { true },
-            onStatusUpdate = { currentStep = it },
-            onStart = { currentStep = "Spinning up flywheels for 1st launch..." }
+            tagValidator = { true }, onStatusUpdate = { currentStep = it },
+            onStart = { currentStep = "C1: Spinning up flywheels..." }
         ))
 
-        // 6. Optional Pickup Cycle (Garden or Flower)
-        if (config.pickupTarget == PickupTarget.GARDEN) {
-            routine.add(instant {
-                currentStep = "Driving through Tile 7 to origin corner..."
+        // Process a generic cycle
+        fun addCycle(cycleNum: Int, cycleConfig: CycleConfig) {
+            if (cycleConfig.target == PickupTarget.NONE) return
+
+            val tgtPose = if (cycleConfig.target == PickupTarget.GARDEN) {
+                if (config.alliance == AllianceColor.BLUE) poseFactory.of(133.5, 133.5, 90.0)
+                else poseFactory.of(10.5, 10.5, 270.0)
+            } else {
+                paths.getFlowerApproachPose(cycleConfig.target.name.split("_")[1].toInt())
+            }
+            val nextShoot = getShootPose(cycleConfig.shootPos, cycleConfig.side)
+
+            // Traverse to Target
+            routine.add(instant { 
+                currentStep = "C$cycleNum: Traversing via ${cycleConfig.route} to ${cycleConfig.target}..." 
                 robot.launcherMotor?.velocity = 0.0
-                robot.intake?.power = 0.0
-                robot.intake2?.power = 0.0
             })
-            routine.addAll(toOriginPaths)
+            if (cycleConfig.target == PickupTarget.GARDEN) {
+                val toGardenPaths = paths.shootToOriginCornerPaths(currentPose)
+                routine.addAll(toGardenPaths.map { followPath(follower, it) })
+            } else {
+                routine.addAll(generateSegment(currentPose, cycleConfig.route, tgtPose).map { followPath(follower, it) })
+            }
+
+            // Pickup Action
+            if (cycleConfig.target == PickupTarget.GARDEN) {
+                routine.add(instant {
+                    currentStep = "C$cycleNum: Running intake in Garden..."
+                    intakeLauncher.runIntakeForward()
+                })
+                routine.add(delay(3000L))
+                routine.add(instant { intakeLauncher.stopIntake() })
+            } else {
+                val fnum = cycleConfig.target.name.split("_")[1].toInt()
+                val scoopPose = paths.getFlowerScoopPose(fnum)
+                routine.add(instant { 
+                    currentStep = "C$cycleNum: Lowering scooper..." 
+                    intakeLauncher.setScooperDown()
+                })
+                routine.add(delay(500L))
+                routine.add(instant { 
+                    currentStep = "C$cycleNum: Intaking and pushing into flower..." 
+                    intakeLauncher.runIntakeForward()
+                })
+                routine.addAll(generatePathList(tgtPose, scoopPose, keepHeading = true).map { followPath(follower, it) })
+                routine.add(delay(2500L))
+                
+                // 1. Back away 12 inches while intake is STILL running (NO scoop movement yet, NO rotation)
+                routine.add(instant { currentStep = "C$cycleNum: Reversing 12 inches with intake active..." })
+                routine.addAll(generatePathList(scoopPose, tgtPose, keepHeading = true).map { followPath(follower, it) })
+                
+                // 2. Turn off intake and raise scoop fully before navigating back to shoot
+                routine.add(instant { 
+                    currentStep = "C$cycleNum: Raising scooper fully and turning..." 
+                    intakeLauncher.setScooperUp()
+                    intakeLauncher.stopIntake()
+                })
+            }
+
+            // Return to Shoot
+            routine.add(instant { currentStep = "C$cycleNum: Returning to Shoot Position..." })
+            if (cycleConfig.target == PickupTarget.GARDEN) {
+                val backPaths = paths.originCornerToShootPaths(nextShoot)
+                routine.addAll(backPaths.map { followPath(follower, it) })
+            } else {
+                // Ensure the robot is fully stopped from backing out before starting the large segment turn
+                routine.add(delay(200L))
+                routine.addAll(generateSegment(tgtPose, cycleConfig.route, nextShoot).map { followPath(follower, it) })
+            }
             
-            routine.add(instant {
-                currentStep = "At corner: running intake to collect pollen..."
-                robot.intake?.power = 1.0
-                robot.intake2?.power = -1.0
-            })
-            routine.add(delay(2000L))
-            routine.add(instant {
-                currentStep = "Intake complete! Returning to opposite shoot position..."
-                robot.intake?.power = 0.0
-                robot.intake2?.power = 0.0
-            })
-            
-            routine.addAll(backToShootPaths)
-            
-            routine.add(instant {
-                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                if (tag != null && tag.isValid) {
-                    currentStep = "Back at shoot position! Tag #${tag.id} confirmed. Launching 2nd load..."
-                } else {
-                    currentStep = "Back at shoot position! Checking AprilTag for 2nd load..."
-                }
-            })
+            // Dynamic Launch Command with Custom Timeout & Tag Requirements
+            val waitTimeoutMs = if (cycleConfig.requireTag) cycleConfig.maxTagWaitMs else 1000L
             routine.add(LaunchRoutineCommand(
-                robot = robot,
-                durationMs = 4000L,
-                targetVelocity = launchVel,
+                robot = robot, 
+                durationMs = 4000L + waitTimeoutMs, 
+                targetVelocity = launchVel, 
                 minVelocity = launchVel - 15.0,
                 velocitySupplier = {
                     val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                    if (tag != null && tag.isValid) {
-                        IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
-                    } else {
-                        IntakeLauncherSubsystem.TARGET_VELOCITY
-                    }
+                    if (tag != null && tag.isValid) IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
+                    else IntakeLauncherSubsystem.TARGET_VELOCITY
                 },
-                tagValidator = {
-                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                    tag != null && tag.isValid
-                },
+                tagValidator = if (cycleConfig.requireTag) {
+                    { aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true }
+                } else null,
                 onStatusUpdate = { currentStep = it },
-                onStart = { currentStep = "Spinning up flywheels & verifying AprilTag for 2nd launch..." }
+                onStart = { currentStep = "C$cycleNum: Firing..." }
             ))
-        } else if (config.pickupTarget == PickupTarget.FLOWER) {
-            val flowerNum = config.selectedFlower
-            val toApproachPaths = paths.shootToFlowerApproachPaths(shootPose, flowerNum).map { followPath(follower, it) }
-            val approachToScoopPath = followPath(follower, paths.flowerApproachToScoopPath(flowerNum))
-            val scoopToReversePath = followPath(follower, paths.flowerScoopToReversePath(flowerNum))
-            val returnToOppositeShootPaths = paths.flowerApproachToOppositeShootPaths(flowerNum, oppositeShootPose).map { followPath(follower, it) }
-
-            // 1. Move to 12" approach position facing the flower
-            routine.add(instant {
-                currentStep = "Navigating to Flower #$flowerNum (12\" approach, facing forward)..."
-                robot.launcherMotor?.velocity = 0.0
-            })
-            routine.addAll(toApproachPaths)
-
-            // 2. Initiate scooper down
-            routine.add(instant {
-                currentStep = "Lowering scooper to grab flower..."
-                intakeLauncher.setScooperDown()
-            })
-            routine.add(delay(500L))
-
-            // 3. Drive forward with scooper down directly to flower
-            routine.add(instant { currentStep = "Driving forward into Flower #$flowerNum with scooper down..." })
-            routine.add(approachToScoopPath)
-            routine.add(delay(500L))
-
-            // 4. Reverse back 12" away from the flower
-            routine.add(instant { currentStep = "Reversing back 12\" away from flower..." })
-            routine.add(scoopToReversePath)
-
-            // 5. Raise scooper
-            routine.add(instant {
-                currentStep = "Scoop complete! Raising scooper..."
-                intakeLauncher.setScooperUp()
-            })
-            routine.add(delay(400L))
-
-            // 6. Navigate to opposite shooting position from prior shoot position
-            routine.add(instant { currentStep = "Transiting to opposite shooting position..." })
-            routine.addAll(returnToOppositeShootPaths)
-
-            // 7. Fire 2nd load from opposite shoot position
-            routine.add(LaunchRoutineCommand(
-                robot = robot,
-                durationMs = 4000L,
-                targetVelocity = launchVel,
-                minVelocity = launchVel - 15.0,
-                velocitySupplier = {
-                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                    if (tag != null && tag.isValid) {
-                        IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
-                    } else {
-                        IntakeLauncherSubsystem.TARGET_VELOCITY
-                    }
-                },
-                tagValidator = {
-                    val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                    tag != null && tag.isValid
-                },
-                onStatusUpdate = { currentStep = it },
-                onStart = { currentStep = "At opposite shoot position: firing 2nd launch..." }
-            ))
+            currentPose = nextShoot
         }
-        
-        // 7. Park 
-        routine.add(instant {
-            currentStep = "All shooting complete! Parking..."
-            robot.launcherMotor?.velocity = 0.0
-        })
-        routine.addAll(parkPaths)
-        routine.add(instant { currentStep = "Autonomous Complete & Parked!" })
 
-        return series(*routine.toTypedArray())
+        addCycle(2, config.cycle2)
+        addCycle(3, config.cycle3)
+
+        // Compile the routine but wrap it in an interruptible execution
+        val executionSequence = series(*routine.toTypedArray())
+
+        // Create a parent command that checks the 26.5s timeout constraint.
+        // If the timeout is hit, it aborts the cycle sequence and forces the park routine.
+        return object : NextCommand {
+            private var activeSequence: NextCommand? = null
+            private var isParking = false
+
+            override fun start() {
+                activeSequence = executionSequence
+                activeSequence?.start()
+            }
+
+            override fun execute() {
+                if (!isParking && autoStartTimeMs > 0 && (System.currentTimeMillis() - autoStartTimeMs) >= 26500L) {
+                    // Time to park! Abort the current cycle sequence.
+                    activeSequence?.end(true)
+                    isParking = true
+
+                    val parkRoutine = mutableListOf<NextCommand>()
+                    parkRoutine.add(instant {
+                        currentStep = "26.5s elapsed! Aborting cycle and forcing park..."
+                        intakeLauncher.stopIntake()
+                        robot.launcherMotor?.velocity = 0.0
+                        robot.pollenLauncher?.velocity = 0.0
+                        robot.leftLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                        robot.rightLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+                        intakeLauncher.setScooperUp()
+                    })
+
+                    if (config.parkTarget != ParkTarget.NONE) {
+                        val isBlue = config.alliance == AllianceColor.BLUE
+                        val parkCurrentPose = follower.pose()
+                        
+                        val orthoPaths = paths.createOrthogonalParkPath(
+                            parkCurrentPose, 
+                            isBlue, 
+                            useTopHalf = (config.parkTarget == ParkTarget.TOP_HALF)
+                        )
+                        parkRoutine.addAll(orthoPaths.map { followPath(follower, it) })
+                        parkRoutine.add(instant { currentStep = "Autonomous Complete & Parked!" })
+                    } else {
+                        parkRoutine.add(instant { currentStep = "Autonomous Complete!" })
+                    }
+
+                    activeSequence = series(*parkRoutine.toTypedArray())
+                    activeSequence?.start()
+                }
+
+                activeSequence?.execute()
+            }
+
+            override fun isFinished(): Boolean {
+                if (isParking) return activeSequence?.isFinished() ?: true
+                
+                // If the normal sequence finishes completely before 26.5s
+                if (activeSequence?.isFinished() == true) {
+                    if (config.parkTarget == ParkTarget.NONE) return true
+                    
+                    // We finished early. Trigger parking gracefully right now.
+                    isParking = true
+                    val parkCurrentPose = follower.pose()
+                    val parkRoutine = mutableListOf<NextCommand>()
+                    parkRoutine.add(instant { 
+                        currentStep = "Cycles complete! Parking gracefully..." 
+                        robot.launcherMotor?.velocity = 0.0
+                        robot.pollenLauncher?.velocity = 0.0
+                    })
+                    
+                    val isBlue = config.alliance == AllianceColor.BLUE
+                    val orthoPaths = paths.createOrthogonalParkPath(
+                        parkCurrentPose, 
+                        isBlue, 
+                        useTopHalf = (config.parkTarget == ParkTarget.TOP_HALF)
+                    )
+                    parkRoutine.addAll(orthoPaths.map { followPath(follower, it) })
+                    parkRoutine.add(instant { currentStep = "Autonomous Complete & Parked!" })
+                    
+                    activeSequence = series(*parkRoutine.toTypedArray())
+                    activeSequence?.start()
+                    return false // Keep running until the newly injected park sequence finishes
+                }
+                
+                return false
+            }
+
+            override fun end(interrupted: Boolean) {
+                activeSequence?.end(interrupted)
+                intakeLauncher.stopIntake()
+                robot.launcherMotor?.velocity = 0.0
+                robot.pollenLauncher?.velocity = 0.0
+            }
+        }
     }
 
     override fun onLoop() {
@@ -434,18 +541,10 @@ class UniversalAutoOpMode : NextOpMode() {
 
         telemetry.addData("Auto Step", currentStep)
         telemetrySubsystem.publishAutoData(
-            "Universal Auto [${config.alliance.name}, ${config.startPosition.name}]",
-            currentStep,
-            intakeLauncher,
-            pose.x(),
-            pose.y(),
-            Math.toDegrees(pose.heading()),
-            tag,
-            tag != null && tag.isValid,
-            robot.launcherMotor?.velocity ?: 0.0,
-            robot.pollenLauncher?.velocity ?: 0.0,
-            robot.nectarLauncherServo?.position ?: 0.0,
-            robot.pollenLauncherServo?.position ?: 0.0
+            "Cycle Auto [${config.alliance.name}]", currentStep, intakeLauncher,
+            pose.x(), pose.y(), Math.toDegrees(pose.heading()), tag, tag != null && tag.isValid,
+            robot.launcherMotor?.velocity ?: 0.0, robot.pollenLauncher?.velocity ?: 0.0,
+            robot.nectarLauncherServo?.position ?: 0.0, robot.pollenLauncherServo?.position ?: 0.0
         )
     }
 }

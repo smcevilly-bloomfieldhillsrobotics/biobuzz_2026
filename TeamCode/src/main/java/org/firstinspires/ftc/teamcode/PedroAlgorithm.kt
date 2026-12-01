@@ -20,6 +20,9 @@ class PedroAlgorithm : Algorithm {
     private var isBusy = false
     private var currentPose = Pose.zero()
 
+    var speedScaleSupplier: (() -> Double)? = null
+    var speedScale: Double = 1.0
+
     override fun reset() {
         isBusy = true
     }
@@ -74,13 +77,18 @@ class PedroAlgorithm : Algorithm {
         val dirX = if (errDist > 1e-4) dx / errDist else 0.0
         val dirY = if (errDist > 1e-4) dy / errDist else 0.0
 
+        // Dynamic speed scale (e.g. 0.5 when scooper is engaged in autonomous)
+        val currentSpeedScale = speedScaleSupplier?.invoke() ?: speedScale
+        val maxPower = PedroConstants.MAX_AUTO_POWER * currentSpeedScale
+        val minCrawl = 0.20 * currentSpeedScale
+
         // Scale power proportionally to remaining distance to the path's endPose
-        // For distToEnd > 12", robot cruises at MAX_AUTO_POWER
-        // For distToEnd < 12", smoothly ramps down with a minimum crawl power of 0.20 to prevent stalling
+        // For distToEnd > 12", robot cruises at maxPower
+        // For distToEnd < 12", smoothly ramps down with a minimum crawl power of minCrawl to prevent stalling
         val speedFactor = if (distToEnd > 12.0) {
-            PedroConstants.MAX_AUTO_POWER
+            maxPower
         } else {
-            (0.20 + (PedroConstants.MAX_AUTO_POWER - 0.20) * (distToEnd / 12.0))
+            (minCrawl + (maxPower - minCrawl) * (distToEnd / 12.0))
         }
 
         val worldVx = dirX * speedFactor
@@ -89,11 +97,12 @@ class PedroAlgorithm : Algorithm {
         val fwdCmd = worldVx * cosH + worldVy * sinH
         val strCmd = -worldVx * sinH + worldVy * cosH
         val turnCmd = headingError * PedroConstants.HEADING_P
+        val maxTurn = 0.55 * currentSpeedScale
 
         return DrivePowers(
-            fwdCmd.coerceIn(-PedroConstants.MAX_AUTO_POWER, PedroConstants.MAX_AUTO_POWER),
-            strCmd.coerceIn(-PedroConstants.MAX_AUTO_POWER, PedroConstants.MAX_AUTO_POWER),
-            turnCmd.coerceIn(-0.55, 0.55)
+            fwdCmd.coerceIn(-maxPower, maxPower),
+            strCmd.coerceIn(-maxPower, maxPower),
+            turnCmd.coerceIn(-maxTurn, maxTurn)
         )
     }
 

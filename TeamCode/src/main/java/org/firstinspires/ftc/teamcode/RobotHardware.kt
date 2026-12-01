@@ -154,7 +154,9 @@ class RobotHardware {
             c.backRightDirection.set(backRightDrive?.direction ?: DcMotorSimple.Direction.FORWARD)
         }
 
-        return Mecanum(hardwareMap, config)
+        return Mecanum(hardwareMap, config).apply {
+            setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE)
+        }
     }
 
     fun initIntakeAndLauncher(hardwareMap: HardwareMap) {
@@ -241,7 +243,6 @@ class RobotHardware {
                         PedroConstants.X_POD_DIRECTION,
                         PedroConstants.Y_POD_DIRECTION,
                     )
-                    recalibrateIMU()
                 }
                 if (pinpoint != null) break
             } catch (_: Exception) {

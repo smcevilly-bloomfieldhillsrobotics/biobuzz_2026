@@ -50,8 +50,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         // - Longitudinal Offset (Y): Mounted at 4 inches back from the center of the robot (-4.0 in)
         // - Z Offset: Camera is 15.5 inches from ground
         // - Angle: Camera is mounted at a 120 degree angle
-        @JvmField var CAMERA_OFFSET_X_INCHES = -3.5
-        @JvmField var CAMERA_OFFSET_X_MM = -3.5 * 25.4 // -88.9 mm (Right of center is negative)
+        @JvmField var CAMERA_OFFSET_X_INCHES = -3.25
+        @JvmField var CAMERA_OFFSET_X_MM = -3.25 * 25.4 // -82.55 mm (Right of center is negative)
         @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0 // 4 inches back from robot center
         @JvmField var CAMERA_HEIGHT_INCHES = 15.5 // 15.5 inches from ground
         @JvmField var CAMERA_PITCH_DEGREES = 120.0

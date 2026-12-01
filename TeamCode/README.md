@@ -357,12 +357,12 @@ To keep the Driver Station dropdown menu completely clean and uncluttered, there
 
 ### 1. 🔴 Red Alliance Autonomous (`AprilTagRedAutoOpMode`)
 * **Valid Starting Locations**:
-  1. **Tile 2 Angled Start**: **`(39.00″, 16.00″, 82.0°)`** (Tile `[Col 2, Row 1]`, BL wheel 7″ from wall $Y=0$, BR wheel 7″ from $X=48$ seam).
+  1. **Tile 1 Angled Start**: **`(24.00″, 16.00″, 82.0°)`** (Tile `[Col 1, Row 1]`, flush against Tile 1 away from wall $X=24$).
   2. **Tile 3 Straight North Start**: **`(63.00″, 9.00″, 90.0°)`** (Tile `[Col 3, Row 1]`, facing straight North).
 
 ### 2. 🔵 Blue Alliance Autonomous (`AprilTagBlueAutoOpMode`)
 * **Valid Starting Locations**:
-  1. **Tile 35 Top Angled Start**: **`(105.00″, 128.00″, 262.0°)`** (Tile `[Col 5, Row 6]`, facing Southwest $262.0^\circ$ toward Blue Scoring Cell).
+  1. **Tile 36 Top Angled Start**: **`(120.00″, 128.00″, 262.0°)`** (Tile `[Col 6, Row 6]`, facing Southwest $262.0^\circ$ toward Blue Scoring Cell, flush at $X=120$).
   2. **Tile 34 Top Straight South Start**: **`(89.00″, 135.00″, 270.0°)`** (Tile `[Col 4, Row 6]`, facing straight South $270.0^\circ$).
 
 ---

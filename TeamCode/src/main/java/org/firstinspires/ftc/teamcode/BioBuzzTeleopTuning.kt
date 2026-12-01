@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode
 import com.acmerobotics.dashboard.FtcDashboard
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.pedropathing.follower.Follower
+import com.pedropathing.math.Pose
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
@@ -52,6 +53,7 @@ class BioBuzzTeleopTuning : NextOpMode() {
             c.xPodOffset.set(PedroConstants.X_POD_OFFSET_MM)
             c.yPodOffset.set(PedroConstants.Y_POD_OFFSET_MM)
             c.offsetUnits.set(DistanceUnit.MM)
+            c.resetMode.set(PinpointLocalizer.ResetMode.NONE)
             if (PedroConstants.USE_CUSTOM_TICKS_PER_INCH) {
                 c.ticksPerUnit.set(OptionalDouble.of(PedroConstants.CUSTOM_TICKS_PER_INCH))
                 c.encoderResolutionUnit.set(DistanceUnit.INCH)
@@ -66,10 +68,14 @@ class BioBuzzTeleopTuning : NextOpMode() {
         controls = DriverControls(driver1, driver2)
 
         odometry.resetPosition(0.0, 0.0, 0.0)
+        follower.setPose(Pose(0.0, 0.0, 0.0))
 
         // Bind driver controls to live tuning callbacks:
         controls.bind(
-            onResetOdometry = { odometry.resetPosition(0.0, 0.0, 0.0) },
+            onResetOdometry = {
+                odometry.resetPosition(0.0, 0.0, 0.0)
+                follower.setPose(Pose(0.0, 0.0, 0.0))
+            },
 
             onNectarVelocityUp = { intakeLauncher.adjustNectarLauncherVelocity(50.0) },
             onNectarVelocityDown = { intakeLauncher.adjustNectarLauncherVelocity(-50.0) },
@@ -83,11 +89,8 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     override fun onLoop() {
-        if (isCommandActive) {
-            follower.update()
-        } else {
-            odometry.update(null)
-        }
+        follower.update()
+        odometry.update(null)
         aimingSubsystem.update(null)
         val aprilTag = aimingSubsystem.getBestAprilTag()
 

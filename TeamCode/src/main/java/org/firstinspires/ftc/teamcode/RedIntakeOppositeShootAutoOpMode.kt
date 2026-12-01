@@ -53,7 +53,12 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
             }
         })
 
-        follower = Follower(pinpointLocalizer, pedroMecanum, PedroAlgorithm())
+        intakeLauncher = IntakeLauncherSubsystem(robot)
+        val pedroAlgorithm = PedroAlgorithm().apply {
+            speedScaleSupplier = { if (intakeLauncher.isScooperEngaged) 0.5 else 1.0 }
+        }
+
+        follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
             .withLogger { _ ->
                 val pose = follower.pose()
                 val packet = TelemetryPacket()
@@ -139,14 +144,12 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
             // 3. Intake at (0,0) Corner for 2 seconds (Collects closest Pollen balls)
             instant {
                 currentStep = "At (0,0) corner: running intake to collect pollen balls..."
-                robot.intake?.power = 1.0
-                robot.intake2?.power = -1.0
+                intakeLauncher.runIntakeForward()
             },
-            delay(2000L),
+            delay(3000L),
             instant {
                 currentStep = "Intake complete! Returning through Tile 7 to opposite shoot position..."
-                robot.intake?.power = 0.0
-                robot.intake2?.power = 0.0
+                intakeLauncher.stopIntake()
             },
 
             // 4. Return through Tile 7 to Tile 33 / opposite shooting pose (55, 128) facing North/Opposite Hive

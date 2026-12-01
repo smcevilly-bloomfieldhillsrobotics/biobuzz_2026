@@ -67,13 +67,13 @@ object TeleopCornerIntakeShootCommand {
             },
             *toOriginPaths.toTypedArray(),
 
-            // 3. Intake at (0, 0) Corner for 2 seconds
+            // 3. Intake at (0, 0) Corner for 3 seconds
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Collecting elements at (0, 0) corner...")
-                robot.intake?.power = 1.0
-                robot.intake2?.power = -1.0
+                robot.intake?.power = -1.0
+                robot.intake2?.power = 1.0
             },
-            delay(2000L),
+            delay(3000L),
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Intake done! Returning to shoot position...")
                 robot.intake?.power = 0.0

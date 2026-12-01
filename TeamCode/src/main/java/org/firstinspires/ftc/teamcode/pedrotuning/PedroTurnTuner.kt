@@ -7,7 +7,6 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
-import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import org.firstinspires.ftc.teamcode.OdometrySubsystem
 import org.firstinspires.ftc.teamcode.RobotHardware
@@ -20,13 +19,12 @@ import kotlin.math.abs
  * Measures max angular velocity (deg/sec) and angular response.
  */
 @Config
-@Disabled
 @Autonomous(name = "4. Pedro Turn Tuner", group = "Pedro Tuning")
 class PedroTurnTuner : LinearOpMode() {
 
     companion object {
         @JvmField var TARGET_ANGLE_DEGREES = 360.0
-        @JvmField var TURN_POWER = 0.40
+        @JvmField var TURN_POWER = 0.30
     }
 
     private val robot = RobotHardware()
@@ -95,6 +93,8 @@ class PedroTurnTuner : LinearOpMode() {
         }
 
         pedroMecanum.stop()
+        sleep(500) // Allow physical robot to come to a complete standstill
+        odometry.update(null)
 
         val finalTimeSec = (System.currentTimeMillis() - startTime) / 1000.0
 

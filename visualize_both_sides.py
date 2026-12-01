@@ -99,10 +99,10 @@ def draw_robot_stance(rx, ry, target_x, target_y, offset_deg, tag_label, is_nort
     draw.line([(rcx, rcy), (fx, fy)], fill=border_col, width=3)
     draw.ellipse([rcx - 4, rcy - 4, rcx + 4, rcy + 4], fill='#ffffff')
 
-    # Limelight Camera (3.5" Right of center, 4" Back)
-    # In robot frame: Forward is +X, Left is +Y, Right is -3.5, Back is -4.0
+    # Limelight Camera (3.25" Right of center, 4" Back)
+    # In robot frame: Forward is +X, Left is +Y, Right is -3.25, Back is -4.0
     cam_r_x = -4.0 * SCALE
-    cam_r_y = -3.5 * SCALE
+    cam_r_y = -3.25 * SCALE
     cam_px = rcx + (cam_r_x * cos_h - cam_r_y * sin_h)
     cam_py = rcy - (cam_r_x * sin_h + cam_r_y * cos_h)
     draw.ellipse([cam_px - 5, cam_py - 5, cam_px + 5, cam_py + 5], fill='#ff9800', outline='#ffffff', width=2)

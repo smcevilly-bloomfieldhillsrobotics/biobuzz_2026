@@ -5,7 +5,6 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.revhub.drivetrains.Mecanum
-import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
 import org.firstinspires.ftc.teamcode.OdometrySubsystem
@@ -22,7 +21,6 @@ import kotlin.math.sin
  * 3. Rotating Counter-Clockwise -> Heading INCREASES positively (0° -> 90° -> 180°).
  * 4. Press BACK on Gamepad 1 to zero odometry at any time.
  */
-@Disabled
 @TeleOp(name = "1. Pedro Localization Test", group = "Pedro Tuning")
 class PedroLocalizationTest : LinearOpMode() {
 

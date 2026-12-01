@@ -21,7 +21,13 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     companion object {
         // Static aim offset: -5.0 degrees
-        const val STATIC_AIM_OFFSET_DEGREES = -5.0
+        @JvmField var STATIC_AIM_OFFSET_DEGREES = -5.0
+
+        // Auto Aim PDF Parameters (Tunable via FTC Dashboard or AutoAimPIDTuner OpMode)
+        @JvmField var KP = 0.035
+        @JvmField var KD = 0.003
+        @JvmField var KF = 0.000
+        @JvmField var MAX_TURN_POWER = 1.0
     }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
@@ -104,13 +110,21 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         val manualRot = if (abs(manualRotate) > 0.05 * speedScale) manualRotate else 0.0
 
         val rot = if (isAutoAimRequested && isTagValid && targetTxDegrees != null && abs(manualRot) < 0.05) {
-            val kP = 0.047 // Increased proportional gain as requested
-            val kD = 0.002 // Small derivative damping to prevent overshoot/oscillation
-            val minPower = 0.04 // Gentler static friction feedforward
-            val maxTurnPower = 0.35 // Clean turn power ceiling
-            val toleranceDeg = 1.0 // 1.0 degree deadband tolerance
-
             val error = targetTxDegrees - getAimOffsetDegrees(targetDistanceInches)
+            val absError = abs(error)
+
+            // 1. Hysteresis Deadband logic
+            if (isAimedAtTarget) {
+                // We are currently locked on. Only break lock if error gets too large.
+                if (absError > 1.5) {
+                    isAimedAtTarget = false
+                }
+            } else {
+                // We are currently tracking. Require a tighter tolerance to achieve lock.
+                if (absError <= 0.75) {
+                    isAimedAtTarget = true
+                }
+            }
 
             val currentTimeSec = System.currentTimeMillis() / 1000.0
             val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.005, 0.1) else 0.02
@@ -118,14 +132,16 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
             lastErrorTx = error
             lastTimeSec = currentTimeSec
 
-            // Continuous calculation of whether robot is on target angle:
-            // Turns true whenever error <= 1.0° (inside the target circle)
-            isAimedAtTarget = abs(error) <= toleranceDeg
-
             if (!isAimedAtTarget) {
-                val p = (-error * kP - derivative * kD).coerceIn(-maxTurnPower, maxTurnPower)
-                val s = sign(p)
-                s * (abs(p) + minPower).coerceAtMost(maxTurnPower)
+                val pTerm = -error * KP
+                val dTerm = -derivative * KD
+
+                // Feedforward term to overcome static friction in direction of movement
+                val fTerm = if (abs(error) > 0.05) -sign(error) * KF else 0.0
+
+                // Total PDF power
+                val rawPower = pTerm + dTerm + fTerm
+                rawPower.coerceIn(-MAX_TURN_POWER, MAX_TURN_POWER)
             } else {
                 0.0
             }

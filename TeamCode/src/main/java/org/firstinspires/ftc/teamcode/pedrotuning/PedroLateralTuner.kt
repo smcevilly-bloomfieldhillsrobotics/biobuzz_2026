@@ -7,7 +7,6 @@ import com.acmerobotics.dashboard.telemetry.TelemetryPacket
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
-import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import org.firstinspires.ftc.teamcode.OdometrySubsystem
 import org.firstinspires.ftc.teamcode.RobotHardware
@@ -21,13 +20,12 @@ import kotlin.math.hypot
  * Measures max lateral velocity (in/sec) and strafe efficiency.
  */
 @Config
-@Disabled
 @Autonomous(name = "3. Pedro Lateral Tuner", group = "Pedro Tuning")
 class PedroLateralTuner : LinearOpMode() {
 
     companion object {
         @JvmField var TARGET_DISTANCE_INCHES = 48.0
-        @JvmField var STRAFE_POWER = 0.50
+        @JvmField var STRAFE_POWER = 0.30
     }
 
     private val robot = RobotHardware()
@@ -93,6 +91,8 @@ class PedroLateralTuner : LinearOpMode() {
         }
 
         pedroMecanum.stop()
+        sleep(500) // Allow physical robot to come to a complete standstill
+        odometry.update(null)
 
         val finalTimeSec = (System.currentTimeMillis() - startTime) / 1000.0
         val finalY = odometry.posY
