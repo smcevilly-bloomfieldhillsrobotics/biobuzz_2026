@@ -86,17 +86,21 @@ class PedroPaths {
             // RED: transit through safe corridor (X=42.75, Y=36.0), then enters corner
             val p1 = poseFactory.of(fromPose.x(), 36.0, 90.0)
             val p2 = poseFactory.of(42.75, 36.0, 270.0)
+            val p3 = poseFactory.of(originCornerPose.x(), 36.0, 270.0)
             pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(90.0)))
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(90.0), Math.toRadians(270.0)))
-            pathList.add(Paths.line(p2, originCornerPose).constant(Math.toRadians(270.0)))
+            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(270.0)))
+            pathList.add(Paths.line(p3, originCornerPose).constant(Math.toRadians(270.0)))
         } else {
             // BLUE: transit through safe corridor (X=101.25, Y=108.0), then enters corner
             val p1 = poseFactory.of(fromPose.x(), 108.0, 270.0)
             val p2 = poseFactory.of(101.25, 108.0, 90.0)
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
+            val p3 = poseFactory.of(blueCorner.x(), 108.0, 90.0)
             pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(270.0), Math.toRadians(90.0)))
-            pathList.add(Paths.line(p2, blueCorner).constant(Math.toRadians(90.0)))
+            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(90.0)))
+            pathList.add(Paths.line(p3, blueCorner).constant(Math.toRadians(90.0)))
         }
 
         return pathList

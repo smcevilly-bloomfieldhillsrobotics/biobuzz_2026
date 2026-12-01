@@ -275,7 +275,7 @@ class ProposalApp:
 
             # Traverse to target
             if target == 'GARDEN':
-                # Custom Garden routing matching UniversalAutoOpMode
+                # Custom Garden routing matching UniversalAutoOpMode (shootToOriginCornerPaths)
                 if current_pose[0] < 72: # Red
                     p1 = (current_pose[0], 36.0, 90)
                     p2 = (42.75, 36.0, 270)
