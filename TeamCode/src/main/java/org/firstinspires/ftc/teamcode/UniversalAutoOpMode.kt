@@ -37,8 +37,9 @@ data class AutoConfig(
     var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1
     var startDelay: Int = 0,
     var c1Shoot: ShootPos = ShootPos.ANGLED,
-    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE, true, 3000L),
-    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.AUDIENCE, true, 2000L),
+    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE),
+    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.AUDIENCE),
+    var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
 )
@@ -49,7 +50,7 @@ class UniversalAutoOpMode : NextOpMode() {
 
     private val config = AutoConfig()
     private var menuIndex = 0
-    private val NUM_MENU_ITEMS = 17
+    private var numMenuItems = 9 // Dynamically updated based on C2/C3 Targets
 
     private var autoStartTimeMs = 0L
 
@@ -189,9 +190,13 @@ class UniversalAutoOpMode : NextOpMode() {
         if (gp.x && !lastX) config.alliance = AllianceColor.BLUE
         if (gp.b && !lastB) config.alliance = AllianceColor.RED
         
+        // Dynamic Menu Sizing
+        val showC3 = config.cycle2.target != PickupTarget.NONE
+        numMenuItems = if (showC3) 15 else 9
+
         // Menu Navigation
-        if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + NUM_MENU_ITEMS) % NUM_MENU_ITEMS
-        if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % NUM_MENU_ITEMS
+        if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + numMenuItems) % numMenuItems
+        if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % numMenuItems
 
         // Menu Value Modification
         if (gp.dpad_right && !lastDpadRight) {
@@ -204,15 +209,12 @@ class UniversalAutoOpMode : NextOpMode() {
                 5 -> config.cycle2.route = nextEnum(config.cycle2.route)
                 6 -> config.cycle2.side = nextEnum(config.cycle2.side)
                 7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
-                8 -> config.cycle2.requireTag = !config.cycle2.requireTag
-                9 -> config.cycle2.maxTagWaitMs = (config.cycle2.maxTagWaitMs + 500L).coerceAtMost(5000L)
-                10 -> config.cycle3.target = nextEnum(config.cycle3.target)
-                11 -> config.cycle3.route = nextEnum(config.cycle3.route)
-                12 -> config.cycle3.side = nextEnum(config.cycle3.side)
-                13 -> config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
-                14 -> config.cycle3.requireTag = !config.cycle3.requireTag
-                15 -> config.cycle3.maxTagWaitMs = (config.cycle3.maxTagWaitMs + 500L).coerceAtMost(5000L)
-                16 -> config.parkTarget = nextEnum(config.parkTarget)
+                8 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.cycle3.route = nextEnum(config.cycle3.route) else config.parkTarget = nextEnum(config.parkTarget)
+                10 -> if (showC3) config.cycle3.side = nextEnum(config.cycle3.side)
+                11 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
+                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                13 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
             }
         }
         if (gp.dpad_left && !lastDpadLeft) {
@@ -225,15 +227,12 @@ class UniversalAutoOpMode : NextOpMode() {
                 5 -> config.cycle2.route = prevEnum(config.cycle2.route)
                 6 -> config.cycle2.side = prevEnum(config.cycle2.side)
                 7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
-                8 -> config.cycle2.requireTag = !config.cycle2.requireTag
-                9 -> config.cycle2.maxTagWaitMs = (config.cycle2.maxTagWaitMs - 500L).coerceAtLeast(0L)
-                10 -> config.cycle3.target = prevEnum(config.cycle3.target)
-                11 -> config.cycle3.route = prevEnum(config.cycle3.route)
-                12 -> config.cycle3.side = prevEnum(config.cycle3.side)
-                13 -> config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
-                14 -> config.cycle3.requireTag = !config.cycle3.requireTag
-                15 -> config.cycle3.maxTagWaitMs = (config.cycle3.maxTagWaitMs - 500L).coerceAtLeast(0L)
-                16 -> config.parkTarget = prevEnum(config.parkTarget)
+                8 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.cycle3.route = prevEnum(config.cycle3.route) else config.parkTarget = prevEnum(config.parkTarget)
+                10 -> if (showC3) config.cycle3.side = prevEnum(config.cycle3.side)
+                11 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
+                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                13 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
             }
         }
 
@@ -260,15 +259,17 @@ class UniversalAutoOpMode : NextOpMode() {
         p(5, "C2 Route", config.cycle2.route.name)
         p(6, "C2 Side", config.cycle2.side.name)
         p(7, "C2 Shoot Pos", config.cycle2.shootPos.name)
-        p(8, "C2 Require Tag", if (config.cycle2.requireTag) "YES" else "NO")
-        p(9, "C2 Tag Wait Timeout", "${config.cycle2.maxTagWaitMs / 1000.0}s")
-        p(10, "C3 Target", config.cycle3.target.name)
-        p(11, "C3 Route", config.cycle3.route.name)
-        p(12, "C3 Side", config.cycle3.side.name)
-        p(13, "C3 Shoot Pos", config.cycle3.shootPos.name)
-        p(14, "C3 Require Tag", if (config.cycle3.requireTag) "YES" else "NO")
-        p(15, "C3 Tag Wait Timeout", "${config.cycle3.maxTagWaitMs / 1000.0}s")
-        p(16, "End Game Park", config.parkTarget.name)
+        if (showC3) {
+            p(8, "C3 Target", config.cycle3.target.name)
+            p(9, "C3 Route", config.cycle3.route.name)
+            p(10, "C3 Side", config.cycle3.side.name)
+            p(11, "C3 Shoot Pos", config.cycle3.shootPos.name)
+            p(12, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
+            p(13, "End Game Park", config.parkTarget.name)
+        } else {
+            p(8, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
+            p(9, "End Game Park", config.parkTarget.name)
+        }
         
         telemetry.addLine("--------------------------------")
         
@@ -477,7 +478,8 @@ class UniversalAutoOpMode : NextOpMode() {
             }
             
             // Dynamic Launch Command with Custom Timeout & Tag Requirements
-            val waitTimeoutMs = if (cycleConfig.requireTag) cycleConfig.maxTagWaitMs else 1000L
+            // In Strict AprilTag Mode, wait up to 2 seconds. Otherwise, shoot blind instantly.
+            val waitTimeoutMs = if (config.strictAprilTag) 2000L else 0L
             
             // We use a custom object that wraps the LaunchRoutineCommand so we can detect if it failed to find a tag.
             // If it failed AND requireTag is true, we immediately queue up the opposite side sequence!
@@ -491,7 +493,7 @@ class UniversalAutoOpMode : NextOpMode() {
                     if (tag != null && tag.isValid) IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, tag.distanceInches)
                     else IntakeLauncherSubsystem.TARGET_VELOCITY
                 },
-                tagValidator = if (cycleConfig.requireTag) {
+                tagValidator = if (config.strictAprilTag) {
                     { aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true }
                 } else null,
                 onStatusUpdate = { currentStep = it },
@@ -514,7 +516,7 @@ class UniversalAutoOpMode : NextOpMode() {
                     
                     // If launch finishes normally, check if we need to spawn recovery
                     if (launchCmd.isFinished()) {
-                        if (!launchCmd.isLaunching && cycleConfig.requireTag) {
+                        if (!launchCmd.isLaunching && config.strictAprilTag) {
                             currentStep = "C$cycleNum: Tag not found! Re-routing to opposite side..."
                             
                             val oppositeSide = if (cycleConfig.side == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
