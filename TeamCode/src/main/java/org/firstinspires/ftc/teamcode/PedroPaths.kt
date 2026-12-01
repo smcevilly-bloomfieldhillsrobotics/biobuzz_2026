@@ -383,12 +383,15 @@ class PedroPaths {
     ): List<Path> {
         val pathList = mutableListOf<Path>()
         val startHeadingRad = fromPose.heading()
+        
+        // We now preserve the heading from the previous cycle so the robot simply strafes to park!
+        val targetHeadingRad = startHeadingRad
+        
         val parkPose = if (isBlueAlliance) {
             if (useTopHalf) blueParkTopHalfPose else blueParkBottomHalfPose
         } else {
             if (useTopHalf) redParkTopHalfPose else redParkBottomHalfPose
         }
-        val targetHeadingRad = parkPose.heading()
 
         val corridorX = if (isBlueAlliance) 101.25 else 42.75
         val targetParkY = parkPose.y()

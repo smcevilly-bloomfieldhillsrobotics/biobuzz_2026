@@ -392,7 +392,9 @@ class ProposalApp:
             ty = 114 if pa == 'TOP_HALF' else 102
             if is_blue: ty = 42 if pa == 'TOP_HALF' else 30
             px = 18.0 if not is_blue else 126.0
-            ptheta = 270 if is_blue else 90
+
+            # Park while preserving the current cycle's heading (no rotation)
+            ptheta = current_pose[2]
 
             # Dog-leg for Park to avoid Flower 1/3
             safe_py = current_pose[1]
