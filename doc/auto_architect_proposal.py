@@ -164,11 +164,11 @@ class ProposalApp:
         is_blue = self.v_al.get() == 'BLUE'
         is_aud = self.v_side.get() == 'AUDIENCE'
         if not is_blue:
-            if is_aud: return (63, 14, 90) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90)
-            else: return (63, 130, 270) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270)
+            if is_aud: return (63, 8.5, 90) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90)
+            else: return (63, 135.5, 270) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270)
         else:
-            if is_aud: return (81, 14, 90) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 90)
-            else: return (89, 130, 270) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 270)
+            if is_aud: return (81, 135.5, 90) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 90)
+            else: return (89, 8.5, 270) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 270)
 
     def get_shoot_pose(self, shoot_type):
         is_blue = self.v_al.get() == 'BLUE'
@@ -177,8 +177,8 @@ class ProposalApp:
             if is_aud: return (63, 14, 90) if shoot_type == 'STRAIGHT' else (32.75, 24, 55.5)
             else: return (63, 130, 270) if shoot_type == 'STRAIGHT' else (32.75, 120, 304.5)
         else:
-            if is_aud: return (81, 135, 270) if shoot_type == 'STRAIGHT' else (111.25, 24, 124.5)
-            else: return (89, 14, 90) if shoot_type == 'STRAIGHT' else (111.25, 120, 235.5)
+            if is_aud: return (81, 14, 90) if shoot_type == 'STRAIGHT' else (111.25, 24, 124.5)
+            else: return (81, 130, 270) if shoot_type == 'STRAIGHT' else (111.25, 120, 235.5)
 
     def get_route_x(self, route):
         is_blue = self.v_al.get() == 'BLUE'

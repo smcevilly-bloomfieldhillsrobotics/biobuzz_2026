@@ -23,10 +23,10 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         // Static aim offset: -5.0 degrees
         @JvmField var STATIC_AIM_OFFSET_DEGREES = -5.0
 
-        // Auto Aim PDF Parameters (Tunable via FTC Dashboard or AutoAimPIDTuner OpMode)
-        @JvmField var KP = 0.035
+        // Auto Aim PIDF Parameters (Tunable via FTC Dashboard or AutoAimPIDTuner OpMode)
+        @JvmField var KP = 0.011
         @JvmField var KD = 0.003
-        @JvmField var KF = 0.000
+        @JvmField var KF = 0.09
         @JvmField var MAX_TURN_POWER = 1.0
     }
 

@@ -83,18 +83,18 @@ class PedroPaths {
         val isBlue = fromPose.x() > 72.0
 
         if (!isBlue) {
-            // RED: transit through safe corridor (X=36.0, Y=36.0), then enters corner
+            // RED: transit through safe corridor (X=42.75, Y=36.0), then enters corner
             val p1 = poseFactory.of(fromPose.x(), 36.0, 90.0)
-            val p2 = poseFactory.of(36.0, 36.0, 270.0)
-            pathList.add(Paths.line(fromPose, p1).linear(fromPose.heading(), Math.toRadians(90.0)))
+            val p2 = poseFactory.of(42.75, 36.0, 270.0)
+            pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(90.0)))
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(90.0), Math.toRadians(270.0)))
             pathList.add(Paths.line(p2, originCornerPose).constant(Math.toRadians(270.0)))
         } else {
-            // BLUE: transit through safe corridor (X=108.0, Y=108.0), then enters corner
+            // BLUE: transit through safe corridor (X=101.25, Y=108.0), then enters corner
             val p1 = poseFactory.of(fromPose.x(), 108.0, 270.0)
-            val p2 = poseFactory.of(108.0, 108.0, 90.0)
+            val p2 = poseFactory.of(101.25, 108.0, 90.0)
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            pathList.add(Paths.line(fromPose, p1).linear(fromPose.heading(), Math.toRadians(270.0)))
+            pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(270.0), Math.toRadians(90.0)))
             pathList.add(Paths.line(p2, blueCorner).constant(Math.toRadians(90.0)))
         }
@@ -152,7 +152,8 @@ class PedroPaths {
         val approach = getFlowerApproachPose(flowerNum)
         val pathList = mutableListOf<Path>()
         // Transit through safe corridor
-        val corridorX = if (fromPose.x() < 72.0) 36.0 else 108.0
+        // Ensure distance from left/right walls is at least 10" (accounting for 8.75" robot half-width)
+        val corridorX = if (fromPose.x() < 72.0) 42.75 else 101.25
         val p1 = poseFactory.of(corridorX, fromPose.y(), Math.toDegrees(fromPose.heading()))
         val p2 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
         pathList.add(Paths.line(fromPose, p1).constant(fromPose.heading()))
@@ -185,7 +186,9 @@ class PedroPaths {
     fun flowerApproachToOppositeShootPaths(flowerNum: Int, oppositeShootPose: Pose): List<Path> {
         val approach = getFlowerApproachPose(flowerNum)
         val pathList = mutableListOf<Path>()
-        val corridorX = if (oppositeShootPose.x() < 72.0) 36.0 else 108.0
+        // Return through safe corridor (42.75 for Red, 101.25 for Blue) 
+        // to maintain > 10" clearance from Flowers in Tile 13 and 18.
+        val corridorX = if (oppositeShootPose.x() < 72.0) 42.75 else 101.25
         val p1 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
         val p2 = poseFactory.of(corridorX, oppositeShootPose.y(), Math.toDegrees(oppositeShootPose.heading()))
         pathList.add(Paths.line(approach, p1).constant(approach.heading()))
@@ -198,21 +201,28 @@ class PedroPaths {
         val pathList = mutableListOf<Path>()
         val isBlue = targetShootPose.x() > 72.0
 
+        // Safe boundaries for pulling out horizontally (Dog-Leg) to avoid Flower 1/3 clipping
+        val safeY = if (targetShootPose.y() < 30.0) 30.0 else if (targetShootPose.y() > 114.0) 114.0 else targetShootPose.y()
+
         if (!isBlue) {
-            // RED: pull out to safe corridor (X=36.0), drive to target Y, then strafe East
-            val p1 = poseFactory.of(36.0, 36.0, 270.0)
-            val p2 = poseFactory.of(36.0, targetShootPose.y(), 270.0)
+            // RED: pull out to safe corridor (X=42.75, Y=36.0), drive to target Y, then strafe West to target
+            val p1 = poseFactory.of(42.75, 36.0, 270.0)
+            val p2 = poseFactory.of(42.75, safeY, 270.0)
+            val p3 = poseFactory.of(targetShootPose.x(), safeY, 270.0)
             pathList.add(Paths.line(originCornerPose, p1).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p1, p2).constant(Math.toRadians(270.0)))
-            pathList.add(Paths.line(p2, targetShootPose).linear(Math.toRadians(270.0), targetShootPose.heading()))
+            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(270.0)))
+            pathList.add(Paths.line(p3, targetShootPose).linear(Math.toRadians(270.0), targetShootPose.heading()))
         } else {
-            // BLUE: pull out to safe corridor (X=108.0), drive to target Y, then strafe West
+            // BLUE: pull out to safe corridor (X=101.25, Y=108.0), drive to safe target Y, then strafe East
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            val p1 = poseFactory.of(108.0, 108.0, 90.0)
-            val p2 = poseFactory.of(108.0, targetShootPose.y(), 90.0)
+            val p1 = poseFactory.of(101.25, 108.0, 90.0)
+            val p2 = poseFactory.of(101.25, safeY, 90.0)
+            val p3 = poseFactory.of(targetShootPose.x(), safeY, 90.0)
             pathList.add(Paths.line(blueCorner, p1).constant(Math.toRadians(90.0)))
             pathList.add(Paths.line(p1, p2).constant(Math.toRadians(90.0)))
-            pathList.add(Paths.line(p2, targetShootPose).linear(Math.toRadians(90.0), targetShootPose.heading()))
+            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(90.0)))
+            pathList.add(Paths.line(p3, targetShootPose).linear(Math.toRadians(90.0), targetShootPose.heading()))
         }
 
         return pathList
@@ -364,7 +374,6 @@ class PedroPaths {
     fun createOrthogonalParkPath(
         fromPose: Pose,
         isBlueAlliance: Boolean = false,
-        isOppositeAuto: Boolean = false,
         useTopHalf: Boolean = false
     ): List<Path> {
         val pathList = mutableListOf<Path>()
@@ -376,39 +385,46 @@ class PedroPaths {
         }
         val targetHeadingRad = parkPose.heading()
 
-        val corridorX = if (isBlueAlliance) 108.0 else 36.0
+        val corridorX = if (isBlueAlliance) 101.25 else 42.75
         val targetParkY = parkPose.y()
 
+        // Dog-leg safety to clear Flower 1 & Flower 3 when departing a shoot position
+        val safeFromY = if (fromPose.y() < 30.0) 30.0 else if (fromPose.y() > 114.0) 114.0 else fromPose.y()
+        var currentP = fromPose
+
+        // Step 0: Move vertically to safe Y depth first if deep in a pocket
+        if (Math.abs(currentP.y() - safeFromY) > 1.0) {
+            val pSafe = poseFactory.of(currentP.x(), safeFromY, Math.toDegrees(startHeadingRad))
+            pathList.add(Paths.line(currentP, pSafe).constant(startHeadingRad))
+            currentP = pSafe
+        }
+
         // Step 1: Strafe to safe corridor X while maintaining initial heading
-        // Only trigger this if we are significantly off the route line
-        val p1 = poseFactory.of(corridorX, fromPose.y(), Math.toDegrees(startHeadingRad))
-        if (Math.abs(fromPose.x() - corridorX) > 1.0) {
-            pathList.add(Paths.line(fromPose, p1).constant(startHeadingRad))
+        val p1 = poseFactory.of(corridorX, currentP.y(), Math.toDegrees(startHeadingRad))
+        if (Math.abs(currentP.x() - corridorX) > 1.0) {
+            pathList.add(Paths.line(currentP, p1).constant(startHeadingRad))
+            currentP = p1
         }
 
-        // Step 2: Drive vertically along corridor to target park Y, turning to the right-angle target heading
-        val startForStep2 = if (pathList.isNotEmpty()) p1 else fromPose
-        val currentHeadingAfterStep1 = startForStep2.heading()
-        val p2 = poseFactory.of(corridorX, targetParkY, Math.toDegrees(targetHeadingRad))
-        if (Math.abs(startForStep2.y() - targetParkY) > 1.0) {
-            if (Math.abs(currentHeadingAfterStep1 - targetHeadingRad) > 1e-3) {
-                pathList.add(Paths.line(startForStep2, p2).linear(currentHeadingAfterStep1, targetHeadingRad))
-            } else {
-                pathList.add(Paths.line(startForStep2, p2).constant(targetHeadingRad))
-            }
+        // Step 2: Drive vertically along corridor to target park Y
+        val p2 = poseFactory.of(corridorX, targetParkY, Math.toDegrees(startHeadingRad))
+        if (Math.abs(currentP.y() - targetParkY) > 1.0) {
+            pathList.add(Paths.line(currentP, p2).constant(startHeadingRad))
+            currentP = p2
         }
 
-        // Step 3: Slide horizontally into final park tile at the right-angle target heading
-        // Only trigger if we actually need to change X
-        val startForStep3 = if (Math.abs(startForStep2.y() - targetParkY) > 1.0) p2 else startForStep2
-        val currentHeadingAfterStep2 = startForStep3.heading()
-        if (Math.abs(startForStep3.x() - parkPose.x()) > 1.0) {
-            if (Math.abs(currentHeadingAfterStep2 - targetHeadingRad) > 1e-3) {
-                pathList.add(Paths.line(startForStep3, parkPose).linear(currentHeadingAfterStep2, targetHeadingRad))
-            } else {
-                pathList.add(Paths.line(startForStep3, parkPose).constant(targetHeadingRad))
-            }
+        // Step 3: Turn in place (or smooth turn) to final park heading
+        val p3 = poseFactory.of(corridorX, targetParkY, Math.toDegrees(targetHeadingRad))
+        if (Math.abs(startHeadingRad - targetHeadingRad) > 1e-3) {
+            pathList.add(Paths.line(currentP, p3).linear(startHeadingRad, targetHeadingRad))
+            currentP = p3
         }
+
+        // Step 4: Slide horizontally into final park tile
+        if (Math.abs(currentP.x() - parkPose.x()) > 1.0) {
+            pathList.add(Paths.line(currentP, parkPose).constant(targetHeadingRad))
+        }
+        
         return pathList
     }
 }

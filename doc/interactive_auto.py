@@ -157,7 +157,10 @@ class ProposalApp:
         self.scrubber.pack(fill='x', padx=10)
 
         btn_play = ttk.Button(right_panel, text="Play / Pause", command=self.toggle_play)
-        btn_play.pack(pady=20)
+        btn_play.pack(pady=10)
+
+        btn_export = ttk.Button(right_panel, text="Export Trace (Debug)", command=self.export_trace)
+        btn_export.pack(pady=10)
 
     def on_scrub(self, val):
         self.animating = False
@@ -169,26 +172,51 @@ class ProposalApp:
         self.animating = not self.animating
         if self.animating: self.play_loop()
 
+    def export_trace(self):
+        import csv
+        filename = "doc/auto_trace_debug.csv"
+        with open(filename, mode='w', newline='') as file:
+            writer = csv.writer(file)
+            writer.writerow(["Frame", "Action", "Center_X", "Center_Y", "Heading_Deg", "FL_X", "FL_Y", "FR_X", "FR_Y", "BR_X", "BR_Y", "BL_X", "BL_Y"])
+
+            hw = 17.5 / 2.0
+            hl = 17.0 / 2.0
+
+            for i, f in enumerate(self.frames_data):
+                cx, cy, heading, action = f
+                rad = math.radians(heading)
+                cos_h, sin_h = math.cos(rad), math.sin(rad)
+
+                pts = []
+                for dx, dy in [(hl, -hw), (hl, hw), (-hl, hw), (-hl, -hw)]:
+                    rx = cx + dx * cos_h - dy * sin_h
+                    ry = cy + dx * sin_h + dy * cos_h
+                    pts.extend([rx, ry])
+
+                writer.writerow([i, action, cx, cy, heading] + pts)
+
+        print(f"Trace successfully exported to {filename}. You can now run a collision check script against it.")
+
     # --- MATH LOGIC ABSTRACTION ---
     def get_start_pose(self, shoot_type, side):
         is_blue = self.v_al.get() == 'BLUE'
         is_aud = side == 'AUDIENCE'
         if not is_blue:
-            if is_aud: return (63, 14, 90) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90)
-            else: return (63, 130, 270) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270)
+            if is_aud: return (63, 8.5, 90) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90)
+            else: return (63, 135.5, 270) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270)
         else:
-            if is_aud: return (81, 14, 90) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 90)
-            else: return (89, 130, 270) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 270)
+            if is_aud: return (81, 8.5, 90) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 90)
+            else: return (81, 135.5, 270) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 270)
 
     def get_shoot_pose(self, shoot_type, side):
         is_blue = self.v_al.get() == 'BLUE'
         is_aud = side == 'AUDIENCE'
         if not is_blue:
-            if is_aud: return (63, 14, 90) if shoot_type == 'STRAIGHT' else (32.75, 24, 55.5)
-            else: return (63, 130, 270) if shoot_type == 'STRAIGHT' else (32.75, 120, 304.5)
+            if is_aud: return (63, 14.0, 90) if shoot_type == 'STRAIGHT' else (32.75, 24, 55.5)
+            else: return (63, 130.0, 270) if shoot_type == 'STRAIGHT' else (32.75, 120, 304.5)
         else:
-            if is_aud: return (81, 135, 270) if shoot_type == 'STRAIGHT' else (111.25, 24, 124.5)
-            else: return (89, 14, 90) if shoot_type == 'STRAIGHT' else (111.25, 120, 235.5)
+            if is_aud: return (81, 14.0, 90) if shoot_type == 'STRAIGHT' else (111.25, 24, 124.5)
+            else: return (81, 130.0, 270) if shoot_type == 'STRAIGHT' else (111.25, 120, 235.5)
 
     def get_route_x(self, route, side):
         is_blue = self.v_al.get() == 'BLUE'
@@ -250,18 +278,35 @@ class ProposalApp:
                 # Custom Garden routing matching UniversalAutoOpMode
                 if current_pose[0] < 72: # Red
                     p1 = (current_pose[0], 36.0, 90)
-                    p2 = (36.0, 36.0, 270)
+                    p2 = (42.75, 36.0, 270)
                 else: # Blue
                     p1 = (current_pose[0], 108.0, 270)
-                    p2 = (108.0, 108.0, 90)
+                    p2 = (101.25, 108.0, 90)
 
                 kf.extend(self.lerp(current_pose, p1, 10, 'MOVE'))
                 kf.extend(self.lerp(p1, p2, 10, 'MOVE'))
                 kf.extend(self.lerp(p2, tgt_pose, 10, 'MOVE'))
             else:
-                kf.extend(self.lerp(current_pose, (rx, current_pose[1], current_pose[2]), 5, 'MOVE'))
-                kf.extend(self.lerp((rx, current_pose[1], current_pose[2]), (rx, tgt_pose[1], tgt_pose[2]), 10, 'MOVE'))
-                kf.extend(self.lerp((rx, tgt_pose[1], tgt_pose[2]), tgt_pose, 5, 'MOVE'))
+                # Dog-leg routing matching UniversalAutoOpMode generateSegment
+                safe_fy = current_pose[1]
+                if safe_fy < 30.0: safe_fy = 30.0
+                elif safe_fy > 114.0: safe_fy = 114.0
+
+                safe_ty = tgt_pose[1]
+                if safe_ty < 30.0: safe_ty = 30.0
+                elif safe_ty > 114.0: safe_ty = 114.0
+
+                if safe_fy != current_pose[1]:
+                    kf.extend(self.lerp(current_pose, (current_pose[0], safe_fy, current_pose[2]), 5, 'MOVE'))
+
+                kf.extend(self.lerp((current_pose[0], safe_fy, current_pose[2]), (rx, safe_fy, current_pose[2]), 5, 'MOVE'))
+                kf.extend(self.lerp((rx, safe_fy, current_pose[2]), (rx, safe_ty, tgt_pose[2]), 10, 'MOVE'))
+
+                if safe_ty != tgt_pose[1]:
+                    kf.extend(self.lerp((rx, safe_ty, tgt_pose[2]), (tgt_pose[0], safe_ty, tgt_pose[2]), 5, 'MOVE'))
+                    kf.extend(self.lerp((tgt_pose[0], safe_ty, tgt_pose[2]), tgt_pose, 5, 'MOVE'))
+                else:
+                    kf.extend(self.lerp((rx, safe_ty, tgt_pose[2]), tgt_pose, 5, 'MOVE'))
 
             # Intake / Scoop
             if target == 'GARDEN':
@@ -275,19 +320,62 @@ class ProposalApp:
 
             # Return & Shoot
             if target == 'GARDEN':
+                safe_y = next_shoot[1]
+                if safe_y < 30.0: safe_y = 30.0
+                elif safe_y > 114.0: safe_y = 114.0
+
+                safe_curr_y = tgt_pose[1]
+                if safe_curr_y < 30.0: safe_curr_y = 30.0
+                elif safe_curr_y > 114.0: safe_curr_y = 114.0
+
+                # To maintain > 12" clearance from flowers, use Corridor X for opposite side traverses
+                return_rx = 42.75 if next_shoot[0] < 72.0 else 101.25
+
+                if safe_curr_y != tgt_pose[1]:
+                    kf.extend(self.lerp(tgt_pose, (tgt_pose[0], safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
+
                 if next_shoot[0] < 72: # Red
-                    p1 = (36.0, 36.0, 270)
-                    p2 = (36.0, next_shoot[1], 270)
+                    p1 = (42.75, safe_curr_y, 270)
                 else: # Blue
-                    p1 = (108.0, 108.0, 90)
-                    p2 = (108.0, next_shoot[1], 90)
-                kf.extend(self.lerp(tgt_pose, p1, 10, 'MOVE'))
-                kf.extend(self.lerp(p1, p2, 10, 'MOVE'))
-                kf.extend(self.lerp(p2, next_shoot, 10, 'MOVE'))
+                    p1 = (101.25, safe_curr_y, 90)
+
+                kf.extend(self.lerp((tgt_pose[0], safe_curr_y, tgt_pose[2]), p1, 5, 'MOVE'))
+
+                # IMPORTANT DOG LEG FIX: Drive to the safe Y FIRST on the corridor before dropping in X!
+                kf.extend(self.lerp(p1, (return_rx, safe_y, p1[2]), 10, 'MOVE'))
+
+                # THEN strafe horizontally at safe_y, and drop into the pocket vertically
+                if safe_y != next_shoot[1]:
+                    kf.extend(self.lerp((return_rx, safe_y, p2[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
+                    kf.extend(self.lerp((next_shoot[0], safe_y, next_shoot[2]), next_shoot, 5, 'MOVE'))
+                else:
+                    kf.extend(self.lerp((return_rx, safe_y, p2[2]), (next_shoot[0], safe_y, next_shoot[2]), 10, 'MOVE'))
             else:
-                kf.extend(self.lerp(tgt_pose, (rx, tgt_pose[1], tgt_pose[2]), 5, 'MOVE'))
-                kf.extend(self.lerp((rx, tgt_pose[1], tgt_pose[2]), (rx, next_shoot[1], next_shoot[2]), 10, 'MOVE'))
-                kf.extend(self.lerp((rx, next_shoot[1], next_shoot[2]), next_shoot, 5, 'MOVE'))
+                return_rx = 42.75 if next_shoot[0] < 72.0 else 101.25
+                safe_y = next_shoot[1]
+                if safe_y < 30.0: safe_y = 30.0
+                elif safe_y > 114.0: safe_y = 114.0
+
+                safe_curr_y = tgt_pose[1]
+                if safe_curr_y < 30.0: safe_curr_y = 30.0
+                elif safe_curr_y > 114.0: safe_curr_y = 114.0
+
+                if safe_curr_y != tgt_pose[1]:
+                    kf.extend(self.lerp(tgt_pose, (tgt_pose[0], safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
+
+                kf.extend(self.lerp((tgt_pose[0], safe_curr_y, tgt_pose[2]), (return_rx, safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
+
+                # IMPORTANT DOG LEG FIX: Drive to the safe Y FIRST on the corridor before dropping in X!
+                kf.extend(self.lerp((return_rx, safe_curr_y, tgt_pose[2]), (return_rx, safe_y, tgt_pose[2]), 10, 'MOVE'))
+                kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (return_rx, safe_y, next_shoot[2]), 5, 'MOVE'))
+
+                if safe_y != next_shoot[1]:
+                    # FIRST strafe horizontally to target X at the safe Y coordinate
+                    kf.extend(self.lerp((return_rx, safe_y, next_shoot[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
+                    # THEN drop down vertically into the target Y coordinate
+                    kf.extend(self.lerp((next_shoot[0], safe_y, next_shoot[2]), next_shoot, 5, 'MOVE'))
+                else:
+                    kf.extend(self.lerp((return_rx, safe_y, next_shoot[2]), next_shoot, 10, 'MOVE'))
 
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'CAMERA_{i}') for i in range(5)])
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'SHOOT_{i}') for i in range(15)])
@@ -306,12 +394,24 @@ class ProposalApp:
             px = 18.0 if not is_blue else 126.0
             ptheta = 270 if is_blue else 90
 
-            kf.extend(self.lerp(current_pose, (prx, current_pose[1], current_pose[2]), 5, 'MOVE'))
-            kf.extend(self.lerp((prx, current_pose[1], current_pose[2]), (prx, ty, current_pose[2]), 10, 'MOVE'))
-            kf.extend(self.lerp((prx, ty, current_pose[2]), (px, ty, ptheta), 8, 'MOVE'))
+            # Dog-leg for Park to avoid Flower 1/3
+            safe_py = current_pose[1]
+            if safe_py < 30.0: safe_py = 30.0
+            elif safe_py > 114.0: safe_py = 114.0
+
+            if safe_py != current_pose[1]:
+                kf.extend(self.lerp(current_pose, (current_pose[0], safe_py, current_pose[2]), 5, 'MOVE'))
+
+            kf.extend(self.lerp((current_pose[0], safe_py, current_pose[2]), (prx, safe_py, current_pose[2]), 5, 'MOVE'))
+            kf.extend(self.lerp((prx, safe_py, current_pose[2]), (prx, ty, current_pose[2]), 10, 'MOVE'))
+            kf.extend(self.lerp((prx, ty, current_pose[2]), (prx, ty, ptheta), 5, 'MOVE'))
+            kf.extend(self.lerp((prx, ty, ptheta), (px, ty, ptheta), 8, 'MOVE'))
             kf.extend([(px, ty, ptheta, 'PARK')]*15)
 
         return kf
+
+    def get_frames_data(self):
+        return self.generate_keyframes()
 
     def update_path(self):
         self.frames_data = self.generate_keyframes()

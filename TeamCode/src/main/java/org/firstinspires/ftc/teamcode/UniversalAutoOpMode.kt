@@ -78,8 +78,8 @@ class UniversalAutoOpMode : NextOpMode() {
             if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 8.5, 90.0)
             else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 135.5, 270.0)
         } else {
-            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 135.5, 90.0)
-            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 89.0 else 111.25, 8.5, 270.0)
+            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 8.5, 90.0)
+            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 135.5, 270.0)
         }
     }
 
@@ -90,15 +90,22 @@ class UniversalAutoOpMode : NextOpMode() {
             if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 14.0, 90.0) else poseFactory.of(32.75, 24.0, 55.5)
             else if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 130.0, 270.0) else poseFactory.of(32.75, 120.0, 304.5)
         } else {
-            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 135.0, 270.0) else poseFactory.of(111.25, 24.0, 124.5)
-            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(89.0, 14.0, 90.0) else poseFactory.of(111.25, 120.0, 235.5)
+            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 14.0, 90.0) else poseFactory.of(111.25, 24.0, 124.5)
+            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 130.0, 270.0) else poseFactory.of(111.25, 120.0, 235.5)
         }
     }
 
     private fun getRouteX(route: TraverseRoute): Double {
         val isBlue = config.alliance == AllianceColor.BLUE
         if (route == TraverseRoute.CENTER) return 72.0
-        return if (!isBlue) 36.0 else 108.0
+        // Route through safe corridors:
+        // Robot is 17.5" wide (8.75" half-width).
+        // Flowers protrude 4.9" into the field from the tile walls (Tile walls are at X=24 and X=120)
+        // Red flower boundary extends to X=24 + 4.9 = 28.9. 
+        // We want 10" clearance from the wall (which gives ~5.1" clearance from the flower tip)
+        // X = 24 (wall) + 10 (clearance) + 8.75 (half width) = 42.75 for Red
+        // X = 120 (wall) - 10 (clearance) - 8.75 (half width) = 101.25 for Blue
+        return if (!isBlue) 42.75 else 101.25
     }
 
     override fun onInit() {
@@ -255,9 +262,17 @@ class UniversalAutoOpMode : NextOpMode() {
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = config.startSide == StartSide.AUDIENCE
         val startTileStr = if (!isBlue) {
-            if (isAud) "Tile 1" else "Tile 31"
+            if (isAud) {
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 1 (Angled)" else "Tile 3 (Straight)"
+            } else {
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 31 (Angled)" else "Tile 33 (Straight)"
+            }
         } else {
-            if (isAud) "Tile 6" else "Tile 36"
+            if (isAud) {
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 6 (Angled)" else "Tile 4 (Straight)"
+            } else {
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 36 (Angled)" else "Tile 34 (Straight)"
+            }
         }
         telemetry.addLine("Start Position: $startTileStr")
 
@@ -284,32 +299,60 @@ class UniversalAutoOpMode : NextOpMode() {
         val startHeading = from.heading()
         val targetHeading = to.heading()
         
-        val p1 = poseFactory.of(rx, from.y(), Math.toDegrees(startHeading))
-        val p2 = poseFactory.of(rx, to.y(), Math.toDegrees(targetHeading))
+        // --- Dog-Leg Logic to clear Flower 1 & 3 during final strafe ---
+        // If the start or target is close to the Audience Wall (Y < 24) or Far Wall (Y > 120), 
+        // we first traverse the safe corridor down to a safe Y=24 (or Y=120) "dog-leg" waypoint,
+        // THEN strafe horizontally into the final tight Y coordinate to avoid clipping the flowers.
+        // We use Y=30 and Y=114 here as the absolutely safe crossing planes!
+        val safeFromY = when {
+            from.y() < 30.0 -> 30.0
+            from.y() > 114.0 -> 114.0
+            else -> from.y()
+        }
+        val safeTargetY = when {
+            to.y() < 30.0 -> 30.0
+            to.y() > 114.0 -> 114.0
+            else -> to.y()
+        }
         
         val pList = mutableListOf<Path>()
+        var currentP = from
         
-        // 1. Move to the route X coordinate (maintaining start heading)
-        // Only trigger this if we are significantly off the route line
-        if (Math.abs(from.x() - rx) > 1.0) {
-            pList.add(Paths.line(from, p1).constant(startHeading))
+        // 0. If starting at a dangerous depth, move vertically to safe depth first!
+        if (Math.abs(from.y() - safeFromY) > 1.0) {
+            val pSafe = poseFactory.of(from.x(), safeFromY, Math.toDegrees(startHeading))
+            pList.add(Paths.line(currentP, pSafe).constant(startHeading))
+            currentP = pSafe
         }
         
-        // 2. Drive vertically to the target Y coordinate (turning to target heading simultaneously)
-        val step2Start = if (pList.isNotEmpty()) p1 else from
-        if (Math.abs(step2Start.y() - to.y()) > 1.0) {
+        // 1. Move horizontally to the safe route X coordinate
+        val p1 = poseFactory.of(rx, currentP.y(), Math.toDegrees(startHeading))
+        if (Math.abs(currentP.x() - rx) > 1.0) {
+            pList.add(Paths.line(currentP, p1).constant(startHeading))
+            currentP = p1
+        }
+        
+        // 2. Drive vertically along corridor to the SAFE target Y coordinate (turn to target heading)
+        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(targetHeading))
+        if (Math.abs(currentP.y() - safeTargetY) > 1.0) {
             if (Math.abs(startHeading - targetHeading) > 1e-3) {
-                pList.add(Paths.line(step2Start, p2).linear(startHeading, targetHeading))
+                pList.add(Paths.line(currentP, p2).linear(startHeading, targetHeading))
             } else {
-                pList.add(Paths.line(step2Start, p2).constant(targetHeading))
+                pList.add(Paths.line(currentP, p2).constant(targetHeading))
             }
+            currentP = p2
+        }
+
+        // 3. Move horizontally from the corridor to the final target X coordinate
+        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(targetHeading))
+        if (Math.abs(currentP.x() - to.x()) > 1.0) {
+            pList.add(Paths.line(currentP, p3).constant(targetHeading))
+            currentP = p3
         }
         
-        // 3. Move from route X coordinate horizontally to target X coordinate
-        // Only trigger if we actually need to change X
-        val step3Start = if (Math.abs(step2Start.y() - to.y()) > 1.0) p2 else step2Start
-        if (Math.abs(step3Start.x() - to.x()) > 1.0) {
-            pList.add(Paths.line(step3Start, to).constant(targetHeading))
+        // 4. Drop down vertically to the final tight Y coordinate (dog-leg) if it was protected
+        if (Math.abs(currentP.y() - to.y()) > 1.0) {
+            pList.add(Paths.line(currentP, to).constant(targetHeading))
         }
         
         return pList
