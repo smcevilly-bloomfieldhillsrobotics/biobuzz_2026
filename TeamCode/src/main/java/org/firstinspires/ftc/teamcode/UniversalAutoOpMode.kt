@@ -448,7 +448,7 @@ class UniversalAutoOpMode : NextOpMode() {
             // Return to Shoot
             routine.add(instant { currentStep = "C$cycleNum: Returning to Shoot Position..." })
             if (cycleConfig.target == PickupTarget.GARDEN) {
-                val backPaths = paths.originCornerToShootPaths(nextShoot)
+                val backPaths = paths.originCornerToShootPaths(nextShoot, cycleConfig.route)
                 routine.addAll(backPaths.map { followPath(follower, it) })
             } else {
                 // Ensure the robot is fully stopped from backing out before starting the large segment turn

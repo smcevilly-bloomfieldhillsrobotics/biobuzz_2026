@@ -201,27 +201,28 @@ class PedroPaths {
         return pathList
     }
 
-    fun originCornerToShootPaths(targetShootPose: Pose): List<Path> {
+    fun originCornerToShootPaths(targetShootPose: Pose, route: TraverseRoute): List<Path> {
         val pathList = mutableListOf<Path>()
         val isBlue = targetShootPose.x() > 72.0
 
         // Safe boundaries for pulling out horizontally (Dog-Leg) to avoid Flower 1/3 clipping
         val safeY = if (targetShootPose.y() < 30.0) 30.0 else if (targetShootPose.y() > 114.0) 114.0 else targetShootPose.y()
+        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 101.25 else 42.75)
 
         if (!isBlue) {
-            // RED: pull out to safe corridor (X=42.75, Y=36.0), drive to target Y, then strafe West to target
-            val p1 = poseFactory.of(42.75, 36.0, 270.0)
-            val p2 = poseFactory.of(42.75, safeY, 270.0)
+            // RED: pull out to safe corridor/center, drive to target Y, then strafe West to target
+            val p1 = poseFactory.of(rx, 36.0, 270.0)
+            val p2 = poseFactory.of(rx, safeY, 270.0)
             val p3 = poseFactory.of(targetShootPose.x(), safeY, 270.0)
             pathList.add(Paths.line(originCornerPose, p1).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p1, p2).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p2, p3).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p3, targetShootPose).linear(Math.toRadians(270.0), targetShootPose.heading()))
         } else {
-            // BLUE: pull out to safe corridor (X=101.25, Y=108.0), drive to safe target Y, then strafe East
+            // BLUE: pull out to safe corridor/center, drive to safe target Y, then strafe East
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            val p1 = poseFactory.of(101.25, 108.0, 90.0)
-            val p2 = poseFactory.of(101.25, safeY, 90.0)
+            val p1 = poseFactory.of(rx, 108.0, 90.0)
+            val p2 = poseFactory.of(rx, safeY, 90.0)
             val p3 = poseFactory.of(targetShootPose.x(), safeY, 90.0)
             pathList.add(Paths.line(blueCorner, p1).constant(Math.toRadians(90.0)))
             pathList.add(Paths.line(p1, p2).constant(Math.toRadians(90.0)))

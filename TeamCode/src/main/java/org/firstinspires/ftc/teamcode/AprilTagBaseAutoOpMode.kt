@@ -236,7 +236,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                     if (isOppositeStart) {
                         val shootPose = follower.pose()
                         val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
-                        val backToShootPaths = paths.originCornerToShootPaths(shootPose).map { followPath(follower, it) }
+                        val backToShootPaths = paths.originCornerToShootPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
 
                         series(
                             // 1. Initial Launch Sequence (fixed TARGET_VELOCITY)
