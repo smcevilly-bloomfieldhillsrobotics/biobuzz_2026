@@ -121,8 +121,8 @@ def gen_routing_map():
         d_overlay.line([(top_x, top_y), (bot_x, bot_y)], fill=color, width=4)
         d_overlay.text((top_x+10, top_y+20), label, fill=color, font=font)
 
-    draw_route(42.75, '#ff5252', "Red CORRIDOR (X=42.75)")
-    draw_route(101.25, '#42a5f5', "Blue CORRIDOR (X=101.25)")
+    draw_route(26.5, '#ff5252', "Red CORRIDOR (X=26.5)")
+    draw_route(117.5, '#42a5f5', "Blue CORRIDOR (X=117.5)")
     draw_route(72.0, '#ffee58', "CENTER Route (X=72.0)")
 
     # Draw dog-leg zones
@@ -302,17 +302,24 @@ def generate_pdf():
         "Red starts on the Left, Blue starts on the Right.",
         "",
         "ALIGNMENT RULES:",
-        " - Audience Side: Back bumper flush against the Audience wall (bottom).",
-        " - Far Side: Back bumper flush against the Far wall (top).",
+        " - Audience Side: Back bumper perfectly flush against the Audience wall (Y=8.5).",
+        " - Far Side: Back bumper perfectly flush against the Far wall (Y=135.5).",
         " - Straight: Robot sits straddling the middle tile seams (Tile 3/4 or 33/34).",
         " - Angled: Robot sits completely flush into the absolute corners.",
         "     * Left chassis edge flush against X=24 (Red).",
-        "     * Right chassis edge flush against X=120 (Blue)."
+        "     * Right chassis edge flush against X=120 (Blue).",
+        "",
+        "HEADING RULES:",
+        " - ALL Audience starts are strictly 90° (facing into the field).",
+        " - ALL Far Side starts are strictly 270° (facing into the field)."
     ], f_starts)
 
     add_page("3. Safe Routing & Dog-Leg Maneuvers", [
         "To prevent hitting the wall-mounted flowers during travel, the robot uses",
-        "strict Safe Corridors (X=42.75 for Red, X=101.25 for Blue, X=72 for Center).",
+        "strict Safe Corridors (X=26.5 for Red, X=117.5 for Blue, X=72 for Center).",
+        "These corridors are calculated to thread the gap between the metal submersible",
+        "frames (X=48 and X=96) and the wall flowers (X=5 and X=139) giving exactly",
+        "12+ inches of clearance on both sides.",
         "",
         "DOG-LEG MANEUVERS:",
         "When entering or exiting a tight pocket near a wall (like the Straight shooting",
@@ -322,7 +329,8 @@ def generate_pdf():
         " 1. Driving vertically down the safe corridor until it reaches the safe boundary.",
         " 2. Strafing horizontally (X-axis) into the target column.",
         " 3. Dropping vertically (Y-axis) down into the pocket.",
-        " 4. This 'stair-step' avoids all diagonal collisions."
+        " 4. ROTATION is completely deferred until the final drop-down to prevent",
+        "    diagonal corner clipping in the tight corridors."
     ], f_dogleg)
 
     add_page("4. Shooting Positions & Clearances", [

@@ -373,14 +373,17 @@ class UniversalAutoOpMode : NextOpMode() {
         
         // 4. Drop down vertically to the final tight Y coordinate (dog-leg) if it was protected
         // BUT ALSO ROTATE TO TARGET HEADING DURING THIS FINAL DROP
+        // Note: The user requested that the robot ONLY rotates when stationary to avoid spinning diagonal clipping.
+        // Therefore, we drop vertically while maintaining startHeading, and then rotate in place at the very end.
+        val p4 = poseFactory.of(to.x(), to.y(), Math.toDegrees(startHeading))
         if (Math.abs(currentP.y() - to.y()) > 1.0) {
-            if (Math.abs(startHeading - targetHeading) > 1e-3) {
-                pList.add(Paths.line(currentP, to).linear(startHeading, targetHeading))
-            } else {
-                pList.add(Paths.line(currentP, to).constant(targetHeading))
-            }
-        } else if (Math.abs(startHeading - targetHeading) > 1e-3) {
-            // Edge case: if we are already at the target Y, just rotate in place.
+            pList.add(Paths.line(currentP, p4).constant(startHeading))
+            currentP = p4
+        }
+        
+        // 5. Final stationary point turn to target heading
+        if (Math.abs(startHeading - targetHeading) > 1e-3) {
+            // A zero-length linear path in PedroPathing executes as a pure point turn.
             pList.add(Paths.line(currentP, to).linear(startHeading, targetHeading))
         }
         

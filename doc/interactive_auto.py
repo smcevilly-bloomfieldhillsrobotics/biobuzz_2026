@@ -370,7 +370,13 @@ class ProposalApp:
         kf.append((c1_start[0], c1_start[1], c1_start[2], 'MOVE'))
 
         if c1_start != c1_shoot:
-            kf.extend(self.lerp(c1_start, c1_shoot, 15, 'MOVE'))
+            if c1_start[2] != c1_shoot[2]:
+                # If heading changes (Angled shot), move to Y=24/120 first keeping heading, THEN rotate to shoot
+                y_intermediate = 24.0 if c1_start[1] < 72.0 else 120.0
+                kf.extend(self.lerp(c1_start, (c1_start[0], y_intermediate, c1_start[2]), 10, 'MOVE'))
+                kf.extend(self.lerp((c1_start[0], y_intermediate, c1_start[2]), c1_shoot, 5, 'MOVE'))
+            else:
+                kf.extend(self.lerp(c1_start, c1_shoot, 15, 'MOVE'))
 
         kf.extend([(c1_shoot[0], c1_shoot[1], c1_shoot[2], f'CAMERA_{i}') for i in range(5)])
         kf.extend([(c1_shoot[0], c1_shoot[1], c1_shoot[2], f'SHOOT_{i}') for i in range(15)])
@@ -397,18 +403,19 @@ class ProposalApp:
             if target == 'GARDEN':
                 # Custom Garden routing matching UniversalAutoOpMode (shootToOriginCornerPaths)
                 if current_pose[0] < 72: # Red
-                    p1 = (current_pose[0], 36.0, 90)
-                    p2 = (rx, 36.0, 270)
-                    p3 = (10.5, 36.0, 270)
+                    p1 = (current_pose[0], 36.0, current_pose[2])
+                    p2 = (rx, 36.0, current_pose[2])
+                    p3 = (10.5, 36.0, current_pose[2])
                 else: # Blue
-                    p1 = (current_pose[0], 108.0, 270)
-                    p2 = (rx, 108.0, 90)
-                    p3 = (133.5, 108.0, 90)
+                    p1 = (current_pose[0], 108.0, current_pose[2])
+                    p2 = (rx, 108.0, current_pose[2])
+                    p3 = (133.5, 108.0, current_pose[2])
 
                 kf.extend(self.lerp(current_pose, p1, 10, 'MOVE'))
                 kf.extend(self.lerp(p1, p2, 10, 'MOVE'))
                 kf.extend(self.lerp(p2, p3, 10, 'MOVE'))
-                kf.extend(self.lerp(p3, tgt_pose, 10, 'MOVE'))
+                kf.extend(self.lerp(p3, (tgt_pose[0], tgt_pose[1], current_pose[2]), 5, 'MOVE'))
+                kf.extend(self.lerp((tgt_pose[0], tgt_pose[1], current_pose[2]), tgt_pose, 5, 'MOVE'))
             else:
                 # Dog-leg routing matching UniversalAutoOpMode generateSegment
                 safe_fy = get_safe_y(current_pose[1])
@@ -423,10 +430,13 @@ class ProposalApp:
                 if safe_ty != tgt_pose[1]:
                     # Keep heading during X move
                     kf.extend(self.lerp((rx, safe_ty, current_pose[2]), (tgt_pose[0], safe_ty, current_pose[2]), 5, 'MOVE'))
-                    # Rotate during final drop
-                    kf.extend(self.lerp((tgt_pose[0], safe_ty, current_pose[2]), tgt_pose, 5, 'MOVE'))
+                    # Drop vertically while keeping heading
+                    kf.extend(self.lerp((tgt_pose[0], safe_ty, current_pose[2]), (tgt_pose[0], tgt_pose[1], current_pose[2]), 5, 'MOVE'))
+                    # Rotate at the end
+                    kf.extend(self.lerp((tgt_pose[0], tgt_pose[1], current_pose[2]), tgt_pose, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((rx, safe_ty, current_pose[2]), tgt_pose, 5, 'MOVE'))
+                    kf.extend(self.lerp((rx, safe_ty, current_pose[2]), (tgt_pose[0], tgt_pose[1], current_pose[2]), 5, 'MOVE'))
+                    kf.extend(self.lerp((tgt_pose[0], tgt_pose[1], current_pose[2]), tgt_pose, 5, 'MOVE'))
 
             # Intake / Scoop
             if target == 'GARDEN':
@@ -461,10 +471,15 @@ class ProposalApp:
 
                 # THEN strafe horizontally at safe_y, and drop into the pocket vertically
                 if safe_y != next_shoot[1]:
-                    kf.extend(self.lerp((return_rx, safe_y, p1[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
-                    kf.extend(self.lerp((next_shoot[0], safe_y, next_shoot[2]), next_shoot, 5, 'MOVE'))
+                    # FIRST strafe horizontally to target X at the safe Y coordinate (KEEP START HEADING!)
+                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (next_shoot[0], safe_y, tgt_pose[2]), 5, 'MOVE'))
+                    # THEN drop down vertically into the target Y coordinate (KEEP START HEADING!)
+                    kf.extend(self.lerp((next_shoot[0], safe_y, tgt_pose[2]), (next_shoot[0], next_shoot[1], tgt_pose[2]), 5, 'MOVE'))
+                    # ROTATE AT END
+                    kf.extend(self.lerp((next_shoot[0], next_shoot[1], tgt_pose[2]), next_shoot, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((return_rx, safe_y, p1[2]), (next_shoot[0], safe_y, next_shoot[2]), 10, 'MOVE'))
+                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (next_shoot[0], next_shoot[1], tgt_pose[2]), 10, 'MOVE'))
+                    kf.extend(self.lerp((next_shoot[0], next_shoot[1], tgt_pose[2]), next_shoot, 5, 'MOVE'))
             else:
                 return_rx = 26.5 if next_shoot[0] < 72.0 else 117.5
                 safe_y = get_safe_y(next_shoot[1])
@@ -481,10 +496,13 @@ class ProposalApp:
                 if safe_y != next_shoot[1]:
                     # FIRST strafe horizontally to target X at the safe Y coordinate (KEEP START HEADING!)
                     kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (next_shoot[0], safe_y, tgt_pose[2]), 5, 'MOVE'))
-                    # THEN drop down vertically into the target Y coordinate (AND ROTATE TO TARGET HEADING)
-                    kf.extend(self.lerp((next_shoot[0], safe_y, tgt_pose[2]), next_shoot, 5, 'MOVE'))
+                    # THEN drop down vertically into the target Y coordinate (KEEP START HEADING!)
+                    kf.extend(self.lerp((next_shoot[0], safe_y, tgt_pose[2]), (next_shoot[0], next_shoot[1], tgt_pose[2]), 5, 'MOVE'))
+                    # ROTATE AT END
+                    kf.extend(self.lerp((next_shoot[0], next_shoot[1], tgt_pose[2]), next_shoot, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), next_shoot, 10, 'MOVE'))
+                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (next_shoot[0], next_shoot[1], tgt_pose[2]), 10, 'MOVE'))
+                    kf.extend(self.lerp((next_shoot[0], next_shoot[1], tgt_pose[2]), next_shoot, 5, 'MOVE'))
 
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'CAMERA_{i}') for i in range(5)])
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'SHOOT_{i}') for i in range(15)])
