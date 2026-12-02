@@ -1,0 +1,93 @@
+package org.firstinspires.ftc.teamcode
+
+import android.content.Context
+import org.firstinspires.ftc.robotcore.internal.system.AppUtil
+import org.json.JSONObject
+import java.io.File
+
+object AutoConfigManager {
+    private const val PREFS_NAME = "BioBuzzAutoConfig"
+    private const val JSON_FILE_NAME = "auto_config.json"
+    
+    fun saveConfig(config: AutoConfig) {
+        val prefs = AppUtil.getDefContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        
+        editor.putString("alliance", config.alliance.name)
+        editor.putString("startSide", config.startSide.name)
+        editor.putInt("startDelay", config.startDelay)
+        editor.putString("c1Shoot", config.c1Shoot.name)
+        
+        editor.putString("cycle2_target", config.cycle2.target.name)
+        editor.putString("cycle2_shootPos", config.cycle2.shootPos.name)
+        
+        editor.putString("cycle3_target", config.cycle3.target.name)
+        editor.putString("cycle3_shootPos", config.cycle3.shootPos.name)
+        
+        editor.putBoolean("strictAprilTag", config.strictAprilTag)
+        editor.putString("parkTarget", config.parkTarget.name)
+        
+        editor.apply()
+    }
+    
+    private fun importJsonIfPresent(config: AutoConfig) {
+        val file = File(AppUtil.FIRST_FOLDER, JSON_FILE_NAME)
+        if (file.exists()) {
+            try {
+                val jsonString = file.readText()
+                val obj = JSONObject(jsonString)
+                
+                config.alliance = AllianceColor.valueOf(obj.getString("alliance"))
+                config.startSide = StartSide.valueOf(obj.getString("startSide"))
+                config.startDelay = obj.getInt("startDelay")
+                config.c1Shoot = ShootPos.valueOf(obj.getString("c1Shoot"))
+                
+                config.cycle2.target = PickupTarget.valueOf(obj.getString("cycle2_target"))
+                config.cycle2.shootPos = ShootPos.valueOf(obj.getString("cycle2_shootPos"))
+                
+                config.cycle3.target = PickupTarget.valueOf(obj.getString("cycle3_target"))
+                config.cycle3.shootPos = ShootPos.valueOf(obj.getString("cycle3_shootPos"))
+                
+                config.strictAprilTag = obj.getBoolean("strictAprilTag")
+                config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
+                
+                // Save to shared prefs immediately so it persists, then delete the file
+                saveConfig(config)
+                file.delete()
+            } catch (e: Exception) {
+                // If parsing fails, ignore it to prevent crashing the OpMode
+            }
+        }
+    }
+    
+    fun loadConfig(): AutoConfig {
+        val config = AutoConfig()
+        
+        // 1. Try to load from SharedPreferences first
+        val prefs = AppUtil.getDefContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        try {
+            if (prefs.contains("alliance")) {
+                config.alliance = AllianceColor.valueOf(prefs.getString("alliance", config.alliance.name)!!)
+                config.startSide = StartSide.valueOf(prefs.getString("startSide", config.startSide.name)!!)
+                config.startDelay = prefs.getInt("startDelay", config.startDelay)
+                config.c1Shoot = ShootPos.valueOf(prefs.getString("c1Shoot", config.c1Shoot.name)!!)
+                
+                config.cycle2.target = PickupTarget.valueOf(prefs.getString("cycle2_target", config.cycle2.target.name)!!)
+                config.cycle2.shootPos = ShootPos.valueOf(prefs.getString("cycle2_shootPos", config.cycle2.shootPos.name)!!)
+                
+                config.cycle3.target = PickupTarget.valueOf(prefs.getString("cycle3_target", config.cycle3.target.name)!!)
+                config.cycle3.shootPos = ShootPos.valueOf(prefs.getString("cycle3_shootPos", config.cycle3.shootPos.name)!!)
+                
+                config.strictAprilTag = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
+                config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)
+            }
+        } catch (e: Exception) {
+            // Fallback to defaults
+        }
+        
+        // 2. Check if a new JSON config was pushed via ADB. If so, it overrides the prefs.
+        importJsonIfPresent(config)
+        
+        return config
+    }
+}

@@ -162,6 +162,9 @@ class ProposalApp:
         btn_export = ttk.Button(right_panel, text="Export Trace (Debug)", command=self.export_trace)
         btn_export.pack(pady=10)
 
+        btn_push = ttk.Button(right_panel, text="Push Config to Robot", command=self.export_config_to_robot)
+        btn_push.pack(pady=10)
+
     def on_scrub(self, val):
         self.animating = False
         idx = int(float(val))
@@ -195,7 +198,45 @@ class ProposalApp:
 
                 writer.writerow([i, action, cx, cy, heading] + pts)
 
-        print(f"Trace successfully exported to {filename}. You can now run a collision check script against it.")
+        print(f"Trace successfully exported to {filename}.")
+
+    def export_config_to_robot(self):
+        import json
+        import subprocess
+
+        cfg_dict = {
+            "alliance": self.sel['Alliance'],
+            "startSide": self.sel['Start Side'],
+            "startDelay": 0,
+            "c1Shoot": self.sel['C1 Shoot Pos'],
+            "cycle2_target": self.sel['C2 Target'],
+            "cycle2_shootPos": self.sel['C2 Shoot Pos'],
+            "cycle3_target": self.sel['C3 Target'],
+            "cycle3_shootPos": self.sel['C3 Shoot Pos'],
+            "strictAprilTag": True,
+            "parkTarget": self.sel['End Game Park']
+        }
+
+        # 1. Save locally
+        local_filename = "doc/auto_config.json"
+        with open(local_filename, "w") as f:
+            json.dump(cfg_dict, f, indent=4)
+
+        print(f"Saved local config to {local_filename}")
+
+        # 2. Push via ADB to the FTC FIRST folder
+        print("Pushing to Robot Controller via ADB...")
+        try:
+            res = subprocess.run(["adb", "push", local_filename, "/sdcard/FIRST/auto_config.json"], capture_output=True, text=True)
+            if res.returncode == 0:
+                print("SUCCESS: Configuration pushed to robot!")
+                self.lbl_telemetry.config(text="SUCCESS: Config Pushed via ADB", fg="#00e676")
+            else:
+                print(f"FAILED to push config:\n{res.stderr}")
+                self.lbl_telemetry.config(text="ERROR: ADB Push Failed", fg="#ff5252")
+        except Exception as e:
+            print(f"ADB Error: {e}")
+            self.lbl_telemetry.config(text="ERROR: ADB not found in PATH", fg="#ff5252")
 
     # --- MATH LOGIC ABSTRACTION ---
     def get_start_pose(self, shoot_type, side):

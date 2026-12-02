@@ -48,7 +48,8 @@ data class AutoConfig(
 @Autonomous(name = "Universal Configurable Auto", group = "Competition")
 class UniversalAutoOpMode : NextOpMode() {
 
-    private val config = AutoConfig()
+    // Initialize with loaded settings from the previous match/session!
+    private val config = AutoConfigManager.loadConfig()
     private var menuIndex = 0
     private var numMenuItems = 9 // Dynamically updated based on C2/C3 Targets
 
@@ -206,16 +207,13 @@ class UniversalAutoOpMode : NextOpMode() {
                 2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
                 3 -> config.c1Shoot = nextEnum(config.c1Shoot)
                 4 -> config.cycle2.target = nextEnum(config.cycle2.target)
-                5 -> config.cycle2.route = nextEnum(config.cycle2.route)
-                6 -> config.cycle2.side = nextEnum(config.cycle2.side)
-                7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.cycle3.route = nextEnum(config.cycle3.route) else config.parkTarget = nextEnum(config.parkTarget)
-                10 -> if (showC3) config.cycle3.side = nextEnum(config.cycle3.side)
-                11 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
-                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                13 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
+                5 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
+                6 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                7 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos) else config.parkTarget = nextEnum(config.parkTarget)
+                8 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
             }
+            AutoConfigManager.saveConfig(config)
         }
         if (gp.dpad_left && !lastDpadLeft) {
             when (menuIndex) {
@@ -224,16 +222,13 @@ class UniversalAutoOpMode : NextOpMode() {
                 2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
                 3 -> config.c1Shoot = prevEnum(config.c1Shoot)
                 4 -> config.cycle2.target = prevEnum(config.cycle2.target)
-                5 -> config.cycle2.route = prevEnum(config.cycle2.route)
-                6 -> config.cycle2.side = prevEnum(config.cycle2.side)
-                7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.cycle3.route = prevEnum(config.cycle3.route) else config.parkTarget = prevEnum(config.parkTarget)
-                10 -> if (showC3) config.cycle3.side = prevEnum(config.cycle3.side)
-                11 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
-                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                13 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
+                5 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
+                6 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                7 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos) else config.parkTarget = prevEnum(config.parkTarget)
+                8 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
             }
+            AutoConfigManager.saveConfig(config)
         }
 
         lastX = gp.x; lastB = gp.b
