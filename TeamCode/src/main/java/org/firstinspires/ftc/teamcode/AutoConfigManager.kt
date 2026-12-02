@@ -19,13 +19,18 @@ object AutoConfigManager {
         editor.putString("c1Shoot", config.c1Shoot.name)
         
         editor.putString("cycle2_target", config.cycle2.target.name)
+        editor.putString("cycle2_route", config.cycle2.route.name)
         editor.putString("cycle2_shootPos", config.cycle2.shootPos.name)
+        editor.putString("cycle2_side", config.cycle2.side.name)
         
         editor.putString("cycle3_target", config.cycle3.target.name)
+        editor.putString("cycle3_route", config.cycle3.route.name)
         editor.putString("cycle3_shootPos", config.cycle3.shootPos.name)
+        editor.putString("cycle3_side", config.cycle3.side.name)
         
         editor.putBoolean("strictAprilTag", config.strictAprilTag)
         editor.putString("parkTarget", config.parkTarget.name)
+        editor.putString("parkRoute", config.parkRoute.name)
         
         editor.apply()
     }
@@ -43,13 +48,18 @@ object AutoConfigManager {
                 config.c1Shoot = ShootPos.valueOf(obj.getString("c1Shoot"))
                 
                 config.cycle2.target = PickupTarget.valueOf(obj.getString("cycle2_target"))
+                config.cycle2.route = TraverseRoute.valueOf(obj.getString("cycle2_route"))
                 config.cycle2.shootPos = ShootPos.valueOf(obj.getString("cycle2_shootPos"))
+                config.cycle2.side = StartSide.valueOf(obj.getString("cycle2_side"))
                 
                 config.cycle3.target = PickupTarget.valueOf(obj.getString("cycle3_target"))
+                config.cycle3.route = TraverseRoute.valueOf(obj.getString("cycle3_route"))
                 config.cycle3.shootPos = ShootPos.valueOf(obj.getString("cycle3_shootPos"))
+                config.cycle3.side = StartSide.valueOf(obj.getString("cycle3_side"))
                 
                 config.strictAprilTag = obj.getBoolean("strictAprilTag")
                 config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
+                config.parkRoute = TraverseRoute.valueOf(obj.getString("parkRoute"))
                 
                 // Save to shared prefs immediately so it persists, then delete the file
                 saveConfig(config)
@@ -73,13 +83,18 @@ object AutoConfigManager {
                 config.c1Shoot = ShootPos.valueOf(prefs.getString("c1Shoot", config.c1Shoot.name)!!)
                 
                 config.cycle2.target = PickupTarget.valueOf(prefs.getString("cycle2_target", config.cycle2.target.name)!!)
+                config.cycle2.route = TraverseRoute.valueOf(prefs.getString("cycle2_route", config.cycle2.route.name)!!)
                 config.cycle2.shootPos = ShootPos.valueOf(prefs.getString("cycle2_shootPos", config.cycle2.shootPos.name)!!)
+                config.cycle2.side = StartSide.valueOf(prefs.getString("cycle2_side", config.cycle2.side.name)!!)
                 
                 config.cycle3.target = PickupTarget.valueOf(prefs.getString("cycle3_target", config.cycle3.target.name)!!)
+                config.cycle3.route = TraverseRoute.valueOf(prefs.getString("cycle3_route", config.cycle3.route.name)!!)
                 config.cycle3.shootPos = ShootPos.valueOf(prefs.getString("cycle3_shootPos", config.cycle3.shootPos.name)!!)
+                config.cycle3.side = StartSide.valueOf(prefs.getString("cycle3_side", config.cycle3.side.name)!!)
                 
                 config.strictAprilTag = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
                 config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)
+                config.parkRoute = TraverseRoute.valueOf(prefs.getString("parkRoute", config.parkRoute.name)!!)
             }
         } catch (e: Exception) {
             // Fallback to defaults

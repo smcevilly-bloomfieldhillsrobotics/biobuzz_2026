@@ -12,7 +12,7 @@ class PedroPaths {
 
     private val poseFactory = PoseFactory.degrees()
 
-    val startPose: Pose = poseFactory.of(56.0, 14.0, 90.0)
+    val startPose: Pose = poseFactory.of(56.0, 8.5, 90.0)
     val shootingPositionPose: Pose = poseFactory.of(56.0, 36.0, 90.0)
     val shootingPositionPath: Path get() = Paths.line(startPose, shootingPositionPose).constant(Math.toRadians(90.0))
     val reloadingStartPath: Path get() = Paths.line(shootingPositionPose, poseFactory.of(34.8, 11.0, 90.0)).constant(Math.toRadians(90.0))
@@ -25,7 +25,7 @@ class PedroPaths {
     val altStartPose: Pose = poseFactory.of(32.75, 8.5, 90.0)
     val altIntermediateTarget: Pose = poseFactory.of(32.75, 24.0, 65.0)
 
-    val aprilTagStartPose: Pose = poseFactory.of(63.0, 14.0, 90.0)
+    val aprilTagStartPose: Pose = poseFactory.of(63.0, 135.5, 270.0)
     val aprilTagIntermediatePose: Pose = poseFactory.of(36.0, 130.0, 270.0)
     val aprilTagFinalPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
 
@@ -49,8 +49,8 @@ class PedroPaths {
     val blueParkEndPose: Pose get() = blueParkTopHalfPose
     val blueOppositeParkEndPose: Pose get() = blueParkBottomHalfPose
 
-    val redTopAltStartPose: Pose = poseFactory.of(32.75, 135.5, 225.0)
-    val redTopStdStartPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
+    val redTopAltStartPose: Pose = poseFactory.of(32.75, 135.5, 270.0)
+    val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.5, 270.0)
     val redOppositeShootPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
 
     // Destination at (0, 0) corner: robot 18x18, center at X=10.5, Y=10.5 gives 1.5" wall buffer
@@ -82,25 +82,26 @@ class PedroPaths {
 
     /**
      * Re-routed Garden trajectory logic:
-     * Stays completely clear of outer columns (Tile 25 / Tile 12 column) except at destination.
+     * Navigates to the garden using the requested TraverseRoute (CORRIDOR or CENTER).
      */
-    fun shootToOriginCornerPaths(fromPose: Pose): List<Path> {
+    fun shootToOriginCornerPaths(fromPose: Pose, route: TraverseRoute): List<Path> {
         val pathList = mutableListOf<Path>()
         val isBlue = fromPose.x() > 72.0
+        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 117.5 else 26.5)
 
         if (!isBlue) {
-            // RED: transit through safe corridor (X=42.75, Y=36.0), then enters corner
+            // RED: transit through safe route, then enters corner
             val p1 = poseFactory.of(fromPose.x(), 36.0, 90.0)
-            val p2 = poseFactory.of(42.75, 36.0, 270.0)
+            val p2 = poseFactory.of(rx, 36.0, 270.0)
             val p3 = poseFactory.of(originCornerPose.x(), 36.0, 270.0)
             pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(90.0)))
             pathList.add(Paths.line(p1, p2).linear(Math.toRadians(90.0), Math.toRadians(270.0)))
             pathList.add(Paths.line(p2, p3).constant(Math.toRadians(270.0)))
             pathList.add(Paths.line(p3, originCornerPose).constant(Math.toRadians(270.0)))
         } else {
-            // BLUE: transit through safe corridor (X=101.25, Y=108.0), then enters corner
+            // BLUE: transit through safe route, then enters corner
             val p1 = poseFactory.of(fromPose.x(), 108.0, 270.0)
-            val p2 = poseFactory.of(101.25, 108.0, 90.0)
+            val p2 = poseFactory.of(rx, 108.0, 90.0)
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
             val p3 = poseFactory.of(blueCorner.x(), 108.0, 90.0)
             pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(270.0)))
@@ -196,7 +197,7 @@ class PedroPaths {
     fun flowerApproachToOppositeShootPaths(flowerNum: Int, oppositeShootPose: Pose): List<Path> {
         val approach = getFlowerApproachPose(flowerNum)
         val pathList = mutableListOf<Path>()
-        // Return through safe corridor (42.75 for Red, 101.25 for Blue) 
+        // Return through safe corridor (38.0 for Red, 106.0 for Blue) 
         // to maintain > 10" clearance from Flowers in Tile 13 and 18.
         val corridorX = if (oppositeShootPose.x() < 72.0) 42.75 else 101.25
         val p1 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
@@ -213,7 +214,7 @@ class PedroPaths {
 
         // Safe boundaries for pulling out horizontally (Dog-Leg) to avoid Flower 1/3 clipping
         val safeY = if (targetShootPose.y() < 30.0) 30.0 else if (targetShootPose.y() > 114.0) 114.0 else targetShootPose.y()
-        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 101.25 else 42.75)
+        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 117.5 else 26.5)
 
         if (!isBlue) {
             // RED: pull out to safe corridor/center, drive to target Y, then strafe West to target
@@ -291,7 +292,7 @@ class PedroPaths {
     val blueAltStartPose: Pose = poseFactory.of(111.25, 135.5, 270.0)
     val blueAltIntermediateTarget: Pose = poseFactory.of(111.25, 125.0, 245.0)
 
-    val blueAprilTagStartPose: Pose = poseFactory.of(81.0, 130.0, 270.0)
+    val blueAprilTagStartPose: Pose = poseFactory.of(81.0, 135.5, 270.0)
     val blueAprilTagIntermediatePose: Pose = poseFactory.of(108.0, 14.0, 90.0)
     val blueAprilTagFinalPose: Pose = poseFactory.of(81.0, 14.0, 90.0)
     val blueOppositeShootPose: Pose = poseFactory.of(81.0, 14.0, 90.0)
@@ -304,7 +305,7 @@ class PedroPaths {
         )
     }
 
-    val blueSimpleStartPose: Pose = poseFactory.of(120.0, 14.0, 90.0)
+    val blueSimpleStartPose: Pose = poseFactory.of(120.0, 8.5, 90.0)
 
     fun blueSimpleParkPaths(): List<Path> {
         val p1 = poseFactory.of(108.0, blueOppositeParkEndPose.y(), 90.0)
@@ -314,8 +315,8 @@ class PedroPaths {
         )
     }
 
-    val blueTopStdStartPose: Pose = poseFactory.of(81.0, 14.0, 90.0)
-    val blueTopAltStartPose: Pose = poseFactory.of(111.25, 8.5, 270.0)
+    val blueTopStdStartPose: Pose = poseFactory.of(81.0, 8.5, 90.0)
+    val blueTopAltStartPose: Pose = poseFactory.of(111.25, 8.5, 90.0)
 
     fun blueAprilTagIntermediatePaths(): List<Path> {
         val p1 = poseFactory.of(108.0, blueAprilTagStartPose.y(), 270.0)
@@ -367,7 +368,7 @@ class PedroPaths {
     // =========================================================================
     // Park Auto Specific Linear Segments (Used by ParkAutoOpMode)
     // =========================================================================
-    val parkStartPose: Pose = poseFactory.of(63.0, 14.0, 90.0)
+    val parkStartPose: Pose = poseFactory.of(63.0, 8.5, 90.0)
     val parkPose1: Pose = poseFactory.of(36.0, 14.0, 90.0)
     val parkPose2: Pose = poseFactory.of(36.0, 102.0, 90.0)
 
@@ -399,7 +400,7 @@ class PedroPaths {
             if (useTopHalf) redParkTopHalfPose else redParkBottomHalfPose
         }
 
-        val corridorX = if (isBlueAlliance) 101.25 else 42.75
+        val corridorX = if (isBlueAlliance) 117.5 else 26.5
         val targetParkY = parkPose.y()
 
         // Dog-leg safety to clear Flower 1 & Flower 3 when departing a shoot position

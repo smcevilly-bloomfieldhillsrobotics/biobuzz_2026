@@ -102,14 +102,13 @@ class UniversalAutoOpMode : NextOpMode() {
     private fun getRouteX(route: TraverseRoute): Double {
         val isBlue = config.alliance == AllianceColor.BLUE
         if (route == TraverseRoute.CENTER) return 72.0
-        // Route through safe corridors:
+        // Route through safe corridors maintaining > 6 inches of clearance from all obstacles:
         // Robot is 17.5" wide (8.75" half-width).
-        // Flowers protrude 4.9" into the field from the tile walls (Tile walls are at X=24 and X=120)
-        // Red flower boundary extends to X=24 + 4.9 = 28.9. 
-        // We want 10" clearance from the wall (which gives ~5.1" clearance from the flower tip)
-        // X = 24 (wall) + 10 (clearance) + 8.75 (half width) = 42.75 for Red
-        // X = 120 (wall) - 10 (clearance) - 8.75 (half width) = 101.25 for Blue
-        return if (!isBlue) 42.75 else 101.25
+        // Flowers protrude ~5" from the outer walls (X=0 and X=144).
+        // Metal Submersible Frames are at X=48 and X=96.
+        // Red Corridor perfectly centered between Flower (X=5) and Metal Bar (X=48) -> 26.5
+        // Blue Corridor perfectly centered between Flower (X=139) and Metal Bar (X=96) -> 117.5
+        return if (!isBlue) 26.5 else 117.5
     }
 
     // Set the Next OpMode name string manually using reflection since we want dynamic runtime evaluation
@@ -316,20 +315,30 @@ class UniversalAutoOpMode : NextOpMode() {
         val targetHeading = to.heading()
         
         // --- Dog-Leg Logic to clear Flower 1 & 3 during final strafe ---
-        // If the start or target is close to the Audience Wall (Y < 24) or Far Wall (Y > 120), 
-        // we first traverse the safe corridor down to a safe Y=24 (or Y=120) "dog-leg" waypoint,
-        // THEN strafe horizontally into the final tight Y coordinate to avoid clipping the flowers.
         // We use Y=30 and Y=114 here as the absolutely safe crossing planes!
-        val safeFromY = when {
-            from.y() < 30.0 -> 30.0
-            from.y() > 114.0 -> 114.0
-            else -> from.y()
+        // We also check for the Submersible Hive Frames (Y=48 to Y=96).
+        // If we are navigating to/from Flower 2 (Y=94.8) or Flower 4 (Y=47), 
+        // we must cross horizontally outside of the metal frame range (e.g. Y=100 or Y=44)
+        
+        fun getSafeY(y: Double): Double {
+            if (y < 30.0) return 30.0
+            if (y > 114.0) return 114.0
+            // Metal Bar Avoidance: If Y is between 46 and 98 (buffer added for robot width)
+            // we force the horizontal crossing to happen below or above the bars.
+            if (y > 46.0 && y < 98.0) {
+                // The metal bar extends from Y=48 to Y=96.
+                // Our robot has a 17.5" width (8.75" half-width) and 17.0" length (8.5" half-length).
+                // When we strafe at H=0 to reach Flower 2, if we cross at Y=100,
+                // our bottom edge is 100 - 8.75 = 91.25, which CLIPS the top of the Y=96 bar!
+                // To safely cross ABOVE the bar, Center Y must be > 96 + 8.75 (104.75). We'll use 106.0.
+                // To safely cross BELOW the bar, Center Y must be < 48 - 8.75 (39.25). We'll use 38.0.
+                return if (y > 72.0) 106.0 else 38.0
+            }
+            return y
         }
-        val safeTargetY = when {
-            to.y() < 30.0 -> 30.0
-            to.y() > 114.0 -> 114.0
-            else -> to.y()
-        }
+
+        val safeFromY = getSafeY(from.y())
+        val safeTargetY = getSafeY(to.y())
         
         val pList = mutableListOf<Path>()
         var currentP = from
@@ -348,27 +357,31 @@ class UniversalAutoOpMode : NextOpMode() {
             currentP = p1
         }
         
-        // 2. Drive vertically along corridor to the SAFE target Y coordinate (turn to target heading)
-        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(targetHeading))
+        // 2. Drive vertically along corridor to the SAFE target Y coordinate (KEEP START HEADING!)
+        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(startHeading))
         if (Math.abs(currentP.y() - safeTargetY) > 1.0) {
-            if (Math.abs(startHeading - targetHeading) > 1e-3) {
-                pList.add(Paths.line(currentP, p2).linear(startHeading, targetHeading))
-            } else {
-                pList.add(Paths.line(currentP, p2).constant(targetHeading))
-            }
+            pList.add(Paths.line(currentP, p2).constant(startHeading))
             currentP = p2
         }
 
-        // 3. Move horizontally from the corridor to the final target X coordinate
-        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(targetHeading))
+        // 3. Move horizontally from the corridor to the final target X coordinate (KEEP START HEADING!)
+        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(startHeading))
         if (Math.abs(currentP.x() - to.x()) > 1.0) {
-            pList.add(Paths.line(currentP, p3).constant(targetHeading))
+            pList.add(Paths.line(currentP, p3).constant(startHeading))
             currentP = p3
         }
         
         // 4. Drop down vertically to the final tight Y coordinate (dog-leg) if it was protected
+        // BUT ALSO ROTATE TO TARGET HEADING DURING THIS FINAL DROP
         if (Math.abs(currentP.y() - to.y()) > 1.0) {
-            pList.add(Paths.line(currentP, to).constant(targetHeading))
+            if (Math.abs(startHeading - targetHeading) > 1e-3) {
+                pList.add(Paths.line(currentP, to).linear(startHeading, targetHeading))
+            } else {
+                pList.add(Paths.line(currentP, to).constant(targetHeading))
+            }
+        } else if (Math.abs(startHeading - targetHeading) > 1e-3) {
+            // Edge case: if we are already at the target Y, just rotate in place.
+            pList.add(Paths.line(currentP, to).linear(startHeading, targetHeading))
         }
         
         return pList
@@ -420,7 +433,7 @@ class UniversalAutoOpMode : NextOpMode() {
                 robot.launcherMotor?.velocity = 0.0
             })
             if (cycleConfig.target == PickupTarget.GARDEN) {
-                val toGardenPaths = paths.shootToOriginCornerPaths(currentPose)
+                val toGardenPaths = paths.shootToOriginCornerPaths(currentPose, cycleConfig.route)
                 routine.addAll(toGardenPaths.map { followPath(follower, it) })
             } else {
                 routine.addAll(generateSegment(currentPose, cycleConfig.route, tgtPose).map { followPath(follower, it) })

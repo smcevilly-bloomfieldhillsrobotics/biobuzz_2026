@@ -30,6 +30,14 @@ def draw_field():
     draw_flower(3.5, 47.0, '#ff5252'); draw_flower(94.5, 3.5, '#42a5f5')
     draw_flower(140.5, 94.8, '#42a5f5'); draw_flower(46.8, 140.5, '#ff5252')
 
+    # Draw Metal Bars (Submersible Hive Frames)
+    # Right side of Tile 14 (X: 24-48, Y: 72-96) & Tile 20 (X: 24-48, Y: 48-72) -> X = 48, Y = 48 to 96
+    mb1_top = f2c(48, 96); mb1_bot = f2c(48, 48)
+    draw.line([mb1_top, mb1_bot], fill='#a9b7c6', width=4)
+    # Left side of Tile 17 (X: 96-120, Y: 72-96) & Tile 23 (X: 96-120, Y: 48-72) -> X = 96, Y = 48 to 96
+    mb2_top = f2c(96, 96); mb2_bot = f2c(96, 48)
+    draw.line([mb2_top, mb2_bot], fill='#a9b7c6', width=4)
+
     def draw_garden_balls(gx, gy):
         for ox, oy in [(-3,-3), (3,-3), (-3,3), (3,3)]:
             cx, cy = f2c(gx+ox, gy+oy); r = 1.75*SCALE
@@ -44,103 +52,62 @@ class ProposalApp:
         self.root.geometry("1100x700")
         self.root.configure(bg="#14151e")
 
-        # Dynamic layout configuration
-        W, H = 550, 550  # Smaller Canvas
+        W_canvas, H_canvas = 550, 550
         self.base_img = draw_field()
-        self.base_img = self.base_img.resize((W, H), Image.LANCZOS)
-        self.W, self.H = W, H
+        self.base_img = self.base_img.resize((W_canvas, H_canvas), Image.LANCZOS)
+        self.W, self.H = W_canvas, H_canvas
         self.frames_data = []
         self.animating = False
 
-        try: self.font = ImageFont.truetype('arial.ttf', 20)
-        except: self.font = ImageFont.load_default()
+        self.menu_items = [
+            {"key": "alliance", "name": "Alliance", "options": ["RED", "BLUE"], "val": "RED", "group": "GLOBAL"},
+            {"key": "startSide", "name": "Start Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "GLOBAL"},
+            {"key": "c1Shoot", "name": "C1 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "ANGLED", "group": "CYCLE 1 (PRELOAD)"},
+            {"key": "c2Target", "name": "C2 Target", "options": ["NONE", "GARDEN", "FLOWER_1", "FLOWER_2", "FLOWER_3", "FLOWER_4"], "val": "GARDEN", "group": "CYCLE 2 (PICKUP 1)"},
+            {"key": "c2Route", "name": "C2 Route", "options": ["CORRIDOR", "CENTER"], "val": "CORRIDOR", "group": "CYCLE 2 (PICKUP 1)"},
+            {"key": "c2Side", "name": "C2 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 2 (PICKUP 1)"},
+            {"key": "c2Shoot", "name": "C2 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 2 (PICKUP 1)"},
+            {"key": "c3Target", "name": "C3 Target", "options": ["NONE", "FLOWER_1", "FLOWER_2", "FLOWER_3", "FLOWER_4"], "val": "NONE", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "c3Route", "name": "C3 Route", "options": ["CORRIDOR", "CENTER"], "val": "CENTER", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "c3Side", "name": "C3 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "c3Shoot", "name": "C3 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "parkTarget", "name": "Park Zone", "options": ["NONE", "TOP_HALF", "BOTTOM_HALF"], "val": "BOTTOM_HALF", "group": "END GAME"},
+            {"key": "parkRoute", "name": "Park Route", "options": ["CORRIDOR", "CENTER"], "val": "CORRIDOR", "group": "END GAME"}
+        ]
+
+        self.active_menu_idx = 0
+        self.visible_items = []
 
         self.create_ui()
+        self.root.bind("<Up>", self.on_up)
+        self.root.bind("<Down>", self.on_down)
+        self.root.bind("<Left>", self.on_left)
+        self.root.bind("<Right>", self.on_right)
+
+        self.update_menu_visibility()
         self.update_path()
+
+    def get_val(self, key):
+        for item in self.menu_items:
+            if item["key"] == key: return item["val"]
+        return None
 
     def create_ui(self):
         style = ttk.Style()
         style.theme_use('clam')
-        style.configure('TFrame', background="#14151e")
-        style.configure('Card.TFrame', background="#1e1f2b", relief="groove", borderwidth=2)
-        style.configure('TLabel', background="#1e1f2b", foreground="#ffffff", font=('Arial', 10))
-        style.configure('Header.TLabel', background="#1e1f2b", foreground="#42a5f5", font=('Arial', 11, 'bold'))
 
-        top_ctrl = ttk.Frame(self.root)
-        top_ctrl.pack(pady=10, padx=10, fill='x')
-
-        # --- CARDS LAYOUT ---
-        # Global
-        c_glob = ttk.Frame(top_ctrl, style='Card.TFrame')
-        c_glob.pack(side='left', padx=5, fill='y', expand=True)
-        ttk.Label(c_glob, text="GLOBAL", style='Header.TLabel').pack(pady=5)
-        self.v_al = tk.StringVar(value='RED')
-        ttk.Combobox(c_glob, textvariable=self.v_al, values=['RED', 'BLUE'], width=10, state='readonly').pack(padx=5, pady=2)
-        self.v_side = tk.StringVar(value='AUDIENCE')
-        ttk.Combobox(c_glob, textvariable=self.v_side, values=['AUDIENCE', 'FAR_SIDE'], width=10, state='readonly').pack(padx=5, pady=2)
-
-        # Cycle 1
-        c1 = ttk.Frame(top_ctrl, style='Card.TFrame')
-        c1.pack(side='left', padx=5, fill='y', expand=True)
-        ttk.Label(c1, text="C1 (Preload)", style='Header.TLabel').pack(pady=5)
-        ttk.Label(c1, text="Shoot Pos:").pack()
-        self.v_c1_shoot = tk.StringVar(value='ANGLED')
-        ttk.Combobox(c1, textvariable=self.v_c1_shoot, values=['STRAIGHT', 'ANGLED'], width=12, state='readonly').pack(padx=5, pady=2)
-
-        # Cycle 2
-        c2 = ttk.Frame(top_ctrl, style='Card.TFrame')
-        c2.pack(side='left', padx=5, fill='y', expand=True)
-        ttk.Label(c2, text="C2 (Pickup 1)", style='Header.TLabel').pack(pady=5)
-        ttk.Label(c2, text="Target:").pack()
-        self.v_c2_tgt = tk.StringVar(value='GARDEN')
-        ttk.Combobox(c2, textvariable=self.v_c2_tgt, values=['NONE', 'GARDEN', 'FLOWER_1', 'FLOWER_2', 'FLOWER_3', 'FLOWER_4'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c2, text="Route:").pack()
-        self.v_c2_rt = tk.StringVar(value='CORRIDOR')
-        ttk.Combobox(c2, textvariable=self.v_c2_rt, values=['CORRIDOR', 'CENTER'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c2, text="Side:").pack()
-        self.v_c2_sd = tk.StringVar(value='AUDIENCE')
-        ttk.Combobox(c2, textvariable=self.v_c2_sd, values=['AUDIENCE', 'FAR_SIDE'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c2, text="Shoot Pos:").pack()
-        self.v_c2_sh = tk.StringVar(value='STRAIGHT')
-        ttk.Combobox(c2, textvariable=self.v_c2_sh, values=['STRAIGHT', 'ANGLED'], width=11, state='readonly').pack(padx=2, pady=2)
-
-        # Cycle 3
-        c3 = ttk.Frame(top_ctrl, style='Card.TFrame')
-        c3.pack(side='left', padx=5, fill='y', expand=True)
-        ttk.Label(c3, text="C3 (Pickup 2)", style='Header.TLabel').pack(pady=5)
-        ttk.Label(c3, text="Target:").pack()
-        self.v_c3_tgt = tk.StringVar(value='NONE')
-        ttk.Combobox(c3, textvariable=self.v_c3_tgt, values=['NONE', 'FLOWER_1', 'FLOWER_2', 'FLOWER_3', 'FLOWER_4'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c3, text="Route:").pack()
-        self.v_c3_rt = tk.StringVar(value='CENTER')
-        ttk.Combobox(c3, textvariable=self.v_c3_rt, values=['CORRIDOR', 'CENTER'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c3, text="Side:").pack()
-        self.v_c3_sd = tk.StringVar(value='AUDIENCE')
-        ttk.Combobox(c3, textvariable=self.v_c3_sd, values=['AUDIENCE', 'FAR_SIDE'], width=11, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(c3, text="Shoot Pos:").pack()
-        self.v_c3_sh = tk.StringVar(value='STRAIGHT')
-        ttk.Combobox(c3, textvariable=self.v_c3_sh, values=['STRAIGHT', 'ANGLED'], width=11, state='readonly').pack(padx=2, pady=2)
-
-        # Park
-        cp = ttk.Frame(top_ctrl, style='Card.TFrame')
-        cp.pack(side='left', padx=5, fill='y', expand=True)
-        ttk.Label(cp, text="End Game", style='Header.TLabel').pack(pady=5)
-        ttk.Label(cp, text="Park Zone:").pack()
-        self.v_p_tgt = tk.StringVar(value='BOTTOM_HALF')
-        ttk.Combobox(cp, textvariable=self.v_p_tgt, values=['NONE', 'TOP_HALF', 'BOTTOM_HALF'], width=12, state='readonly').pack(padx=2, pady=2)
-        ttk.Label(cp, text="Route:").pack()
-        self.v_p_rt = tk.StringVar(value='CORRIDOR')
-        ttk.Combobox(cp, textvariable=self.v_p_rt, values=['CORRIDOR', 'CENTER'], width=12, state='readonly').pack(padx=2, pady=2)
-
-        # Bind all comboboxes to update
-        for cb in top_ctrl.winfo_children():
-            for child in cb.winfo_children():
-                if isinstance(child, ttk.Combobox):
-                    child.bind('<<ComboboxSelected>>', lambda e: self.update_path())
-
-        # Canvas and Scrubber
         main_view = ttk.Frame(self.root)
-        main_view.pack(fill='both', expand=True, pady=10)
+        main_view.pack(fill='both', expand=True, pady=10, padx=10)
+
+        # Left panel: Menu
+        self.menu_frame = tk.Frame(main_view, bg="#14151e", width=350)
+        self.menu_frame.pack(side='left', fill='y', padx=10)
+        self.menu_frame.pack_propagate(False)
+
+        self.lbl_menu_title = tk.Label(self.menu_frame, text="DRIVER HUB CFG", bg="#14151e", fg="#42a5f5", font=('Courier', 14, 'bold'))
+        self.lbl_menu_title.pack(pady=(10, 20), anchor='w')
+
+        self.menu_labels = []
 
         self.canvas = tk.Canvas(main_view, width=self.W, height=self.H, bg="#14151e", highlightthickness=0)
         self.canvas.pack(side='left', padx=20)
@@ -149,10 +116,13 @@ class ProposalApp:
         right_panel = ttk.Frame(main_view)
         right_panel.pack(side='left', fill='both', expand=True, padx=10)
 
-        self.lbl_status = tk.Label(right_panel, text="Status: Ready", bg="#14151e", fg="#00e676", font=('Arial', 14, 'bold'))
+        self.lbl_status = tk.Label(right_panel, text="Status: Ready", bg="#14151e", fg="#00e676", font=('Courier', 14, 'bold'))
         self.lbl_status.pack(pady=20)
 
-        ttk.Label(right_panel, text="Interactive Timeline Scrub:").pack(pady=10)
+        self.lbl_telemetry = tk.Label(right_panel, text="", bg="#14151e", fg="#ffffff", font=('Courier', 10))
+        self.lbl_telemetry.pack(pady=5)
+
+        ttk.Label(right_panel, text="Interactive Timeline Scrub:", background="#14151e", foreground="#fff").pack(pady=10)
         self.scrubber = ttk.Scale(right_panel, from_=0, to=100, orient='horizontal', command=self.on_scrub)
         self.scrubber.pack(fill='x', padx=10)
 
@@ -164,6 +134,74 @@ class ProposalApp:
 
         btn_push = ttk.Button(right_panel, text="Push Config to Robot", command=self.export_config_to_robot)
         btn_push.pack(pady=10)
+
+        btn_copy = ttk.Button(right_panel, text="Copy Config to Clipboard", command=self.copy_config_to_clipboard)
+        btn_copy.pack(pady=10)
+
+    def update_menu_visibility(self):
+        self.visible_items = []
+        c2_tgt = self.get_val("c2Target")
+
+        for item in self.menu_items:
+            if item["key"].startswith("c3") and c2_tgt == "NONE":
+                continue # Hide C3 if C2 is NONE
+            self.visible_items.append(item)
+
+        if self.active_menu_idx >= len(self.visible_items):
+            self.active_menu_idx = len(self.visible_items) - 1
+
+        self.render_menu()
+
+    def render_menu(self):
+        for lbl in self.menu_labels:
+            lbl.destroy()
+        self.menu_labels.clear()
+
+        last_group = None
+
+        for i, item in enumerate(self.visible_items):
+            if item["group"] != last_group:
+                lbl_grp = tk.Label(self.menu_frame, text=f"--- {item['group']} ---", bg="#14151e", fg="#8892b0", font=('Courier', 11, 'bold'))
+                lbl_grp.pack(anchor='w', pady=(10, 2))
+                self.menu_labels.append(lbl_grp)
+                last_group = item["group"]
+
+            cursor = ">" if i == self.active_menu_idx else " "
+            color = "#ffffff" if i == self.active_menu_idx else "#a9b7c6"
+
+            opts_str = f"[{item['val']}]"
+            text = f"{cursor} {item['name'].ljust(15)} : {opts_str}"
+            lbl = tk.Label(self.menu_frame, text=text, bg="#14151e", fg=color, font=('Courier', 11))
+            lbl.pack(anchor='w', padx=5)
+            self.menu_labels.append(lbl)
+
+    def on_up(self, event):
+        if self.active_menu_idx > 0:
+            self.active_menu_idx -= 1
+            self.render_menu()
+
+    def on_down(self, event):
+        if self.active_menu_idx < len(self.visible_items) - 1:
+            self.active_menu_idx += 1
+            self.render_menu()
+
+    def on_left(self, event):
+        item = self.visible_items[self.active_menu_idx]
+        opts = item["options"]
+        idx = opts.index(item["val"])
+        if idx > 0:
+            item["val"] = opts[idx - 1]
+            self.update_menu_visibility()
+            self.update_path()
+
+    def on_right(self, event):
+        item = self.visible_items[self.active_menu_idx]
+        opts = item["options"]
+        idx = opts.index(item["val"])
+        if idx < len(opts) - 1:
+            item["val"] = opts[idx + 1]
+            self.update_menu_visibility()
+            self.update_path()
 
     def on_scrub(self, val):
         self.animating = False
@@ -199,22 +237,28 @@ class ProposalApp:
                 writer.writerow([i, action, cx, cy, heading] + pts)
 
         print(f"Trace successfully exported to {filename}.")
+        self.lbl_telemetry.config(text=f"Trace Exported", fg="#00e676")
 
     def export_config_to_robot(self):
         import json
         import subprocess
 
         cfg_dict = {
-            "alliance": self.sel['Alliance'],
-            "startSide": self.sel['Start Side'],
+            "alliance": self.get_val("alliance"),
+            "startSide": self.get_val("startSide"),
             "startDelay": 0,
-            "c1Shoot": self.sel['C1 Shoot Pos'],
-            "cycle2_target": self.sel['C2 Target'],
-            "cycle2_shootPos": self.sel['C2 Shoot Pos'],
-            "cycle3_target": self.sel['C3 Target'],
-            "cycle3_shootPos": self.sel['C3 Shoot Pos'],
+            "c1Shoot": self.get_val("c1Shoot"),
+            "cycle2_target": self.get_val("c2Target"),
+            "cycle2_route": self.get_val("c2Route"),
+            "cycle2_shootPos": self.get_val("c2Shoot"),
+            "cycle2_side": self.get_val("c2Side"),
+            "cycle3_target": self.get_val("c3Target"),
+            "cycle3_route": self.get_val("c3Route"),
+            "cycle3_shootPos": self.get_val("c3Shoot"),
+            "cycle3_side": self.get_val("c3Side"),
             "strictAprilTag": True,
-            "parkTarget": self.sel['End Game Park']
+            "parkTarget": self.get_val("parkTarget"),
+            "parkRoute": self.get_val("parkRoute")
         }
 
         # 1. Save locally
@@ -238,34 +282,61 @@ class ProposalApp:
             print(f"ADB Error: {e}")
             self.lbl_telemetry.config(text="ERROR: ADB not found in PATH", fg="#ff5252")
 
+    def copy_config_to_clipboard(self):
+        import json
+        cfg_dict = {
+            "alliance": self.get_val("alliance"),
+            "startSide": self.get_val("startSide"),
+            "startDelay": 0,
+            "c1Shoot": self.get_val("c1Shoot"),
+            "cycle2_target": self.get_val("c2Target"),
+            "cycle2_route": self.get_val("c2Route"),
+            "cycle2_shootPos": self.get_val("c2Shoot"),
+            "cycle2_side": self.get_val("c2Side"),
+            "cycle3_target": self.get_val("c3Target"),
+            "cycle3_route": self.get_val("c3Route"),
+            "cycle3_shootPos": self.get_val("c3Shoot"),
+            "cycle3_side": self.get_val("c3Side"),
+            "strictAprilTag": True,
+            "parkTarget": self.get_val("parkTarget"),
+            "parkRoute": self.get_val("parkRoute")
+        }
+
+        json_str = json.dumps(cfg_dict, indent=4)
+
+        self.root.clipboard_clear()
+        self.root.clipboard_append(json_str)
+        self.root.update() # Required to ensure clipboard stays after method exits
+
+        self.lbl_telemetry.config(text="SUCCESS: Config copied to clipboard!", fg="#00e676")
+
     # --- MATH LOGIC ABSTRACTION ---
     def get_start_pose(self, shoot_type, side):
-        is_blue = self.v_al.get() == 'BLUE'
+        is_blue = self.get_val("alliance") == 'BLUE'
         is_aud = side == 'AUDIENCE'
         if not is_blue:
-            if is_aud: return (63, 8.5, 90) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90)
-            else: return (63, 135.5, 270) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270)
+            if is_aud: return (63.0, 8.5, 90.0) if shoot_type == 'STRAIGHT' else (32.75, 8.5, 90.0)
+            else: return (63.0, 135.5, 270.0) if shoot_type == 'STRAIGHT' else (32.75, 135.5, 270.0)
         else:
-            if is_aud: return (81, 8.5, 90) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 90)
-            else: return (81, 135.5, 270) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 270)
+            if is_aud: return (81.0, 8.5, 90.0) if shoot_type == 'STRAIGHT' else (111.25, 8.5, 90.0)
+            else: return (81.0, 135.5, 270.0) if shoot_type == 'STRAIGHT' else (111.25, 135.5, 270.0)
 
     def get_shoot_pose(self, shoot_type, side):
-        is_blue = self.v_al.get() == 'BLUE'
+        is_blue = self.get_val("alliance") == 'BLUE'
         is_aud = side == 'AUDIENCE'
         if not is_blue:
-            if is_aud: return (63, 14.0, 90) if shoot_type == 'STRAIGHT' else (32.75, 24, 55.5)
-            else: return (63, 130.0, 270) if shoot_type == 'STRAIGHT' else (32.75, 120, 304.5)
+            if is_aud: return (63.0, 14.0, 90.0) if shoot_type == 'STRAIGHT' else (32.75, 24.0, 65.0)
+            else: return (63.0, 130.0, 270.0) if shoot_type == 'STRAIGHT' else (32.75, 120.0, 304.5)
         else:
-            if is_aud: return (81, 14.0, 90) if shoot_type == 'STRAIGHT' else (111.25, 24, 124.5)
-            else: return (81, 130.0, 270) if shoot_type == 'STRAIGHT' else (111.25, 120, 235.5)
+            if is_aud: return (81.0, 14.0, 90.0) if shoot_type == 'STRAIGHT' else (111.25, 24.0, 124.5)
+            else: return (81.0, 130.0, 270.0) if shoot_type == 'STRAIGHT' else (111.25, 120.0, 235.5)
 
     def get_route_x(self, route, side):
-        is_blue = self.v_al.get() == 'BLUE'
-        is_aud = side == 'AUDIENCE'
+        is_blue = self.get_val("alliance") == 'BLUE'
         if route == 'CENTER': return 72.0
-        # Corridor logic based on side
-        if not is_blue: return 36.0 if is_aud else 36.0 # simplified
-        else: return 108.0 if is_aud else 108.0
+        # Corridor logic maintaining > 6 inches of clearance from metal bars and wall flowers
+        if not is_blue: return 26.5
+        else: return 117.5
 
     def lerp(self, p1, p2, frames=10, action='MOVE'):
         res = []
@@ -275,7 +346,7 @@ class ProposalApp:
         return res
 
     def get_target_loc(self, target):
-        is_blue = self.v_al.get() == 'BLUE'
+        is_blue = self.get_val("alliance") == 'BLUE'
         if target == 'GARDEN': return (133.5, 133.5, 90) if is_blue else (10.5, 10.5, 270)
         f_num = int(target.split('_')[1])
         if f_num==1: return (46.8, 119.5, 90)
@@ -294,8 +365,8 @@ class ProposalApp:
         kf = []
 
         # CYCLE 1 (PRELOAD)
-        c1_start = self.get_start_pose(self.v_c1_shoot.get(), self.v_side.get())
-        c1_shoot = self.get_shoot_pose(self.v_c1_shoot.get(), self.v_side.get())
+        c1_start = self.get_start_pose(self.get_val("c1Shoot"), self.get_val("startSide"))
+        c1_shoot = self.get_shoot_pose(self.get_val("c1Shoot"), self.get_val("startSide"))
         kf.append((c1_start[0], c1_start[1], c1_start[2], 'MOVE'))
 
         if c1_start != c1_shoot:
@@ -314,40 +385,48 @@ class ProposalApp:
             tgt_pose = self.get_target_loc(target)
             next_shoot = self.get_shoot_pose(shoot_type, side)
 
+            # Helper for dog-leg logic (Matches UniversalAutoOpMode.kt)
+            def get_safe_y(y_val):
+                if y_val < 30.0: return 30.0
+                if y_val > 114.0: return 114.0
+                if 46.0 < y_val < 98.0:
+                    return 106.0 if y_val > 72.0 else 38.0
+                return y_val
+
             # Traverse to target
             if target == 'GARDEN':
                 # Custom Garden routing matching UniversalAutoOpMode (shootToOriginCornerPaths)
                 if current_pose[0] < 72: # Red
                     p1 = (current_pose[0], 36.0, 90)
-                    p2 = (42.75, 36.0, 270)
+                    p2 = (rx, 36.0, 270)
+                    p3 = (10.5, 36.0, 270)
                 else: # Blue
                     p1 = (current_pose[0], 108.0, 270)
-                    p2 = (101.25, 108.0, 90)
+                    p2 = (rx, 108.0, 90)
+                    p3 = (133.5, 108.0, 90)
 
                 kf.extend(self.lerp(current_pose, p1, 10, 'MOVE'))
                 kf.extend(self.lerp(p1, p2, 10, 'MOVE'))
-                kf.extend(self.lerp(p2, tgt_pose, 10, 'MOVE'))
+                kf.extend(self.lerp(p2, p3, 10, 'MOVE'))
+                kf.extend(self.lerp(p3, tgt_pose, 10, 'MOVE'))
             else:
                 # Dog-leg routing matching UniversalAutoOpMode generateSegment
-                safe_fy = current_pose[1]
-                if safe_fy < 30.0: safe_fy = 30.0
-                elif safe_fy > 114.0: safe_fy = 114.0
-
-                safe_ty = tgt_pose[1]
-                if safe_ty < 30.0: safe_ty = 30.0
-                elif safe_ty > 114.0: safe_ty = 114.0
+                safe_fy = get_safe_y(current_pose[1])
+                safe_ty = get_safe_y(tgt_pose[1])
 
                 if safe_fy != current_pose[1]:
                     kf.extend(self.lerp(current_pose, (current_pose[0], safe_fy, current_pose[2]), 5, 'MOVE'))
 
                 kf.extend(self.lerp((current_pose[0], safe_fy, current_pose[2]), (rx, safe_fy, current_pose[2]), 5, 'MOVE'))
-                kf.extend(self.lerp((rx, safe_fy, current_pose[2]), (rx, safe_ty, tgt_pose[2]), 10, 'MOVE'))
+                kf.extend(self.lerp((rx, safe_fy, current_pose[2]), (rx, safe_ty, current_pose[2]), 10, 'MOVE'))
 
                 if safe_ty != tgt_pose[1]:
-                    kf.extend(self.lerp((rx, safe_ty, tgt_pose[2]), (tgt_pose[0], safe_ty, tgt_pose[2]), 5, 'MOVE'))
-                    kf.extend(self.lerp((tgt_pose[0], safe_ty, tgt_pose[2]), tgt_pose, 5, 'MOVE'))
+                    # Keep heading during X move
+                    kf.extend(self.lerp((rx, safe_ty, current_pose[2]), (tgt_pose[0], safe_ty, current_pose[2]), 5, 'MOVE'))
+                    # Rotate during final drop
+                    kf.extend(self.lerp((tgt_pose[0], safe_ty, current_pose[2]), tgt_pose, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((rx, safe_ty, tgt_pose[2]), tgt_pose, 5, 'MOVE'))
+                    kf.extend(self.lerp((rx, safe_ty, current_pose[2]), tgt_pose, 5, 'MOVE'))
 
             # Intake / Scoop
             if target == 'GARDEN':
@@ -361,24 +440,19 @@ class ProposalApp:
 
             # Return & Shoot
             if target == 'GARDEN':
-                safe_y = next_shoot[1]
-                if safe_y < 30.0: safe_y = 30.0
-                elif safe_y > 114.0: safe_y = 114.0
-
-                safe_curr_y = tgt_pose[1]
-                if safe_curr_y < 30.0: safe_curr_y = 30.0
-                elif safe_curr_y > 114.0: safe_curr_y = 114.0
+                safe_y = get_safe_y(next_shoot[1])
+                safe_curr_y = get_safe_y(tgt_pose[1])
 
                 # To maintain > 12" clearance from flowers, use Corridor X for opposite side traverses
-                return_rx = 42.75 if next_shoot[0] < 72.0 else 101.25
+                return_rx = 26.5 if next_shoot[0] < 72.0 else 117.5
 
                 if safe_curr_y != tgt_pose[1]:
                     kf.extend(self.lerp(tgt_pose, (tgt_pose[0], safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
 
                 if next_shoot[0] < 72: # Red
-                    p1 = (42.75, safe_curr_y, 270)
+                    p1 = (return_rx, safe_curr_y, 270)
                 else: # Blue
-                    p1 = (101.25, safe_curr_y, 90)
+                    p1 = (return_rx, safe_curr_y, 90)
 
                 kf.extend(self.lerp((tgt_pose[0], safe_curr_y, tgt_pose[2]), p1, 5, 'MOVE'))
 
@@ -387,19 +461,14 @@ class ProposalApp:
 
                 # THEN strafe horizontally at safe_y, and drop into the pocket vertically
                 if safe_y != next_shoot[1]:
-                    kf.extend(self.lerp((return_rx, safe_y, p2[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
+                    kf.extend(self.lerp((return_rx, safe_y, p1[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
                     kf.extend(self.lerp((next_shoot[0], safe_y, next_shoot[2]), next_shoot, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((return_rx, safe_y, p2[2]), (next_shoot[0], safe_y, next_shoot[2]), 10, 'MOVE'))
+                    kf.extend(self.lerp((return_rx, safe_y, p1[2]), (next_shoot[0], safe_y, next_shoot[2]), 10, 'MOVE'))
             else:
-                return_rx = 42.75 if next_shoot[0] < 72.0 else 101.25
-                safe_y = next_shoot[1]
-                if safe_y < 30.0: safe_y = 30.0
-                elif safe_y > 114.0: safe_y = 114.0
-
-                safe_curr_y = tgt_pose[1]
-                if safe_curr_y < 30.0: safe_curr_y = 30.0
-                elif safe_curr_y > 114.0: safe_curr_y = 114.0
+                return_rx = 26.5 if next_shoot[0] < 72.0 else 117.5
+                safe_y = get_safe_y(next_shoot[1])
+                safe_curr_y = get_safe_y(tgt_pose[1])
 
                 if safe_curr_y != tgt_pose[1]:
                     kf.extend(self.lerp(tgt_pose, (tgt_pose[0], safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
@@ -408,31 +477,30 @@ class ProposalApp:
 
                 # IMPORTANT DOG LEG FIX: Drive to the safe Y FIRST on the corridor before dropping in X!
                 kf.extend(self.lerp((return_rx, safe_curr_y, tgt_pose[2]), (return_rx, safe_y, tgt_pose[2]), 10, 'MOVE'))
-                kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (return_rx, safe_y, next_shoot[2]), 5, 'MOVE'))
 
                 if safe_y != next_shoot[1]:
-                    # FIRST strafe horizontally to target X at the safe Y coordinate
-                    kf.extend(self.lerp((return_rx, safe_y, next_shoot[2]), (next_shoot[0], safe_y, next_shoot[2]), 5, 'MOVE'))
-                    # THEN drop down vertically into the target Y coordinate
-                    kf.extend(self.lerp((next_shoot[0], safe_y, next_shoot[2]), next_shoot, 5, 'MOVE'))
+                    # FIRST strafe horizontally to target X at the safe Y coordinate (KEEP START HEADING!)
+                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), (next_shoot[0], safe_y, tgt_pose[2]), 5, 'MOVE'))
+                    # THEN drop down vertically into the target Y coordinate (AND ROTATE TO TARGET HEADING)
+                    kf.extend(self.lerp((next_shoot[0], safe_y, tgt_pose[2]), next_shoot, 5, 'MOVE'))
                 else:
-                    kf.extend(self.lerp((return_rx, safe_y, next_shoot[2]), next_shoot, 10, 'MOVE'))
+                    kf.extend(self.lerp((return_rx, safe_y, tgt_pose[2]), next_shoot, 10, 'MOVE'))
 
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'CAMERA_{i}') for i in range(5)])
             kf.extend([(next_shoot[0], next_shoot[1], next_shoot[2], f'SHOOT_{i}') for i in range(15)])
             current_pose = next_shoot
 
-        process_cycle(self.v_c2_tgt.get(), self.v_c2_rt.get(), self.v_c2_sh.get(), self.v_c2_sd.get())
-        process_cycle(self.v_c3_tgt.get(), self.v_c3_rt.get(), self.v_c3_sh.get(), self.v_c3_sd.get())
+        process_cycle(self.get_val("c2Target"), self.get_val("c2Route"), self.get_val("c2Shoot"), self.get_val("c2Side"))
+        process_cycle(self.get_val("c3Target"), self.get_val("c3Route"), self.get_val("c3Shoot"), self.get_val("c3Side"))
 
         # PARK
-        pa = self.v_p_tgt.get()
+        pa = self.get_val("parkTarget")
         if pa != 'NONE':
-            prx = self.get_route_x(self.v_p_rt.get(), self.v_side.get())
-            is_blue = self.v_al.get() == 'BLUE'
+            prx = self.get_route_x(self.get_val("parkRoute"), self.get_val("startSide"))
+            is_blue = self.get_val("alliance") == 'BLUE'
             ty = 114 if pa == 'TOP_HALF' else 102
             if is_blue: ty = 42 if pa == 'TOP_HALF' else 30
-            px = 18.0 if not is_blue else 126.0
+            px = 14.75 if not is_blue else 129.25
 
             # Park while preserving the current cycle's heading (no rotation)
             ptheta = current_pose[2]
@@ -447,7 +515,6 @@ class ProposalApp:
 
             kf.extend(self.lerp((current_pose[0], safe_py, current_pose[2]), (prx, safe_py, current_pose[2]), 5, 'MOVE'))
             kf.extend(self.lerp((prx, safe_py, current_pose[2]), (prx, ty, current_pose[2]), 10, 'MOVE'))
-            kf.extend(self.lerp((prx, ty, current_pose[2]), (prx, ty, ptheta), 5, 'MOVE'))
             kf.extend(self.lerp((prx, ty, ptheta), (px, ty, ptheta), 8, 'MOVE'))
             kf.extend([(px, ty, ptheta, 'PARK')]*15)
 
@@ -470,12 +537,12 @@ class ProposalApp:
         self.root.after(40, self.play_loop)
 
     def render_frame_at(self, idx):
+        if not self.frames_data: return
         x, y, deg, action = self.frames_data[idx]
         frame = self.base_img.copy()
         draw = ImageDraw.Draw(frame)
 
-        # Apply scaling mapping to drawing commands
-        S = self.W / 800.0  # Scale down relative to 800x800 base field
+        S = self.W / 800.0
 
         def f2c_mapped(x, y):
             cx, cy = f2c(x, y)
@@ -487,7 +554,7 @@ class ProposalApp:
         corners = [(-r, -r), (r, -r), (r, r), (-r, r)]
         rot_corners = [(cx + cx_o*cos_h + cy_o*sin_h, cy - (cx_o*sin_h - cy_o*cos_h)) for cx_o, cy_o in corners]
 
-        robot_color = '#ffffff' if self.v_al.get() == 'RED' else '#90caf9'
+        robot_color = '#ffffff' if self.get_val("alliance") == 'RED' else '#90caf9'
         status_text = "DRIVING"; st_color = "#ffffff"
 
         if 'INTAKE' in action or 'SCOOP_DOWN_INTAKE' in action:

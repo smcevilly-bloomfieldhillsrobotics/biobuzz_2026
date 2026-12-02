@@ -1,0 +1,17 @@
+{
+    "alliance": "RED",
+    "startSide": "AUDIENCE",
+    "startDelay": 0,
+    "c1Shoot": "STRAIGHT",
+    "cycle2_target": "GARDEN",
+    "cycle2_route": "CENTER",
+    "cycle2_shootPos": "STRAIGHT",
+    "cycle2_side": "AUDIENCE",
+    "cycle3_target": "NONE",
+    "cycle3_route": "CENTER",
+    "cycle3_shootPos": "STRAIGHT",
+    "cycle3_side": "AUDIENCE",
+    "strictAprilTag": true,
+    "parkTarget": "BOTTOM_HALF",
+    "parkRoute": "CORRIDOR"
+}
