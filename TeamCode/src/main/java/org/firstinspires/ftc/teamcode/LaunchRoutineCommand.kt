@@ -86,9 +86,10 @@ class LaunchRoutineCommand(
 
         // Phase 1: Open servos at all times while launching in autonomous
         if (phase == 1) {
-            val launcherAtSpeed = (robot.launcherMotor?.velocity ?: 0.0) >= launcherMinVelocity
-
-            if (isLaunching && launcherAtSpeed) {
+            // Latch the servos open once isLaunching is true. This mimics the TeleOp logic 
+            // and prevents the servos from "fluttering" back and forth or being delayed 
+            // when the flywheel speed naturally dips upon contact with a game element.
+            if (isLaunching) {
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
             } else {
