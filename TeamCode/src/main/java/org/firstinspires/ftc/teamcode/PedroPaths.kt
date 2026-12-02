@@ -211,14 +211,15 @@ class PedroPaths {
     fun flowerApproachToOppositeShootPaths(flowerNum: Int, oppositeShootPose: Pose): List<Path> {
         val approach = getFlowerApproachPose(flowerNum)
         val pathList = mutableListOf<Path>()
-        // Return through safe corridor (38.0 for Red, 106.0 for Blue) 
-        // to maintain > 10" clearance from Flowers in Tile 13 and 18.
-        val corridorX = if (oppositeShootPose.x() < 72.0) 42.75 else 101.25
+        // Return through safe corridor (26.5 for Red, 117.5 for Blue)
+        val corridorX = if (oppositeShootPose.x() < 72.0) 26.5 else 117.5
         val p1 = poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading()))
-        val p2 = poseFactory.of(corridorX, oppositeShootPose.y(), Math.toDegrees(oppositeShootPose.heading()))
+        val p2 = poseFactory.of(corridorX, oppositeShootPose.y(), Math.toDegrees(approach.heading()))
         pathList.add(Paths.line(approach, p1).constant(approach.heading()))
-        pathList.add(Paths.line(p1, p2).linear(approach.heading(), oppositeShootPose.heading()))
-        pathList.add(Paths.line(p2, oppositeShootPose).constant(oppositeShootPose.heading()))
+        pathList.add(Paths.line(p1, p2).constant(approach.heading()))
+        val p3 = poseFactory.of(oppositeShootPose.x(), oppositeShootPose.y(), Math.toDegrees(approach.heading()))
+        pathList.add(Paths.line(p2, p3).constant(approach.heading()))
+        pathList.add(Paths.line(p3, oppositeShootPose).linear(approach.heading(), oppositeShootPose.heading()))
         return pathList
     }
 
