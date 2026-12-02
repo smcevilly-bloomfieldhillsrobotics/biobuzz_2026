@@ -73,17 +73,17 @@ def gen_starts_map():
     draw_robot(alpha_draw, 63.0, 135.5, 270, '#ff1744', "Straight", font)
     draw_robot(alpha_draw, 32.75, 135.5, 270, '#ff5252', "Angled", font)
 
-    # Blue Audience (Bottom Right - Y=8.5)
-    draw_robot(alpha_draw, 81.0, 8.5, 90, '#2979ff', "Straight", font)
-    draw_robot(alpha_draw, 111.25, 8.5, 90, '#42a5f5', "Angled", font)
-    # Blue Far Side (Top Right - Y=135.5)
-    draw_robot(alpha_draw, 81.0, 135.5, 270, '#2979ff', "Straight", font)
-    draw_robot(alpha_draw, 111.25, 135.5, 270, '#42a5f5', "Angled", font)
+    # Blue Audience (Top Right - Y=135.5)
+    draw_robot(alpha_draw, 81.0, 135.5, 90, '#2979ff', "Straight", font)
+    draw_robot(alpha_draw, 111.25, 135.5, 90, '#42a5f5', "Angled", font)
+    # Blue Far Side (Bottom Right - Y=8.5)
+    draw_robot(alpha_draw, 89.0, 8.5, 270, '#2979ff', "Straight", font)
+    draw_robot(alpha_draw, 111.25, 8.5, 270, '#42a5f5', "Angled", font)
 
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
-    os.makedirs('C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf', exist_ok=True)
-    img.save('C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_starts.png')
-    return 'C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_starts.png'
+    os.makedirs('doc', exist_ok=True)
+    img.save('doc/visual_starts.png')
+    return 'doc/visual_starts.png'
 
 def gen_targets_map():
     img, draw = draw_base_field()
@@ -105,53 +105,101 @@ def gen_targets_map():
 
     draw_garden(10.5, 10.5, "Red Garden")
     draw_garden(133.5, 133.5, "Blue Garden")
-    img.save('C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_targets.png')
-    return 'C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_targets.png'
+    img.save('doc/visual_targets.png')
+    return 'doc/visual_targets.png'
 
-def gen_dogleg_map():
+def gen_routing_map():
     img, draw = draw_base_field()
     font = get_font(18)
 
     overlay = Image.new('RGBA', img.size, (255, 255, 255, 0))
     d_overlay = ImageDraw.Draw(overlay)
 
+    def draw_route(x_in, color, label):
+        top_x, top_y = f2c(x_in, 144)
+        bot_x, bot_y = f2c(x_in, 0)
+        d_overlay.line([(top_x, top_y), (bot_x, bot_y)], fill=color, width=4)
+        d_overlay.text((top_x+10, top_y+20), label, fill=color, font=font)
+
+    draw_route(42.75, '#ff5252', "Red CORRIDOR (X=42.75)")
+    draw_route(101.25, '#42a5f5', "Blue CORRIDOR (X=101.25)")
+    draw_route(72.0, '#ffee58', "CENTER Route (X=72.0)")
+
     # Draw dog-leg zones
     d_overlay.rectangle([f2c(0, 30)[0], f2c(0, 30)[1], f2c(144, 0)[0], f2c(144, 0)[1]], fill='#ffffff22')
     d_overlay.text((f2c(72, 15)[0]-130, f2c(72, 15)[1]), "Audience Dog-Leg Drop Zone (Y < 30)", fill='white', font=font)
+
     d_overlay.rectangle([f2c(0, 144)[0], f2c(0, 144)[1], f2c(144, 114)[0], f2c(144, 114)[1]], fill='#ffffff22')
     d_overlay.text((f2c(72, 129)[0]-130, f2c(72, 129)[1]), "Far Side Dog-Leg Drop Zone (Y > 114)", fill='white', font=font)
 
-    # Draw a sample path: Blue Garden -> Blue Audience Straight (81, 14)
-    pts_in = [(133.5, 133.5), (101.25, 108.0), (101.25, 30.0), (81.0, 30.0), (81.0, 14.0)]
+    img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+    img.save('doc/visual_routing.png')
+    return 'doc/visual_routing.png'
 
-    for i in range(len(pts_in)-1):
-        p1 = f2c(*pts_in[i])
-        p2 = f2c(*pts_in[i+1])
-        d_overlay.line([p1, p2], fill='#00e676', width=4)
-        ang = math.atan2(p2[1]-p1[1], p2[0]-p1[0])
-        d_overlay.polygon([
-            p2,
-            (p2[0] - 10*math.cos(ang-0.5), p2[1] - 10*math.sin(ang-0.5)),
-            (p2[0] - 10*math.cos(ang+0.5), p2[1] - 10*math.sin(ang+0.5))
-        ], fill='#00e676')
+def gen_shooting_map():
+    img, draw = draw_base_field()
+    overlay = Image.new('RGBA', img.size, (255, 255, 255, 0))
+    alpha_draw = ImageDraw.Draw(overlay)
+    font = get_font(16)
 
-    d_overlay.text(f2c(103, 70), "1. Drive vertically\non safe corridor", fill='#00e676', font=get_font(14))
-    d_overlay.text(f2c(100, 35), "2. Strafe X", fill='#00e676', font=get_font(14))
-    d_overlay.text(f2c(68, 22), "3. Drop Y", fill='#00e676', font=get_font(14))
+    # RED AUDIENCE
+    draw_robot(alpha_draw, 63.0, 24.0, 90, '#ff1744') # Straight
+    alpha_draw.text(f2c(63, 12), "STRAIGHT", fill='#ff1744', font=font)
+    draw_robot(alpha_draw, 32.75, 24.0, 55.5, '#ff5252') # Angled
+    alpha_draw.text(f2c(32.75, 12), "ANGLED", fill='#ff5252', font=font)
 
-    # Show Robot clipping if it didn't dog leg
-    bad_p1 = f2c(101.25, 30.0)
-    bad_p2 = f2c(81.0, 14.0)
-    d_overlay.line([bad_p1, bad_p2], fill='#ff1744', width=2)
-    d_overlay.text(f2c(95, 20), "Diagonal clips Flower!", fill='#ff1744', font=get_font(14))
+    # RED FAR
+    draw_robot(alpha_draw, 63.0, 120.0, 270, '#ff1744') # Straight
+    alpha_draw.text(f2c(63, 132), "STRAIGHT", fill='#ff1744', font=font)
+    draw_robot(alpha_draw, 32.75, 120.0, 304.5, '#ff5252') # Angled
+    alpha_draw.text(f2c(32.75, 132), "ANGLED", fill='#ff5252', font=font)
 
-    # Draw Flower 3
-    r = 5.0 * SCALE; cx, cy = f2c(94.5, 3.5)
-    d_overlay.ellipse([cx-r, cy-r, cx+r, cy+r], fill='#42a5f5')
+    # BLUE AUDIENCE
+    draw_robot(alpha_draw, 81.0, 24.0, 90, '#2979ff') # Straight
+    alpha_draw.text(f2c(81, 12), "STRAIGHT", fill='#2979ff', font=font)
+    draw_robot(alpha_draw, 111.25, 24.0, 124.5, '#42a5f5') # Angled
+    alpha_draw.text(f2c(111.25, 12), "ANGLED", fill='#42a5f5', font=font)
+
+    # BLUE FAR
+    draw_robot(alpha_draw, 89.0, 120.0, 270, '#2979ff') # Straight
+    alpha_draw.text(f2c(89, 132), "STRAIGHT", fill='#2979ff', font=font)
+    draw_robot(alpha_draw, 111.25, 120.0, 235.5, '#42a5f5') # Angled
+    alpha_draw.text(f2c(111.25, 132), "ANGLED", fill='#42a5f5', font=font)
 
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
-    img.save('C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_dogleg.png')
-    return 'C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_dogleg.png'
+    img.save('doc/visual_shooting.png')
+    return 'doc/visual_shooting.png'
+
+def gen_park_map():
+    img, draw = draw_base_field()
+    overlay = Image.new('RGBA', img.size, (255, 255, 255, 0))
+    alpha_draw = ImageDraw.Draw(overlay)
+    font = get_font(18)
+
+    # Park zones
+    # Red Bottom Half (Park Zone in Tile 25: Y=96 to 108, X=0 to 12)
+    alpha_draw.rectangle([f2c(0, 108)[0], f2c(0, 108)[1], f2c(12, 96)[0], f2c(12, 96)[1]], fill='#ff525244')
+    alpha_draw.text(f2c(18, 102), "Red Bottom Half\n(Tile 25)", fill='#ff5252', font=font)
+    draw_robot(alpha_draw, 14.75, 102.0, 90, '#ff1744')
+
+    # Red Top Half (Park Zone in Tile 25: Y=108 to 120, X=0 to 12)
+    alpha_draw.rectangle([f2c(0, 120)[0], f2c(0, 120)[1], f2c(12, 108)[0], f2c(12, 108)[1]], fill='#ff525244')
+    alpha_draw.text(f2c(18, 114), "Red Top Half\n(Tile 25)", fill='#ff5252', font=font)
+    draw_robot(alpha_draw, 14.75, 114.0, 90, '#ff5252')
+
+    # Blue Bottom Half (Park Zone in Tile 12: Y=24 to 36, X=132 to 144)
+    alpha_draw.rectangle([f2c(132, 36)[0], f2c(132, 36)[1], f2c(144, 24)[0], f2c(144, 24)[1]], fill='#42a5f544')
+    alpha_draw.text(f2c(80, 30), "Blue Bottom Half\n(Tile 12)", fill='#42a5f5', font=font)
+    draw_robot(alpha_draw, 129.25, 30.0, 270, '#2979ff')
+
+    # Blue Top Half (Park Zone in Tile 12: Y=36 to 48, X=132 to 144)
+    alpha_draw.rectangle([f2c(132, 48)[0], f2c(132, 48)[1], f2c(144, 36)[0], f2c(144, 36)[1]], fill='#42a5f544')
+    alpha_draw.text(f2c(88, 42), "Blue Top Half\n(Tile 12)", fill='#42a5f5', font=font)
+    draw_robot(alpha_draw, 129.25, 42.0, 270, '#42a5f5')
+
+    img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+    img.save('doc/visual_park.png')
+    return 'doc/visual_park.png'
 
 def gen_apriltag_map():
     img, draw = draw_base_field()
@@ -186,16 +234,18 @@ def gen_apriltag_map():
     d_overlay.text(f2c(95, 60), "If tag not found,\nrecovery routes to\nopposite side!", fill='#ff1744', font=font)
 
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
-    img.save('C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_apriltag.png')
-    return 'C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/visual_apriltag.png'
+    img.save('doc/visual_apriltag.png')
+    return 'doc/visual_apriltag.png'
 
 def generate_pdf():
     f_starts = gen_starts_map()
     f_targets = gen_targets_map()
-    f_dogleg = gen_dogleg_map()
+    f_dogleg = gen_routing_map()
+    f_shoot = gen_shooting_map()
+    f_park = gen_park_map()
     f_atag = gen_apriltag_map()
 
-    c = canvas.Canvas("C:/Users/smcev/StudioProjects/Quickstart/.artifacts/dcb3606a-b328-45fa-bafa-9c60d443d0cf/BioBuzz_Autonomous_Manual_Comprehensive.pdf", pagesize=letter)
+    c = canvas.Canvas("doc/BioBuzz_Autonomous_Manual_Comprehensive.pdf", pagesize=letter)
     width, height = letter
 
     def add_page(title, text_lines, img_path, ascii_block=None):
@@ -237,13 +287,8 @@ def generate_pdf():
         "   C1 Start Delay: 0s",
         "   C1 Shoot Pos: ANGLED",
         " > C2 Target: GARDEN <",
-        "   C2 Route: CORRIDOR",
-        "   C2 Side: AUDIENCE",
         "   C2 Shoot Pos: STRAIGHT",
         "   C3 Target: NONE",
-        "   C3 Route: CENTER",
-        "   C3 Side: AUDIENCE",
-        "   C3 Shoot Pos: STRAIGHT",
         "   Strict AprilTag: ON",
         "   End Game Park: BOTTOM_HALF",
         "--------------------------------",
@@ -280,7 +325,40 @@ def generate_pdf():
         " 4. This 'stair-step' avoids all diagonal collisions."
     ], f_dogleg)
 
-    add_page("4. AprilTag Targeting & Recovery Protocol", [
+    add_page("4. Shooting Positions & Clearances", [
+        "The physical robot footprint is 17.5\" wide by 17.0\" long.",
+        "All Straight shooting positions now perfectly center on Tile 2/5 (Y=24/120)",
+        "to guarantee clearance from the walls.",
+        "",
+        "ANGLED SHOTS:",
+        "- Red Audience: (32.75, 24.0, 55.5°)",
+        "- Red Far Side: (32.75, 120.0, 304.5°)",
+        "- Blue Audience: (111.25, 24.0, 124.5°)",
+        "- Blue Far Side: (111.25, 120.0, 235.5°)",
+        "",
+        "STRAIGHT SHOTS:",
+        "- Red Audience: (63.0, 24.0, 90.0°)",
+        "- Red Far Side: (63.0, 120.0, 270.0°)",
+        "- Blue Audience: (81.0, 24.0, 90.0°)",
+        "- Blue Far Side: (89.0, 120.0, 270.0°)"
+    ], f_shoot)
+
+    add_page("5. End Game Parking Positions", [
+        "At T-26.5s, the robot will automatically abort whatever cycle it is",
+        "executing and safely strafe into its designated Park Zone.",
+        "",
+        "PARK ZONES:",
+        "The parking zone is a 12-inch deep lane running vertically along the outer wall,",
+        "contained strictly within a single tile adjacent to the audience or far corners.",
+        "To maximize efficiency and minimize collision risk, the robot DOES NOT rotate",
+        "when parking. It captures whatever heading it had when it finished its final",
+        "shot and maintains it through the entire dog-leg park maneuver!",
+        "",
+        " - Bottom Half: Park securely within Tile 2 (Red) or Tile 35 (Blue).",
+        " - Top Half: Park securely within Tile 5 (Red) or Tile 32 (Blue)."
+    ], f_park)
+
+    add_page("6. AprilTag Targeting & Recovery Protocol", [
         "When the robot arrives at a shooting position, it immediately activates",
         "the Limelight camera to scan for the hive tags (IDs 30-37 Red, 38-45 Blue).",
         "",

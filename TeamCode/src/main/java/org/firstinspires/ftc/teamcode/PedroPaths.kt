@@ -29,17 +29,23 @@ class PedroPaths {
     val aprilTagIntermediatePose: Pose = poseFactory.of(36.0, 130.0, 270.0)
     val aprilTagFinalPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
 
-    // Red Park in Tile 25 (X=18.0"):
-    // Bottom Half: Y=102.0" | Top Half: Y=114.0"
-    val redParkBottomHalfPose: Pose = poseFactory.of(18.0, 102.0, 90.0)
-    val redParkTopHalfPose: Pose = poseFactory.of(18.0, 114.0, 90.0)
+    // Red Park in Tile 25 (Left Wall, Far Side):
+    // Left Half = X: 0->12 (Center 6.0") | Right Half = X: 12->24 (Center 18.0")
+    // Bottom Half (of tile) = Y: 96->108 (Center 102.0")
+    // Top Half (of tile) = Y: 108->120 (Center 114.0")
+    // We park on the LEFT half (6 inches from wall) -> X = 6 + 8.75" (Robot Center) = 14.75"
+    val redParkBottomHalfPose: Pose = poseFactory.of(14.75, 102.0, 90.0)
+    val redParkTopHalfPose: Pose = poseFactory.of(14.75, 114.0, 90.0)
     val parkEndPose: Pose get() = redParkBottomHalfPose
     val redOppositeParkEndPose: Pose get() = redParkTopHalfPose
 
-    // Blue Park in Tile 12 (X=126.0"):
-    // Bottom Half: Y=30.0" | Top Half: Y=42.0"
-    val blueParkBottomHalfPose: Pose = poseFactory.of(126.0, 30.0, 270.0)
-    val blueParkTopHalfPose: Pose = poseFactory.of(126.0, 42.0, 270.0)
+    // Blue Park in Tile 12 (Right Wall, Audience Side):
+    // Left Half = X: 120->132 (Center 126.0") | Right Half = X: 132->144 (Center 138.0")
+    // Bottom Half (of tile) = Y: 24->36 (Center 30.0")
+    // Top Half (of tile) = Y: 36->48 (Center 42.0")
+    // We park on the RIGHT half (6 inches from wall) -> X = 138 - 8.75" (Robot Center) = 129.25"
+    val blueParkBottomHalfPose: Pose = poseFactory.of(129.25, 30.0, 270.0)
+    val blueParkTopHalfPose: Pose = poseFactory.of(129.25, 42.0, 270.0)
     val blueParkEndPose: Pose get() = blueParkTopHalfPose
     val blueOppositeParkEndPose: Pose get() = blueParkBottomHalfPose
 
