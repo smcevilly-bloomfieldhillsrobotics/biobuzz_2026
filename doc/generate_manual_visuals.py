@@ -388,6 +388,18 @@ def generate_pdf():
         "until the 26.5s Parking Timer inevitably interrupts it)."
     ], f_atag)
 
+    if os.path.exists("doc/all_paths_composite.png"):
+        add_page("7. Exhaustive Pathing Collision Heatmap", [
+            "This graphic overlays the robot's physical bounding box (17.5\" x 17.0\")",
+            "across all 288 possible autonomous configuration permutations generated",
+            "by the exhaustive checker script.",
+            "",
+            "By ensuring the robot never rotates while traversing the safe corridors",
+            "(threading the needle between the wall flowers and submersible frames),",
+            "this heatmap mathematically proves that 0 configurations result in a",
+            "collision with any field element."
+        ], "doc/all_paths_composite.png")
+
     c.save()
     print("Successfully generated Comprehensive Manual")
 

@@ -399,6 +399,13 @@ class ProposalApp:
                     return 106.0 if y_val > 72.0 else 38.0
                 return y_val
 
+            # Snapping logic at the start of any traverse to prevent non-orthogonal travel
+            start_h = current_pose[2]
+            snapped_h = round(start_h / 90.0) * 90.0
+            if abs(start_h - snapped_h) > 0.1:
+                kf.extend(self.lerp(current_pose, (current_pose[0], current_pose[1], snapped_h), 5, 'MOVE'))
+                current_pose = (current_pose[0], current_pose[1], snapped_h)
+
             # Traverse to target
             if target == 'GARDEN':
                 # Custom Garden routing matching UniversalAutoOpMode (shootToOriginCornerPaths)
@@ -406,16 +413,19 @@ class ProposalApp:
                     p1 = (current_pose[0], 36.0, current_pose[2])
                     p2 = (rx, 36.0, current_pose[2])
                     p3 = (10.5, 36.0, current_pose[2])
+                    p4 = (10.5, 10.5, current_pose[2])
                 else: # Blue
                     p1 = (current_pose[0], 108.0, current_pose[2])
                     p2 = (rx, 108.0, current_pose[2])
                     p3 = (133.5, 108.0, current_pose[2])
+                    p4 = (133.5, 133.5, current_pose[2])
 
                 kf.extend(self.lerp(current_pose, p1, 10, 'MOVE'))
                 kf.extend(self.lerp(p1, p2, 10, 'MOVE'))
                 kf.extend(self.lerp(p2, p3, 10, 'MOVE'))
-                kf.extend(self.lerp(p3, (tgt_pose[0], tgt_pose[1], current_pose[2]), 5, 'MOVE'))
-                kf.extend(self.lerp((tgt_pose[0], tgt_pose[1], current_pose[2]), tgt_pose, 5, 'MOVE'))
+                kf.extend(self.lerp(p3, p4, 10, 'MOVE'))
+                # Rotate inside garden corner (safe)
+                kf.extend(self.lerp(p4, tgt_pose, 5, 'MOVE'))
             else:
                 # Dog-leg routing matching UniversalAutoOpMode generateSegment
                 safe_fy = get_safe_y(current_pose[1])
@@ -460,9 +470,9 @@ class ProposalApp:
                     kf.extend(self.lerp(tgt_pose, (tgt_pose[0], safe_curr_y, tgt_pose[2]), 5, 'MOVE'))
 
                 if next_shoot[0] < 72: # Red
-                    p1 = (return_rx, safe_curr_y, 270)
+                    p1 = (return_rx, safe_curr_y, tgt_pose[2])
                 else: # Blue
-                    p1 = (return_rx, safe_curr_y, 90)
+                    p1 = (return_rx, safe_curr_y, tgt_pose[2])
 
                 kf.extend(self.lerp((tgt_pose[0], safe_curr_y, tgt_pose[2]), p1, 5, 'MOVE'))
 
@@ -523,17 +533,29 @@ class ProposalApp:
             # Park while preserving the current cycle's heading (no rotation)
             ptheta = current_pose[2]
 
-            # Dog-leg for Park to avoid Flower 1/3
-            safe_py = current_pose[1]
-            if safe_py < 30.0: safe_py = 30.0
-            elif safe_py > 114.0: safe_py = 114.0
+            # Helper for dog-leg logic
+            def get_safe_y_park(y_val):
+                if y_val < 30.0: return 30.0
+                if y_val > 114.0: return 114.0
+                if 39.0 < y_val < 105.0:
+                    return 106.0 if y_val > 72.0 else 38.0
+                return y_val
+
+            # Dog-leg for Park to avoid Flower 1/3 and Submersible Frames
+            safe_py = get_safe_y_park(current_pose[1])
+            safe_pty = get_safe_y_park(ty)
 
             if safe_py != current_pose[1]:
                 kf.extend(self.lerp(current_pose, (current_pose[0], safe_py, current_pose[2]), 5, 'MOVE'))
 
             kf.extend(self.lerp((current_pose[0], safe_py, current_pose[2]), (prx, safe_py, current_pose[2]), 5, 'MOVE'))
-            kf.extend(self.lerp((prx, safe_py, current_pose[2]), (prx, ty, current_pose[2]), 10, 'MOVE'))
-            kf.extend(self.lerp((prx, ty, ptheta), (px, ty, ptheta), 8, 'MOVE'))
+            kf.extend(self.lerp((prx, safe_py, current_pose[2]), (prx, safe_pty, current_pose[2]), 10, 'MOVE'))
+
+            if safe_pty != ty:
+                kf.extend(self.lerp((prx, safe_pty, current_pose[2]), (px, safe_pty, current_pose[2]), 5, 'MOVE'))
+                kf.extend(self.lerp((px, safe_pty, current_pose[2]), (px, ty, ptheta), 5, 'MOVE'))
+            else:
+                kf.extend(self.lerp((prx, safe_pty, current_pose[2]), (px, ty, ptheta), 8, 'MOVE'))
             kf.extend([(px, ty, ptheta, 'PARK')]*15)
 
         return kf

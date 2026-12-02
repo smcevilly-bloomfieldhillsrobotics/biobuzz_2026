@@ -89,25 +89,39 @@ class PedroPaths {
         val isBlue = fromPose.x() > 72.0
         val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 117.5 else 26.5)
 
+        var currentP = fromPose
+        val startHeadingDeg = Math.toDegrees(currentP.heading())
+        val snappedDeg = Math.round(startHeadingDeg / 90.0) * 90.0
+        val snappedRad = Math.toRadians(snappedDeg)
+        if (Math.abs(currentP.heading() - snappedRad) > 1e-3) {
+            val snappedPose = poseFactory.of(currentP.x(), currentP.y(), snappedDeg)
+            pathList.add(Paths.line(currentP, snappedPose).linear(currentP.heading(), snappedRad))
+            currentP = snappedPose
+        }
+
         if (!isBlue) {
             // RED: transit through safe route, then enters corner
-            val p1 = poseFactory.of(fromPose.x(), 36.0, 90.0)
-            val p2 = poseFactory.of(rx, 36.0, 270.0)
-            val p3 = poseFactory.of(originCornerPose.x(), 36.0, 270.0)
-            pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(90.0)))
-            pathList.add(Paths.line(p1, p2).linear(Math.toRadians(90.0), Math.toRadians(270.0)))
-            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(270.0)))
-            pathList.add(Paths.line(p3, originCornerPose).constant(Math.toRadians(270.0)))
+            val p1 = poseFactory.of(currentP.x(), 36.0, snappedDeg)
+            val p2 = poseFactory.of(rx, 36.0, snappedDeg)
+            val p3 = poseFactory.of(originCornerPose.x(), 36.0, snappedDeg)
+            pathList.add(Paths.line(currentP, p1).constant(snappedRad))
+            pathList.add(Paths.line(p1, p2).constant(snappedRad))
+            pathList.add(Paths.line(p2, p3).constant(snappedRad))
+            val p4 = poseFactory.of(originCornerPose.x(), originCornerPose.y(), snappedDeg)
+            pathList.add(Paths.line(p3, p4).constant(snappedRad))
+            pathList.add(Paths.line(p4, originCornerPose).linear(snappedRad, Math.toRadians(270.0)))
         } else {
             // BLUE: transit through safe route, then enters corner
-            val p1 = poseFactory.of(fromPose.x(), 108.0, 270.0)
-            val p2 = poseFactory.of(rx, 108.0, 90.0)
+            val p1 = poseFactory.of(currentP.x(), 108.0, snappedDeg)
+            val p2 = poseFactory.of(rx, 108.0, snappedDeg)
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            val p3 = poseFactory.of(blueCorner.x(), 108.0, 90.0)
-            pathList.add(Paths.line(fromPose, p1).constant(Math.toRadians(270.0)))
-            pathList.add(Paths.line(p1, p2).linear(Math.toRadians(270.0), Math.toRadians(90.0)))
-            pathList.add(Paths.line(p2, p3).constant(Math.toRadians(90.0)))
-            pathList.add(Paths.line(p3, blueCorner).constant(Math.toRadians(90.0)))
+            val p3 = poseFactory.of(blueCorner.x(), 108.0, snappedDeg)
+            pathList.add(Paths.line(currentP, p1).constant(snappedRad))
+            pathList.add(Paths.line(p1, p2).constant(snappedRad))
+            pathList.add(Paths.line(p2, p3).constant(snappedRad))
+            val p4 = poseFactory.of(blueCorner.x(), blueCorner.y(), snappedDeg)
+            pathList.add(Paths.line(p3, p4).constant(snappedRad))
+            pathList.add(Paths.line(p4, blueCorner).linear(snappedRad, Math.toRadians(90.0)))
         }
 
         return pathList

@@ -342,32 +342,44 @@ class UniversalAutoOpMode : NextOpMode() {
         
         val pList = mutableListOf<Path>()
         var currentP = from
-        
-        // 0. If starting at a dangerous depth, move vertically to safe depth first!
+        var currentHeading = startHeading
+
+        // 0a. Snap to Orthogonal Heading (0, 90, 180, 270) before ANY X/Y translation to prevent bounding box expansion
+        val startHeadingDeg = Math.toDegrees(startHeading)
+        val snappedDeg = Math.round(startHeadingDeg / 90.0) * 90.0
+        val snappedRad = Math.toRadians(snappedDeg)
+        if (Math.abs(startHeading - snappedRad) > 1e-3) {
+            val snappedPose = poseFactory.of(currentP.x(), currentP.y(), snappedDeg)
+            pList.add(Paths.line(currentP, snappedPose).linear(startHeading, snappedRad))
+            currentP = snappedPose
+            currentHeading = snappedRad
+        }
+
+        // 0b. If starting at a dangerous depth, move vertically to safe depth first!
         if (Math.abs(from.y() - safeFromY) > 1.0) {
-            val pSafe = poseFactory.of(from.x(), safeFromY, Math.toDegrees(startHeading))
-            pList.add(Paths.line(currentP, pSafe).constant(startHeading))
+            val pSafe = poseFactory.of(currentP.x(), safeFromY, Math.toDegrees(currentHeading))
+            pList.add(Paths.line(currentP, pSafe).constant(currentHeading))
             currentP = pSafe
         }
         
         // 1. Move horizontally to the safe route X coordinate
-        val p1 = poseFactory.of(rx, currentP.y(), Math.toDegrees(startHeading))
+        val p1 = poseFactory.of(rx, currentP.y(), Math.toDegrees(currentHeading))
         if (Math.abs(currentP.x() - rx) > 1.0) {
-            pList.add(Paths.line(currentP, p1).constant(startHeading))
+            pList.add(Paths.line(currentP, p1).constant(currentHeading))
             currentP = p1
         }
         
         // 2. Drive vertically along corridor to the SAFE target Y coordinate (KEEP START HEADING!)
-        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(startHeading))
+        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(currentHeading))
         if (Math.abs(currentP.y() - safeTargetY) > 1.0) {
-            pList.add(Paths.line(currentP, p2).constant(startHeading))
+            pList.add(Paths.line(currentP, p2).constant(currentHeading))
             currentP = p2
         }
 
         // 3. Move horizontally from the corridor to the final target X coordinate (KEEP START HEADING!)
-        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(startHeading))
+        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(currentHeading))
         if (Math.abs(currentP.x() - to.x()) > 1.0) {
-            pList.add(Paths.line(currentP, p3).constant(startHeading))
+            pList.add(Paths.line(currentP, p3).constant(currentHeading))
             currentP = p3
         }
         
@@ -375,16 +387,16 @@ class UniversalAutoOpMode : NextOpMode() {
         // BUT ALSO ROTATE TO TARGET HEADING DURING THIS FINAL DROP
         // Note: The user requested that the robot ONLY rotates when stationary to avoid spinning diagonal clipping.
         // Therefore, we drop vertically while maintaining startHeading, and then rotate in place at the very end.
-        val p4 = poseFactory.of(to.x(), to.y(), Math.toDegrees(startHeading))
+        val p4 = poseFactory.of(to.x(), to.y(), Math.toDegrees(currentHeading))
         if (Math.abs(currentP.y() - to.y()) > 1.0) {
-            pList.add(Paths.line(currentP, p4).constant(startHeading))
+            pList.add(Paths.line(currentP, p4).constant(currentHeading))
             currentP = p4
         }
         
         // 5. Final stationary point turn to target heading
-        if (Math.abs(startHeading - targetHeading) > 1e-3) {
+        if (Math.abs(currentHeading - targetHeading) > 1e-3) {
             // A zero-length linear path in PedroPathing executes as a pure point turn.
-            pList.add(Paths.line(currentP, to).linear(startHeading, targetHeading))
+            pList.add(Paths.line(currentP, to).linear(currentHeading, targetHeading))
         }
         
         return pList
