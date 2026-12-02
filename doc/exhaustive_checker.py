@@ -80,18 +80,19 @@ print("Running exhaustive checker...")
 # Downsample combinations slightly for speed
 for al in alliances:
     for sd in sides:
-        for r2 in routes:
-            for t2 in ['GARDEN', 'FLOWER_2', 'FLOWER_4']:
-                for r3 in routes:
-                    for t3 in ['NONE', 'FLOWER_1', 'FLOWER_3']:
-                        for pk in ['BOTTOM_HALF', 'TOP_HALF']:
-                            total_configs += 1
-                            app.menu = {
-                                'alliance': al, 'startSide': sd, 'c1Shoot': 'STRAIGHT',
-                                'c2Target': t2, 'c2Route': r2, 'c2Side': sd, 'c2Shoot': 'STRAIGHT',
-                                'c3Target': t3, 'c3Route': r3, 'c3Shoot': 'STRAIGHT', 'c3Side': sd,
-                                'parkTarget': pk, 'parkRoute': r2
-                            }
+        for sht in shoot_poses:
+            for r2 in routes:
+                for t2 in ['GARDEN', 'FLOWER_2', 'FLOWER_4']:
+                    for r3 in routes:
+                        for t3 in ['NONE', 'FLOWER_1', 'FLOWER_3']:
+                            for pk in ['BOTTOM_HALF', 'TOP_HALF']:
+                                total_configs += 1
+                                app.menu = {
+                                    'alliance': al, 'startSide': sd, 'c1Shoot': sht,
+                                    'c2Target': t2, 'c2Route': r2, 'c2Side': sd, 'c2Shoot': sht,
+                                    'c3Target': t3, 'c3Route': r3, 'c3Shoot': sht, 'c3Side': sd,
+                                    'parkTarget': pk, 'parkRoute': r2
+                                }
                             frames = app.generate_keyframes()
 
                             # We will draw the actual robot BOUNDING BOX footprint as a low opacity polygon
@@ -136,6 +137,39 @@ for al in alliances:
                                     # But log it to the report for verification
                                     msg = f'{context} in {al}_{sd}_T2{t2}_{r2}_T3{t3} at (X:{cx:.1f}, Y:{cy:.1f}, H:{h:.1f}) -> Sub:{min_sub:.2f}", Flw:{min_flw:.2f}", Wall:{min_wall:.2f}"'
                                     close_calls.append(msg)
+
+# --- Draw Labeled Dots for Key Poses ---
+from PIL import ImageFont
+try: font = ImageFont.truetype('arial.ttf', 12)
+except: font = ImageFont.load_default()
+
+poses_to_label = [
+    # Starts
+    (63.0, 8.5, "Red Start Str"), (32.75, 8.5, "Red Start Ang"),
+    (63.0, 135.5, "Red Far Start Str"), (32.75, 135.5, "Red Far Start Ang"),
+    (81.0, 8.5, "Blue Start Str"), (111.25, 8.5, "Blue Start Ang"),
+    (81.0, 135.5, "Blue Far Start Str"), (111.25, 135.5, "Blue Far Start Ang"),
+    # Shoots
+    (63.0, 14.0, "Red Shoot Str"), (32.75, 24.0, "Red Shoot Ang"),
+    (63.0, 130.0, "Red Far Shoot Str"), (32.75, 120.0, "Red Far Shoot Ang"),
+    (81.0, 14.0, "Blue Shoot Str"), (111.25, 24.0, "Blue Shoot Ang"),
+    (81.0, 130.0, "Blue Far Shoot Str"), (111.25, 120.0, "Blue Far Shoot Ang"),
+    # Targets
+    (10.5, 10.5, "Red Garden"), (133.5, 133.5, "Blue Garden"),
+    (46.8, 119.5, "Flower 1"), (119.5, 94.8, "Flower 2"),
+    (94.5, 24.5, "Flower 3"), (24.5, 47.0, "Flower 4"),
+    # Parks
+    (14.75, 102.0, "Red Park Bot"), (14.75, 114.0, "Red Park Top"),
+    (129.25, 30.0, "Blue Park Bot"), (129.25, 42.0, "Blue Park Top")
+]
+
+# We must recreate the ImageDraw object because trace_overlay was reassigned during the alpha_composite loop!
+final_draw = ImageDraw.Draw(trace_overlay)
+
+for px, py, label in poses_to_label:
+    cx, cy = c2f(px, py)
+    final_draw.ellipse([cx-4, cy-4, cx+4, cy+4], fill='#ffffff', outline='#000000', width=1)
+    final_draw.text((cx+6, cy-6), label, fill='#ffffff', font=font)
 
 out_img = Image.alpha_composite(base_img.convert('RGBA'), trace_overlay).convert('RGB')
 out_img.save('doc/all_paths_composite.png')

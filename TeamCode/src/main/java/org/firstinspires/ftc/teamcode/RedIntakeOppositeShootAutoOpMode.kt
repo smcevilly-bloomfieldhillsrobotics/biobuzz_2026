@@ -115,9 +115,9 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
 
     override fun onStartCommand(): NextCommand {
         val shootPose = follower.pose()
-        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
-        val backToShootPaths = paths.originCornerToShootPaths(paths.redOppositeShootPose).map { followPath(follower, it) }
-        val parkPaths = paths.createOrthogonalParkPath(paths.redOppositeShootPose, isBlueAlliance = false, isOppositeAuto = true).map { followPath(follower, it) }
+        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
+        val backToShootPaths = paths.originCornerToShootPaths(paths.redOppositeShootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
+        val parkPaths = paths.createOrthogonalParkPath(paths.redOppositeShootPose, isBlueAlliance = false, useTopHalf = true).map { followPath(follower, it) }
 
         val launchVel = IntakeLauncherSubsystem.TARGET_VELOCITY
 

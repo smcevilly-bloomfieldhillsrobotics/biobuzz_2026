@@ -77,7 +77,7 @@ def gen_starts_map():
     draw_robot(alpha_draw, 81.0, 135.5, 90, '#2979ff', "Straight", font)
     draw_robot(alpha_draw, 111.25, 135.5, 90, '#42a5f5', "Angled", font)
     # Blue Far Side (Bottom Right - Y=8.5)
-    draw_robot(alpha_draw, 89.0, 8.5, 270, '#2979ff', "Straight", font)
+    draw_robot(alpha_draw, 81.0, 8.5, 270, '#2979ff', "Straight", font)
     draw_robot(alpha_draw, 111.25, 8.5, 270, '#42a5f5', "Angled", font)
 
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
@@ -161,7 +161,7 @@ def gen_shooting_map():
     alpha_draw.text(f2c(111.25, 12), "ANGLED", fill='#42a5f5', font=font)
 
     # BLUE FAR
-    draw_robot(alpha_draw, 89.0, 120.0, 270, '#2979ff') # Straight
+    draw_robot(alpha_draw, 81.0, 130.0, 270, '#2979ff') # Straight
     alpha_draw.text(f2c(89, 132), "STRAIGHT", fill='#2979ff', font=font)
     draw_robot(alpha_draw, 111.25, 120.0, 235.5, '#42a5f5') # Angled
     alpha_draw.text(f2c(111.25, 132), "ANGLED", fill='#42a5f5', font=font)
@@ -230,7 +230,7 @@ def gen_apriltag_map():
     d_overlay.line([(cam_px, cam_py), (tx, ty)], fill='#ff9800', width=2)
 
     d_overlay.line([f2c(81, 24), f2c(81, 100)], fill='#ff1744', width=3)
-    d_overlay.line([f2c(81, 100), f2c(89, 120)], fill='#ff1744', width=3)
+    d_overlay.line([f2c(81, 100), f2c(81, 130)], fill='#ff1744', width=3)
     d_overlay.text(f2c(95, 60), "If tag not found,\nrecovery routes to\nopposite side!", fill='#ff1744', font=font)
 
     img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')

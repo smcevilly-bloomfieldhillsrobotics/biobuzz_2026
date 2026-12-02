@@ -114,12 +114,13 @@ class UniversalAutoOpMode : NextOpMode() {
     // Set the Next OpMode name string manually using reflection since we want dynamic runtime evaluation
     private fun preselectNextOpMode(opModeName: String) {
         try {
-            // Check if standard FTC next op mode setter exists
+            // Check if standard FTC next op mode setter exists (only present in certain custom SDK forks)
             val field = OpMode::class.java.getDeclaredField("nextOpModeName")
             field.isAccessible = true
             field.set(this, opModeName)
-        } catch (e: Exception) {
-            telemetry.addData("Preselect Warning", "Could not set next op mode: ${e.message}")
+        } catch (ignored: Exception) {
+            // Silently ignore if the field doesn't exist to prevent cluttering the telemetry screen
+            // Standard FTC SDK relies on the @Autonomous(preselectTeleOp = "...") annotation instead
         }
     }
 
@@ -192,7 +193,7 @@ class UniversalAutoOpMode : NextOpMode() {
         
         // Dynamic Menu Sizing
         val showC3 = config.cycle2.target != PickupTarget.NONE
-        numMenuItems = if (showC3) 15 else 9
+        numMenuItems = if (showC3) 15 else 11
 
         // Menu Navigation
         if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + numMenuItems) % numMenuItems
@@ -206,11 +207,16 @@ class UniversalAutoOpMode : NextOpMode() {
                 2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
                 3 -> config.c1Shoot = nextEnum(config.c1Shoot)
                 4 -> config.cycle2.target = nextEnum(config.cycle2.target)
-                5 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
-                6 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
-                7 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos) else config.parkTarget = nextEnum(config.parkTarget)
-                8 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
+                5 -> config.cycle2.route = nextEnum(config.cycle2.route)
+                6 -> config.cycle2.side = nextEnum(config.cycle2.side)
+                7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
+                8 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.cycle3.route = nextEnum(config.cycle3.route) else config.parkTarget = nextEnum(config.parkTarget)
+                10 -> if (showC3) config.cycle3.side = nextEnum(config.cycle3.side) else config.parkRoute = nextEnum(config.parkRoute)
+                11 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
+                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                13 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
+                14 -> if (showC3) config.parkRoute = nextEnum(config.parkRoute)
             }
             AutoConfigManager.saveConfig(config)
         }
@@ -221,11 +227,16 @@ class UniversalAutoOpMode : NextOpMode() {
                 2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
                 3 -> config.c1Shoot = prevEnum(config.c1Shoot)
                 4 -> config.cycle2.target = prevEnum(config.cycle2.target)
-                5 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
-                6 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
-                7 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos) else config.parkTarget = prevEnum(config.parkTarget)
-                8 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
+                5 -> config.cycle2.route = prevEnum(config.cycle2.route)
+                6 -> config.cycle2.side = prevEnum(config.cycle2.side)
+                7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
+                8 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                9 -> if (showC3) config.cycle3.route = prevEnum(config.cycle3.route) else config.parkTarget = prevEnum(config.parkTarget)
+                10 -> if (showC3) config.cycle3.side = prevEnum(config.cycle3.side) else config.parkRoute = prevEnum(config.parkRoute)
+                11 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
+                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
+                13 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
+                14 -> if (showC3) config.parkRoute = prevEnum(config.parkRoute)
             }
             AutoConfigManager.saveConfig(config)
         }
@@ -260,9 +271,11 @@ class UniversalAutoOpMode : NextOpMode() {
             p(11, "C3 Shoot Pos", config.cycle3.shootPos.name)
             p(12, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
             p(13, "End Game Park", config.parkTarget.name)
+            p(14, "End Game Route", config.parkRoute.name)
         } else {
             p(8, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
             p(9, "End Game Park", config.parkTarget.name)
+            p(10, "End Game Route", config.parkRoute.name)
         }
         
         telemetry.addLine("--------------------------------")
@@ -302,11 +315,44 @@ class UniversalAutoOpMode : NextOpMode() {
     }
 
     private fun generatePathList(from: Pose, to: Pose, keepHeading: Boolean = false): List<Path> {
-        return if (keepHeading) {
-            listOf(Paths.line(from, to).constant(from.heading()))
+        val dist = Math.hypot(to.x() - from.x(), to.y() - from.y())
+        if (dist < 0.1 && Math.abs(to.heading() - from.heading()) < 1e-3) {
+            return emptyList()
+        }
+        
+        return if (keepHeading || Math.abs(from.heading() - to.heading()) < 1e-3) {
+            if (dist < 0.1) emptyList() else listOf(Paths.line(from, to).constant(from.heading()))
         } else {
             listOf(Paths.line(from, to).linear(from.heading(), to.heading()))
         }
+    }
+
+    private fun buildSafePaths(points: List<Pose>, targetHeadingsRad: List<Double>): List<Path> {
+        val pathList = mutableListOf<Path>()
+        if (points.isEmpty()) return pathList
+
+        var lastP = points[0]
+        var currentHeading = lastP.heading()
+        
+        for (i in 1 until points.size) {
+            val p = points[i]
+            val targetH = targetHeadingsRad[i]
+            val dist = Math.hypot(p.x() - lastP.x(), p.y() - lastP.y())
+            
+            if (dist > 0.1) {
+                if (Math.abs(currentHeading - targetH) < 1e-3) {
+                    pathList.add(Paths.line(lastP, p).constant(currentHeading))
+                } else {
+                    pathList.add(Paths.line(lastP, p).linear(currentHeading, targetH))
+                }
+                lastP = p
+                currentHeading = targetH
+            } else {
+                // Point is too close, skip the line segment but accumulate the intended heading
+                currentHeading = targetH
+            }
+        }
+        return pathList
     }
 
     private fun generateSegment(from: Pose, route: TraverseRoute, to: Pose): List<Path> {
@@ -339,67 +385,46 @@ class UniversalAutoOpMode : NextOpMode() {
 
         val safeFromY = getSafeY(from.y())
         val safeTargetY = getSafeY(to.y())
-        
-        val pList = mutableListOf<Path>()
-        var currentP = from
-        var currentHeading = startHeading
+
+        val points = mutableListOf<Pose>()
+        val headings = mutableListOf<Double>()
+        points.add(from)
+        headings.add(from.heading())
 
         // 0a. Snap to Orthogonal Heading (0, 90, 180, 270) before ANY X/Y translation to prevent bounding box expansion
         val startHeadingDeg = Math.toDegrees(startHeading)
         val snappedDeg = Math.round(startHeadingDeg / 90.0) * 90.0
         val snappedRad = Math.toRadians(snappedDeg)
         if (Math.abs(startHeading - snappedRad) > 1e-3) {
-            val snappedPose = poseFactory.of(currentP.x(), currentP.y(), snappedDeg)
-            pList.add(Paths.line(currentP, snappedPose).linear(startHeading, snappedRad))
-            currentP = snappedPose
-            currentHeading = snappedRad
+            points.add(poseFactory.of(from.x(), from.y(), snappedDeg))
+            headings.add(snappedRad)
         }
 
         // 0b. If starting at a dangerous depth, move vertically to safe depth first!
-        if (Math.abs(from.y() - safeFromY) > 1.0) {
-            val pSafe = poseFactory.of(currentP.x(), safeFromY, Math.toDegrees(currentHeading))
-            pList.add(Paths.line(currentP, pSafe).constant(currentHeading))
-            currentP = pSafe
-        }
+        points.add(poseFactory.of(from.x(), safeFromY, Math.toDegrees(snappedRad)))
+        headings.add(snappedRad)
         
         // 1. Move horizontally to the safe route X coordinate
-        val p1 = poseFactory.of(rx, currentP.y(), Math.toDegrees(currentHeading))
-        if (Math.abs(currentP.x() - rx) > 1.0) {
-            pList.add(Paths.line(currentP, p1).constant(currentHeading))
-            currentP = p1
-        }
+        points.add(poseFactory.of(rx, safeFromY, Math.toDegrees(snappedRad)))
+        headings.add(snappedRad)
         
         // 2. Drive vertically along corridor to the SAFE target Y coordinate (KEEP START HEADING!)
-        val p2 = poseFactory.of(rx, safeTargetY, Math.toDegrees(currentHeading))
-        if (Math.abs(currentP.y() - safeTargetY) > 1.0) {
-            pList.add(Paths.line(currentP, p2).constant(currentHeading))
-            currentP = p2
-        }
+        points.add(poseFactory.of(rx, safeTargetY, Math.toDegrees(snappedRad)))
+        headings.add(snappedRad)
 
         // 3. Move horizontally from the corridor to the final target X coordinate (KEEP START HEADING!)
-        val p3 = poseFactory.of(to.x(), safeTargetY, Math.toDegrees(currentHeading))
-        if (Math.abs(currentP.x() - to.x()) > 1.0) {
-            pList.add(Paths.line(currentP, p3).constant(currentHeading))
-            currentP = p3
-        }
+        points.add(poseFactory.of(to.x(), safeTargetY, Math.toDegrees(snappedRad)))
+        headings.add(snappedRad)
         
         // 4. Drop down vertically to the final tight Y coordinate (dog-leg) if it was protected
-        // BUT ALSO ROTATE TO TARGET HEADING DURING THIS FINAL DROP
-        // Note: The user requested that the robot ONLY rotates when stationary to avoid spinning diagonal clipping.
-        // Therefore, we drop vertically while maintaining startHeading, and then rotate in place at the very end.
-        val p4 = poseFactory.of(to.x(), to.y(), Math.toDegrees(currentHeading))
-        if (Math.abs(currentP.y() - to.y()) > 1.0) {
-            pList.add(Paths.line(currentP, p4).constant(currentHeading))
-            currentP = p4
-        }
+        points.add(poseFactory.of(to.x(), to.y(), Math.toDegrees(snappedRad)))
+        headings.add(snappedRad)
         
-        // 5. Final stationary point turn to target heading
-        if (Math.abs(currentHeading - targetHeading) > 1e-3) {
-            // A zero-length linear path in PedroPathing executes as a pure point turn.
-            pList.add(Paths.line(currentP, to).linear(currentHeading, targetHeading))
-        }
+        // 5. Final target pose with final target heading
+        points.add(to)
+        headings.add(targetHeading)
         
-        return pList
+        return buildSafePaths(points, headings)
     }
 
     override fun onStartCommand(): NextCommand {

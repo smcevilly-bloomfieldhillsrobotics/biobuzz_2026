@@ -235,7 +235,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                 activeCommand = if (tagConsistentlySeen) {
                     if (isOppositeStart) {
                         val shootPose = follower.pose()
-                        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
+                        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
                         val backToShootPaths = paths.originCornerToShootPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
 
                         series(

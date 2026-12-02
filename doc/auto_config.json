@@ -4,9 +4,14 @@
     "startDelay": 0,
     "c1Shoot": "ANGLED",
     "cycle2_target": "GARDEN",
+    "cycle2_route": "CORRIDOR",
     "cycle2_shootPos": "STRAIGHT",
-    "cycle3_target": "FLOWER_3",
+    "cycle2_side": "AUDIENCE",
+    "cycle3_target": "NONE",
+    "cycle3_route": "CENTER",
     "cycle3_shootPos": "STRAIGHT",
+    "cycle3_side": "AUDIENCE",
     "strictAprilTag": true,
-    "parkTarget": "BOTTOM_HALF"
+    "parkTarget": "BOTTOM_HALF",
+    "parkRoute": "CORRIDOR"
 }

@@ -25,7 +25,7 @@ object TeleopCornerIntakeShootCommand {
         onStatusUpdate: ((String) -> Unit)? = null
     ): NextCommand {
         val shootPose = follower.pose()
-        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose).map { followPath(follower, it) }
+        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
         val backToShootPaths = paths.originCornerToShootPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
 
         val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
