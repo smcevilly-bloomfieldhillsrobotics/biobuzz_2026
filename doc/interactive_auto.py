@@ -364,10 +364,10 @@ class ProposalApp:
         return (10.5, 10.5, 270)
 
     def get_target_scoop(self, target):
-        if target == 'RED_PARK_SIDE': return (46.8, 134.0, 90)
-        if target == 'BLUE_GARDEN_SIDE': return (134.0, 94.8, 0)
-        if target == 'BLUE_PARK_SIDE': return (94.5, 10.0, 270)
-        if target == 'RED_GARDEN_SIDE': return (10.0, 47.0, 180)
+        if target == 'RED_PARK_SIDE': return (46.8, 128.0, 90)
+        if target == 'BLUE_GARDEN_SIDE': return (128.0, 94.8, 0)
+        if target == 'BLUE_PARK_SIDE': return (94.5, 16.0, 270)
+        if target == 'RED_GARDEN_SIDE': return (16.0, 47.0, 180)
         return (10.5, 10.5, 270)
 
     def generate_keyframes(self):

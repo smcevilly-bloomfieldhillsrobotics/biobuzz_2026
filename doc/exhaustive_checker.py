@@ -85,7 +85,7 @@ for al in alliances:
                 for t2 in ['GARDEN', 'FLOWER_2', 'FLOWER_4']:
                     for r3 in routes:
                         for t3 in ['NONE', 'FLOWER_1', 'FLOWER_3']:
-                            for pk in ['BOTTOM_HALF', 'TOP_HALF']:
+                            for pk in ['NONE', 'BOTTOM_HALF', 'TOP_HALF']:
                                 total_configs += 1
                                 app.menu = {
                                     'alliance': al, 'startSide': sd, 'c1Shoot': sht,

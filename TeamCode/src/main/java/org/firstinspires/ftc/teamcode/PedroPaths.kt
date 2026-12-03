@@ -139,15 +139,16 @@ class PedroPaths {
             headings.add(snappedRad)
             
             // Turn to 270 while up at Y=24 to safely avoid spinning corners into the X=0 wall
-            points.add(poseFactory.of(rx, 24.0, 270.0))
+            points.add(poseFactory.of(rx, 30.0, 270.0))
             headings.add(Math.toRadians(270.0))
             
             // Back straight down the safe corridor
             points.add(poseFactory.of(rx, originCornerPose.y(), 270.0))
             headings.add(Math.toRadians(270.0))
             
-            // Strafe into the final corner horizontally (X=10.5) while keeping heading 270
-            points.add(originCornerPose)
+            // Strafe into the final corner horizontally (X=14.0 instead of 10.5 to avoid Flower 4)
+            val adjustedCornerPose = poseFactory.of(14.0, originCornerPose.y(), 270.0)
+            points.add(adjustedCornerPose)
             headings.add(Math.toRadians(270.0))
         } else {
             // BLUE: transit through safe route, then enters corner
@@ -168,8 +169,9 @@ class PedroPaths {
             points.add(poseFactory.of(rx, blueCorner.y(), 90.0))
             headings.add(Math.toRadians(90.0))
             
-            // Strafe into the final corner horizontally (X=133.5) while keeping heading 90
-            points.add(blueCorner)
+            // Strafe into the final corner horizontally (X=130.0 instead of 133.5 to clear bounds)
+            val adjustedBlueCorner = poseFactory.of(130.0, blueCorner.y(), 90.0)
+            points.add(adjustedBlueCorner)
             headings.add(Math.toRadians(90.0))
         }
 
@@ -193,11 +195,13 @@ class PedroPaths {
 
     // Flower 3 (Bottom Wall): center at (94.5, 3.5). Wall at Y=0. Heading = 270° (Facing South)
     val flower3ApproachPose: Pose = poseFactory.of(94.5, 24.5, 270.0) // 12" back
-    val flower3ScoopPose: Pose = poseFactory.of(94.5, 10.0, 270.0)
+    // Increased Y from 10.0 to 12.90 to avoid clipping bounding box with Flower 3
+    val flower3ScoopPose: Pose = poseFactory.of(94.5, 12.90, 270.0)
 
     // Flower 4 (Left Wall): center at (3.5, 47.0). Wall at X=0. Heading = 180° (Facing West)
     val flower4ApproachPose: Pose = poseFactory.of(24.5, 47.0, 180.0) // 12" back
-    val flower4ScoopPose: Pose = poseFactory.of(10.0, 47.0, 180.0)
+    // Increased X from 10.0 to 12.90 to avoid clipping bounding box with Flower 4
+    val flower4ScoopPose: Pose = poseFactory.of(12.90, 47.0, 180.0)
 
     fun getFlowerApproachPose(flowerNum: Int): Pose {
         return when (flowerNum) {
