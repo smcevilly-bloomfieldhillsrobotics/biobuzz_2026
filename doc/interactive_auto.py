@@ -67,7 +67,7 @@ class ProposalApp:
             {"key": "c2Route", "name": "C2 Route", "options": ["CORRIDOR", "CENTER"], "val": "CORRIDOR", "group": "CYCLE 2 (PICKUP 1)"},
             {"key": "c2Side", "name": "C2 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 2 (PICKUP 1)"},
             {"key": "c2Shoot", "name": "C2 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 2 (PICKUP 1)"},
-            {"key": "c3Target", "name": "C3 Target", "options": ["NONE", "RED_PARK_SIDE", "RED_GARDEN_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"], "val": "NONE", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "c3Target", "name": "C3 Target", "options": ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"], "val": "NONE", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Route", "name": "C3 Route", "options": ["CORRIDOR", "CENTER"], "val": "CENTER", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Side", "name": "C3 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Shoot", "name": "C3 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 3 (PICKUP 2)"},
@@ -140,12 +140,12 @@ class ProposalApp:
 
     def update_menu_visibility(self):
         al = self.get_val("alliance")
-        for item in self.config:
+        for item in self.menu_items:
             if item["key"] == "c2Target":
                 item["options"] = ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE"] if al == "RED" else ["NONE", "GARDEN", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
                 if item["val"] not in item["options"]: item["val"] = "NONE"
             elif item["key"] == "c3Target":
-                item["options"] = ["NONE", "RED_PARK_SIDE", "RED_GARDEN_SIDE"] if al == "RED" else ["NONE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+                item["options"] = ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE"] if al == "RED" else ["NONE", "GARDEN", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
                 if item["val"] not in item["options"]: item["val"] = "NONE"
 
         self.visible_items = []
@@ -357,18 +357,18 @@ class ProposalApp:
     def get_target_loc(self, target):
         is_blue = self.get_val("alliance") == 'BLUE'
         if target == 'GARDEN': return (133.5, 133.5, 90) if is_blue else (10.5, 10.5, 270)
-        f_num = int(target.split('_')[1])
-        if f_num==1: return (46.8, 119.5, 90)
-        if f_num==2: return (119.5, 94.8, 0)
-        if f_num==3: return (94.5, 24.5, 270)
-        if f_num==4: return (24.5, 47.0, 180)
+        if target == 'RED_PARK_SIDE': return (46.8, 119.5, 90)
+        if target == 'BLUE_GARDEN_SIDE': return (119.5, 94.8, 0)
+        if target == 'BLUE_PARK_SIDE': return (94.5, 24.5, 270)
+        if target == 'RED_GARDEN_SIDE': return (24.5, 47.0, 180)
+        return (10.5, 10.5, 270)
 
     def get_target_scoop(self, target):
-        f_num = int(target.split('_')[1])
-        if f_num==1: return (46.8, 134.0, 90)
-        if f_num==2: return (134.0, 94.8, 0)
-        if f_num==3: return (94.5, 10.0, 270)
-        if f_num==4: return (10.0, 47.0, 180)
+        if target == 'RED_PARK_SIDE': return (46.8, 134.0, 90)
+        if target == 'BLUE_GARDEN_SIDE': return (134.0, 94.8, 0)
+        if target == 'BLUE_PARK_SIDE': return (94.5, 10.0, 270)
+        if target == 'RED_GARDEN_SIDE': return (10.0, 47.0, 180)
+        return (10.5, 10.5, 270)
 
     def generate_keyframes(self):
         kf = []
@@ -535,8 +535,8 @@ class ProposalApp:
         if pa != 'NONE':
             prx = self.get_route_x(self.get_val("parkRoute"), self.get_val("startSide"))
             is_blue = self.get_val("alliance") == 'BLUE'
-            ty = 114 if pa == 'TOP_HALF' else 102
-            if is_blue: ty = 42 if pa == 'TOP_HALF' else 30
+            ty = 114.0 if pa == 'TOP_HALF' else 102.0
+            if is_blue: ty = 42.0 if pa == 'TOP_HALF' else 30.0
             px = 14.75 if not is_blue else 129.25
 
             # Park while preserving the current cycle's heading (no rotation)

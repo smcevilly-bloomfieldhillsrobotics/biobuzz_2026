@@ -159,7 +159,7 @@ poses_to_label = [
     (46.8, 119.5, "Flower 1"), (119.5, 94.8, "Flower 2"),
     (94.5, 24.5, "Flower 3"), (24.5, 47.0, "Flower 4"),
     # Parks
-    (14.75, 102.0, "Red Park Bot"), (14.75, 114.0, "Red Park Top"),
+    (14.75, 102.0, "Red Park Bottom"), (14.75, 114.0, "Red Park Top"),
     (129.25, 30.0, "Blue Park Bot"), (129.25, 42.0, "Blue Park Top")
 ]
 

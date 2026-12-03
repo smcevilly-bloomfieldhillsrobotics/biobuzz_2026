@@ -378,7 +378,7 @@ class UniversalAutoOpMode : NextOpMode() {
                 // our bottom edge is 100 - 8.75 = 91.25, which CLIPS the top of the Y=96 bar!
                 // To safely cross ABOVE the bar, Center Y must be > 96 + 8.75 (104.75). We'll use 106.0.
                 // To safely cross BELOW the bar, Center Y must be < 48 - 8.75 (39.25). We'll use 38.0.
-                return if (y > 72.0) 106.0 else 38.0
+                return if (y > 72.0) 110.0 else 34.0
             }
             return y
         }

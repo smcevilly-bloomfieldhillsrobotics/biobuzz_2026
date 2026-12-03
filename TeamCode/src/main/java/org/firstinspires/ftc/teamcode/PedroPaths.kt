@@ -131,15 +131,19 @@ class PedroPaths {
 
         if (!isBlue) {
             // RED: transit through safe route, then enters corner
-            points.add(poseFactory.of(fromPose.x(), 36.0, snappedDeg))
+            points.add(poseFactory.of(fromPose.x(), 24.0, snappedDeg))
             headings.add(snappedRad)
             
             // Move to safe corridor X
-            points.add(poseFactory.of(rx, 36.0, snappedDeg))
+            points.add(poseFactory.of(rx, 24.0, snappedDeg))
             headings.add(snappedRad)
             
-            // Turn to 270 while moving down the safe corridor to avoid clipping the wall during the 180 spin
-            points.add(poseFactory.of(rx, originCornerPose.y(), Math.toDegrees(Math.toRadians(270.0))))
+            // Turn to 270 while up at Y=24 to safely avoid spinning corners into the X=0 wall
+            points.add(poseFactory.of(rx, 24.0, 270.0))
+            headings.add(Math.toRadians(270.0))
+            
+            // Back straight down the safe corridor
+            points.add(poseFactory.of(rx, originCornerPose.y(), 270.0))
             headings.add(Math.toRadians(270.0))
             
             // Strafe into the final corner horizontally (X=10.5) while keeping heading 270
@@ -149,15 +153,19 @@ class PedroPaths {
             // BLUE: transit through safe route, then enters corner
             val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
             
-            points.add(poseFactory.of(fromPose.x(), 108.0, snappedDeg))
+            points.add(poseFactory.of(fromPose.x(), 120.0, snappedDeg))
             headings.add(snappedRad)
             
             // Move to safe corridor X
-            points.add(poseFactory.of(rx, 108.0, snappedDeg))
+            points.add(poseFactory.of(rx, 120.0, snappedDeg))
             headings.add(snappedRad)
             
-            // Turn to 90 while moving up the safe corridor to avoid clipping the wall during the 180 spin
-            points.add(poseFactory.of(rx, blueCorner.y(), Math.toDegrees(Math.toRadians(90.0))))
+            // Turn to 90 while up at Y=120 to safely avoid spinning corners into the X=144 wall
+            points.add(poseFactory.of(rx, 120.0, 90.0))
+            headings.add(Math.toRadians(90.0))
+            
+            // Back straight up the safe corridor
+            points.add(poseFactory.of(rx, blueCorner.y(), 90.0))
             headings.add(Math.toRadians(90.0))
             
             // Strafe into the final corner horizontally (X=133.5) while keeping heading 90
@@ -297,8 +305,8 @@ class PedroPaths {
             points.add(poseFactory.of(rx, originCornerPose.y(), 270.0))
             headings.add(Math.toRadians(270.0))
             
-            // Then drive straight up to Y=36 (clearing the corner region safely)
-            points.add(poseFactory.of(rx, 36.0, 270.0))
+            // Drive straight up out of the corner before attempting any spin
+            points.add(poseFactory.of(rx, 24.0, 270.0))
             headings.add(Math.toRadians(270.0))
             
             points.add(poseFactory.of(rx, safeY, 270.0))
@@ -320,8 +328,8 @@ class PedroPaths {
             points.add(poseFactory.of(rx, blueCorner.y(), 90.0))
             headings.add(Math.toRadians(90.0))
             
-            // Then drive straight down to Y=108 (clearing the corner region safely)
-            points.add(poseFactory.of(rx, 108.0, 90.0))
+            // Drive straight down out of the corner before attempting any spin
+            points.add(poseFactory.of(rx, 120.0, 90.0))
             headings.add(Math.toRadians(90.0))
             
             points.add(poseFactory.of(rx, safeY, 90.0))
