@@ -25,15 +25,27 @@ class AutoPathVerificationTest {
 
     private fun getStartPose(alliance: AllianceColor, startSide: StartSide): Pose {
         // Mock start positions
-        val x = if (alliance == AllianceColor.BLUE) 12.0 else 132.0
-        val y = if (startSide == StartSide.AUDIENCE) 12.0 else 132.0
+        val isBlue = alliance == AllianceColor.BLUE
+        val isAud = startSide == StartSide.AUDIENCE
+        val x = if (!isBlue) {
+            if (isAud) 57.0 else 69.0
+        } else {
+            if (isAud) 75.0 else 87.0
+        }
+        val y = if (isAud) 8.5 else 135.5
         return Pose(x, y, 0.0)
     }
 
     private fun getShootPose(alliance: AllianceColor, shootPos: ShootPos, startSide: StartSide): Pose {
         // Mock shoot positions
-        val x = if (alliance == AllianceColor.BLUE) 36.0 else 108.0
-        val y = if (startSide == StartSide.AUDIENCE) 36.0 else 108.0
+        val isBlue = alliance == AllianceColor.BLUE
+        val isAud = startSide == StartSide.AUDIENCE
+        val x = if (!isBlue) {
+            if (isAud) 57.0 else 69.0
+        } else {
+            if (isAud) 75.0 else 87.0
+        }
+        val y = if (isAud) 14.0 else 130.0
         return Pose(x, y, 0.0)
     }
 

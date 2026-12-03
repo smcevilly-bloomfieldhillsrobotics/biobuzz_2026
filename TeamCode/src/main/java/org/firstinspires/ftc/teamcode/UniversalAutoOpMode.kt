@@ -79,11 +79,11 @@ class UniversalAutoOpMode : NextOpMode() {
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = config.startSide == StartSide.AUDIENCE
         return if (!isBlue) {
-            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 8.5, 90.0)
-            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 63.0 else 32.75, 135.5, 270.0)
+            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 57.0 else 32.75, 8.5, 90.0)
+            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 69.0 else 32.75, 135.5, 270.0)
         } else {
-            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 8.5, 90.0)
-            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 81.0 else 111.25, 135.5, 270.0)
+            if (isAud) poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 75.0 else 111.25, 8.5, 90.0)
+            else poseFactory.of(if (config.c1Shoot == ShootPos.STRAIGHT) 87.0 else 111.25, 135.5, 270.0)
         }
     }
 
@@ -91,11 +91,11 @@ class UniversalAutoOpMode : NextOpMode() {
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = targetSide == StartSide.AUDIENCE
         return if (!isBlue) {
-            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 14.0, 90.0) else poseFactory.of(32.75, 24.0, 55.5)
-            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.0, 130.0, 270.0) else poseFactory.of(32.75, 120.0, 304.5)
+            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(57.0, 14.0, 90.0) else poseFactory.of(32.75, 24.0, 55.5)
+            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(69.0, 130.0, 270.0) else poseFactory.of(32.75, 120.0, 304.5)
         } else {
-            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 14.0, 90.0) else poseFactory.of(111.25, 24.0, 124.5)
-            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(81.0, 130.0, 270.0) else poseFactory.of(111.25, 120.0, 235.5)
+            if (isAud) if (shootType == ShootPos.STRAIGHT) poseFactory.of(75.0, 14.0, 90.0) else poseFactory.of(111.25, 24.0, 124.5)
+            else if (shootType == ShootPos.STRAIGHT) poseFactory.of(87.0, 130.0, 270.0) else poseFactory.of(111.25, 120.0, 235.5)
         }
     }
 
@@ -408,17 +408,18 @@ class UniversalAutoOpMode : NextOpMode() {
         points.add(poseFactory.of(rx, safeFromY, Math.toDegrees(snappedRad)))
         headings.add(snappedRad)
         
-        // 2. Drive vertically along corridor to the SAFE target Y coordinate (KEEP START HEADING!)
-        points.add(poseFactory.of(rx, safeTargetY, Math.toDegrees(snappedRad)))
-        headings.add(snappedRad)
+        // 2. Drive vertically along corridor to the SAFE target Y coordinate
+        // Snap to target heading immediately while driving down the corridor!
+        points.add(poseFactory.of(rx, safeTargetY, Math.toDegrees(targetHeading)))
+        headings.add(targetHeading)
 
-        // 3. Move horizontally from the corridor to the final target X coordinate (KEEP START HEADING!)
-        points.add(poseFactory.of(to.x(), safeTargetY, Math.toDegrees(snappedRad)))
-        headings.add(snappedRad)
+        // 3. Move horizontally from the corridor to the final target X coordinate 
+        points.add(poseFactory.of(to.x(), safeTargetY, Math.toDegrees(targetHeading)))
+        headings.add(targetHeading)
         
         // 4. Drop down vertically to the final tight Y coordinate (dog-leg) if it was protected
-        points.add(poseFactory.of(to.x(), to.y(), Math.toDegrees(snappedRad)))
-        headings.add(snappedRad)
+        points.add(poseFactory.of(to.x(), to.y(), Math.toDegrees(targetHeading)))
+        headings.add(targetHeading)
         
         // 5. Final target pose with final target heading
         points.add(to)
@@ -449,9 +450,13 @@ class UniversalAutoOpMode : NextOpMode() {
         }
         
         routine.add(LaunchRoutineCommand(
-            robot = robot, durationMs = 4000L, targetVelocity = launchVel, minVelocity = launchVel - 15.0,
+            robot = robot, durationMs = 4000L + if (config.strictAprilTag) config.cycle2.maxTagWaitMs else 0L, targetVelocity = launchVel, minVelocity = launchVel - 15.0,
             velocitySupplier = { IntakeLauncherSubsystem.TARGET_VELOCITY },
-            tagValidator = { true }, onStatusUpdate = { currentStep = it },
+            tagValidator = if (config.strictAprilTag) {
+                { aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true }
+            } else {
+                { true }
+            }, onStatusUpdate = { currentStep = it },
             onStart = { currentStep = "C1: Spinning up flywheels..." }
         ))
 
@@ -538,8 +543,8 @@ class UniversalAutoOpMode : NextOpMode() {
             }
             
             // Dynamic Launch Command with Custom Timeout & Tag Requirements
-            // In Strict AprilTag Mode, wait up to 2 seconds. Otherwise, shoot blind instantly.
-            val waitTimeoutMs = if (config.strictAprilTag) 2000L else 0L
+            // In Strict AprilTag Mode, wait up to cycleConfig.maxTagWaitMs. Otherwise, shoot blind instantly.
+            val waitTimeoutMs = if (config.strictAprilTag) cycleConfig.maxTagWaitMs else 0L
             
             // We use a custom object that wraps the LaunchRoutineCommand so we can detect if it failed to find a tag.
             // If it failed AND requireTag is true, we immediately queue up the opposite side sequence!

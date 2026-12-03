@@ -61,8 +61,8 @@ class LaunchRoutineCommand(
         if (phase == 0) {
             val launcherAtSpeed = (robot.launcherMotor?.velocity ?: 0.0) >= launcherMinVelocity
             
-            // Wait up to (durationMs - 4000ms) for the tag to appear, minimum 1000ms
-            val maxWaitTimeMs = (durationMs - 4000L).coerceAtLeast(1000L)
+            // Wait up to a maximum of 2500ms for the flywheels to spin up and the tag to be seen
+        val maxWaitTimeMs = 2500L
             
             if (tagSeenInSpinup && launcherAtSpeed && elapsed >= 1000L) {
                 phase = 1
@@ -90,10 +90,10 @@ class LaunchRoutineCommand(
             // and prevents the servos from "fluttering" back and forth or being delayed 
             // when the flywheel speed naturally dips upon contact with a game element.
             if (isLaunching) {
-                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION
+                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
             } else {
-                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
             }
         }
@@ -114,7 +114,7 @@ class LaunchRoutineCommand(
         robot.pollenLauncher?.velocity = 0.0
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
-        robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.SERVO_REST_POSITION
+        robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
         robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
     }
 }

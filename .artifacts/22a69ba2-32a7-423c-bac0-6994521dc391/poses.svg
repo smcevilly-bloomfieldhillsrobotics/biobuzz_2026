@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" style="background-color: white; font-family: sans-serif;">
+<line x1="0.0" y1="0" x2="0.0" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="0.0" x2="800" y2="0.0" stroke="#e0e0e0" stroke-width="2" />
+<line x1="133.33333333333331" y1="0" x2="133.33333333333331" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="133.33333333333331" x2="800" y2="133.33333333333331" stroke="#e0e0e0" stroke-width="2" />
+<line x1="266.66666666666663" y1="0" x2="266.66666666666663" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="266.66666666666663" x2="800" y2="266.66666666666663" stroke="#e0e0e0" stroke-width="2" />
+<line x1="400.0" y1="0" x2="400.0" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="400.0" x2="800" y2="400.0" stroke="#e0e0e0" stroke-width="2" />
+<line x1="533.3333333333333" y1="0" x2="533.3333333333333" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="533.3333333333333" x2="800" y2="533.3333333333333" stroke="#e0e0e0" stroke-width="2" />
+<line x1="666.6666666666666" y1="0" x2="666.6666666666666" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="666.6666666666666" x2="800" y2="666.6666666666666" stroke="#e0e0e0" stroke-width="2" />
+<line x1="800.0" y1="0" x2="800.0" y2="800" stroke="#e0e0e0" stroke-width="2" />
+<line x1="0" y1="800.0" x2="800" y2="800.0" stroke="#e0e0e0" stroke-width="2" />
+<rect x="0" y="0" width="800" height="800" fill="none" stroke="black" stroke-width="4" />
+<circle cx="311.1111111111111" cy="752.7777777777778" r="4" fill="black" />
+<text x="317.1111111111111" y="756.7777777777778" font-size="10" fill="black">startPose</text>
+<circle cx="311.1111111111111" cy="600.0" r="4" fill="black" />
+<text x="317.1111111111111" y="604.0" font-size="10" fill="black">shootingPositionPose</text>
+<circle cx="181.94444444444443" cy="752.7777777777778" r="4" fill="black" />
+<text x="187.94444444444443" y="756.7777777777778" font-size="10" fill="black">altStartPose</text>
+<circle cx="181.94444444444443" cy="666.6666666666667" r="4" fill="black" />
+<text x="187.94444444444443" y="670.6666666666667" font-size="10" fill="black">altIntermediateTarget</text>
+<circle cx="350.0" cy="47.222222222222285" r="4" fill="black" />
+<text x="356.0" y="51.222222222222285" font-size="10" fill="black">aprilTagStartPose</text>
+<circle cx="200.0" cy="77.77777777777783" r="4" fill="black" />
+<text x="206.0" y="81.77777777777783" font-size="10" fill="black">aprilTagIntermediatePose</text>
+<circle cx="350.0" cy="77.77777777777783" r="4" fill="black" />
+<text x="356.0" y="81.77777777777783" font-size="10" fill="black">aprilTagFinalPose</text>
+<circle cx="81.94444444444444" cy="233.33333333333337" r="4" fill="red" />
+<text x="87.94444444444444" y="237.33333333333337" font-size="10" fill="red">redParkBottomHalfPose</text>
+<circle cx="81.94444444444444" cy="166.66666666666674" r="4" fill="red" />
+<text x="87.94444444444444" y="170.66666666666674" font-size="10" fill="red">redParkTopHalfPose</text>
+<circle cx="718.0555555555555" cy="633.3333333333334" r="4" fill="blue" />
+<text x="724.0555555555555" y="637.3333333333334" font-size="10" fill="blue">blueParkBottomHalfPose</text>
+<circle cx="718.0555555555555" cy="566.6666666666667" r="4" fill="blue" />
+<text x="724.0555555555555" y="570.6666666666667" font-size="10" fill="blue">blueParkTopHalfPose</text>
+<circle cx="181.94444444444443" cy="47.222222222222285" r="4" fill="red" />
+<text x="187.94444444444443" y="51.222222222222285" font-size="10" fill="red">redTopAltStartPose</text>
+<circle cx="350.0" cy="47.222222222222285" r="4" fill="red" />
+<text x="356.0" y="51.222222222222285" font-size="10" fill="red">redTopStdStartPose</text>
+<circle cx="350.0" cy="77.77777777777783" r="4" fill="red" />
+<text x="356.0" y="81.77777777777783" font-size="10" fill="red">redOppositeShootPose</text>
+<circle cx="58.33333333333333" cy="741.6666666666666" r="4" fill="black" />
+<text x="64.33333333333333" y="745.6666666666666" font-size="10" fill="black">originCornerPose</text>
+<circle cx="260.0" cy="136.1111111111111" r="4" fill="green" />
+<text x="266.0" y="140.1111111111111" font-size="10" fill="green">flower1ApproachPose</text>
+<circle cx="260.0" cy="55.55555555555554" r="4" fill="green" />
+<text x="266.0" y="59.55555555555554" font-size="10" fill="green">flower1ScoopPose</text>
+<circle cx="663.8888888888889" cy="273.33333333333337" r="4" fill="green" />
+<text x="669.8888888888889" y="277.33333333333337" font-size="10" fill="green">flower2ApproachPose</text>
+<circle cx="744.4444444444445" cy="273.33333333333337" r="4" fill="green" />
+<text x="750.4444444444445" y="277.33333333333337" font-size="10" fill="green">flower2ScoopPose</text>
+<circle cx="525.0" cy="616.6666666666667" r="4" fill="green" />
+<text x="531.0" y="620.6666666666667" font-size="10" fill="green">flower3ApproachPose</text>
+<circle cx="525.0" cy="728.3333333333334" r="4" fill="green" />
+<text x="531.0" y="732.3333333333334" font-size="10" fill="green">flower3ScoopPose</text>
+<circle cx="183.33333333333331" cy="538.8888888888889" r="4" fill="green" />
+<text x="189.33333333333331" y="542.8888888888889" font-size="10" fill="green">flower4ApproachPose</text>
+<circle cx="71.66666666666667" cy="538.8888888888889" r="4" fill="green" />
+<text x="77.66666666666667" y="542.8888888888889" font-size="10" fill="green">flower4ScoopPose</text>
+<circle cx="200.0" cy="133.33333333333337" r="4" fill="black" />
+<text x="206.0" y="137.33333333333337" font-size="10" fill="black">altIntermediatePose</text>
+<circle cx="618.0555555555555" cy="47.222222222222285" r="4" fill="blue" />
+<text x="624.0555555555555" y="51.222222222222285" font-size="10" fill="blue">blueAltStartPose</text>
+<circle cx="618.0555555555555" cy="105.55555555555554" r="4" fill="blue" />
+<text x="624.0555555555555" y="109.55555555555554" font-size="10" fill="blue">blueAltIntermediateTarget</text>
+<circle cx="450.0" cy="47.222222222222285" r="4" fill="blue" />
+<text x="456.0" y="51.222222222222285" font-size="10" fill="blue">blueAprilTagStartPose</text>
+<circle cx="600.0" cy="722.2222222222222" r="4" fill="blue" />
+<text x="606.0" y="726.2222222222222" font-size="10" fill="blue">blueAprilTagIntermediatePose</text>
+<circle cx="450.0" cy="722.2222222222222" r="4" fill="blue" />
+<text x="456.0" y="726.2222222222222" font-size="10" fill="blue">blueAprilTagFinalPose</text>
+<circle cx="450.0" cy="722.2222222222222" r="4" fill="blue" />
+<text x="456.0" y="726.2222222222222" font-size="10" fill="blue">blueOppositeShootPose</text>
+<circle cx="666.6666666666666" cy="752.7777777777778" r="4" fill="blue" />
+<text x="672.6666666666666" y="756.7777777777778" font-size="10" fill="blue">blueSimpleStartPose</text>
+<circle cx="450.0" cy="752.7777777777778" r="4" fill="blue" />
+<text x="456.0" y="756.7777777777778" font-size="10" fill="blue">blueTopStdStartPose</text>
+<circle cx="618.0555555555555" cy="752.7777777777778" r="4" fill="blue" />
+<text x="624.0555555555555" y="756.7777777777778" font-size="10" fill="blue">blueTopAltStartPose</text>
+<circle cx="600.0" cy="666.6666666666667" r="4" fill="blue" />
+<text x="606.0" y="670.6666666666667" font-size="10" fill="blue">blueAltIntermediatePose</text>
+<circle cx="350.0" cy="752.7777777777778" r="4" fill="black" />
+<text x="356.0" y="756.7777777777778" font-size="10" fill="black">parkStartPose</text>
+<circle cx="200.0" cy="722.2222222222222" r="4" fill="black" />
+<text x="206.0" y="726.2222222222222" font-size="10" fill="black">parkPose1</text>
+<circle cx="200.0" cy="233.33333333333337" r="4" fill="black" />
+<text x="206.0" y="237.33333333333337" font-size="10" fill="black">parkPose2</text>
+</svg>
