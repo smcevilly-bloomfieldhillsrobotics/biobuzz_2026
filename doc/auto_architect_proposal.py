@@ -277,6 +277,18 @@ class ProposalApp:
         return kf
 
     def update_path(self):
+        if hasattr(self, "v_al") and hasattr(self, "v_c2_tgt") and hasattr(self, "v_c3_tgt"):
+            try:
+                if self.v_al.get() == "RED":
+                    self.v_c2_tgt.master.children["!combobox2"]["values"] = ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE"]
+                    self.v_c3_tgt.master.children["!combobox"]["values"] = ["NONE", "RED_PARK_SIDE", "RED_GARDEN_SIDE"]
+                else:
+                    self.v_c2_tgt.master.children["!combobox2"]["values"] = ["NONE", "GARDEN", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+                    self.v_c3_tgt.master.children["!combobox"]["values"] = ["NONE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+                if self.v_c2_tgt.get() not in self.v_c2_tgt.master.children["!combobox2"]["values"]: self.v_c2_tgt.set("NONE")
+                if self.v_c3_tgt.get() not in self.v_c3_tgt.master.children["!combobox"]["values"]: self.v_c3_tgt.set("NONE")
+            except: pass
+
         self.frames_data = self.generate_keyframes()
         self.scrubber.config(to=len(self.frames_data)-1)
         self.render_frame_at(0)

@@ -49,7 +49,7 @@ class AutoShowcaseApp:
         ttk.Label(control_frame, text="Pickup Target:").grid(row=1, column=0, padx=5, pady=5, sticky='w')
         self.pickup_var = tk.StringVar()
         self.pickup_cb = ttk.Combobox(control_frame, textvariable=self.pickup_var, state="readonly",
-                                      values=['NONE', 'GARDEN', 'FLOWER_1', 'FLOWER_2', 'FLOWER_3', 'FLOWER_4'])
+                                      values=['NONE', 'GARDEN', 'RED_PARK_SIDE', 'BLUE_GARDEN_SIDE', 'BLUE_PARK_SIDE', 'RED_GARDEN_SIDE'])
         self.pickup_cb.grid(row=1, column=1, padx=5, pady=5)
         self.pickup_cb.set('GARDEN')
         self.pickup_cb.bind('<<ComboboxSelected>>', self.on_change)

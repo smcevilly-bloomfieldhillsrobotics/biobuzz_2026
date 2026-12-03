@@ -21,7 +21,7 @@ enum class StartSide { AUDIENCE, FAR_SIDE }
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
 enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
-enum class PickupTarget { NONE, GARDEN, FLOWER_1, FLOWER_2, FLOWER_3, FLOWER_4 }
+enum class PickupTarget { NONE, GARDEN, RED_PARK_SIDE, BLUE_GARDEN_SIDE, BLUE_PARK_SIDE, RED_GARDEN_SIDE }
 
 data class CycleConfig(
     var target: PickupTarget = PickupTarget.NONE,
@@ -463,7 +463,13 @@ class UniversalAutoOpMode : NextOpMode() {
                 if (config.alliance == AllianceColor.BLUE) poseFactory.of(133.5, 133.5, 90.0)
                 else poseFactory.of(10.5, 10.5, 270.0)
             } else {
-                paths.getFlowerApproachPose(cycleConfig.target.name.split("_")[1].toInt())
+                paths.getFlowerApproachPose(when (cycleConfig.target) {
+                    PickupTarget.RED_PARK_SIDE -> 1
+                    PickupTarget.BLUE_GARDEN_SIDE -> 2
+                    PickupTarget.BLUE_PARK_SIDE -> 3
+                    PickupTarget.RED_GARDEN_SIDE -> 4
+                    else -> 1
+                })
             }
             val nextShoot = getShootPose(cycleConfig.shootPos, cycleConfig.side)
 
@@ -488,7 +494,13 @@ class UniversalAutoOpMode : NextOpMode() {
                 routine.add(delay(3000L))
                 routine.add(instant { intakeLauncher.stopIntake() })
             } else {
-                val fnum = cycleConfig.target.name.split("_")[1].toInt()
+                val fnum = when (cycleConfig.target) {
+                    PickupTarget.RED_PARK_SIDE -> 1
+                    PickupTarget.BLUE_GARDEN_SIDE -> 2
+                    PickupTarget.BLUE_PARK_SIDE -> 3
+                    PickupTarget.RED_GARDEN_SIDE -> 4
+                    else -> 1
+                }
                 val scoopPose = paths.getFlowerScoopPose(fnum)
                 routine.add(instant { 
                     currentStep = "C$cycleNum: Lowering scooper..." 

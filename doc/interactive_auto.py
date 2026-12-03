@@ -63,11 +63,11 @@ class ProposalApp:
             {"key": "alliance", "name": "Alliance", "options": ["RED", "BLUE"], "val": "RED", "group": "GLOBAL"},
             {"key": "startSide", "name": "Start Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "GLOBAL"},
             {"key": "c1Shoot", "name": "C1 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "ANGLED", "group": "CYCLE 1 (PRELOAD)"},
-            {"key": "c2Target", "name": "C2 Target", "options": ["NONE", "GARDEN", "FLOWER_1", "FLOWER_2", "FLOWER_3", "FLOWER_4"], "val": "GARDEN", "group": "CYCLE 2 (PICKUP 1)"},
+            {"key": "c2Target", "name": "C2 Target", "options": ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"], "val": "GARDEN", "group": "CYCLE 2 (PICKUP 1)"},
             {"key": "c2Route", "name": "C2 Route", "options": ["CORRIDOR", "CENTER"], "val": "CORRIDOR", "group": "CYCLE 2 (PICKUP 1)"},
             {"key": "c2Side", "name": "C2 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 2 (PICKUP 1)"},
             {"key": "c2Shoot", "name": "C2 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 2 (PICKUP 1)"},
-            {"key": "c3Target", "name": "C3 Target", "options": ["NONE", "FLOWER_1", "FLOWER_2", "FLOWER_3", "FLOWER_4"], "val": "NONE", "group": "CYCLE 3 (PICKUP 2)"},
+            {"key": "c3Target", "name": "C3 Target", "options": ["NONE", "RED_PARK_SIDE", "RED_GARDEN_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"], "val": "NONE", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Route", "name": "C3 Route", "options": ["CORRIDOR", "CENTER"], "val": "CENTER", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Side", "name": "C3 Side", "options": ["AUDIENCE", "FAR_SIDE"], "val": "AUDIENCE", "group": "CYCLE 3 (PICKUP 2)"},
             {"key": "c3Shoot", "name": "C3 Shoot Pos", "options": ["STRAIGHT", "ANGLED"], "val": "STRAIGHT", "group": "CYCLE 3 (PICKUP 2)"},
@@ -139,6 +139,15 @@ class ProposalApp:
         btn_copy.pack(pady=10)
 
     def update_menu_visibility(self):
+        al = self.get_val("alliance")
+        for item in self.config:
+            if item["key"] == "c2Target":
+                item["options"] = ["NONE", "GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE"] if al == "RED" else ["NONE", "GARDEN", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+                if item["val"] not in item["options"]: item["val"] = "NONE"
+            elif item["key"] == "c3Target":
+                item["options"] = ["NONE", "RED_PARK_SIDE", "RED_GARDEN_SIDE"] if al == "RED" else ["NONE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+                if item["val"] not in item["options"]: item["val"] = "NONE"
+
         self.visible_items = []
         c2_tgt = self.get_val("c2Target")
 

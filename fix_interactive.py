@@ -1,0 +1,5 @@
+import re
+with open('doc/interactive_auto.py', 'r', encoding='utf-8') as f: code = f.read()
+new_func = 'def filter_options(self, event=None):\n        al = self.get_val(" alliance\)\n for item in self.config:\n if item[\key\] == \c2Target\:\n item[\options\] = [\NONE\, \GARDEN\, \RED_PARK_SIDE\, \RED_GARDEN_SIDE\] if al == \RED\ else [\NONE\, \GARDEN\, \BLUE_GARDEN_SIDE\, \BLUE_PARK_SIDE\]\n if self.get_val(\c2Target\) not in item[\options\]: self.variables[\c2Target\].set(\NONE\)\n if \c2Target\ in getattr(self, \comboboxes\, {}): self.comboboxes[\c2Target\][\values\] = item[\options\]\n if item[\key\] == \c3Target\:\n item[\options\] = [\NONE\, \RED_PARK_SIDE\, \RED_GARDEN_SIDE\] if al == \RED\ else [\NONE\, \BLUE_GARDEN_SIDE\, \BLUE_PARK_SIDE\]\n if self.get_val(\c3Target\) not in item[\options\]: self.variables[\c3Target\].set(\NONE\)\n if \c3Target\ in getattr(self, \comboboxes\, {}): self.comboboxes[\c3Target\][\values\] = item[\options\]\n\n def build_gui'
+code = code.replace('def build_gui', new_func)
+with open('doc/interactive_auto.py', 'w', encoding='utf-8') as f: f.write(code)
