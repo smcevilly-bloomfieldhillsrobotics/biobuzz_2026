@@ -24,6 +24,7 @@ package org.firstinspires.ftc.teamcode
 
 import com.acmerobotics.dashboard.config.Config
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket
+import com.qualcomm.hardware.limelightvision.LLResult
 import com.qualcomm.hardware.limelightvision.Limelight3A
 import com.qualcomm.robotcore.hardware.HardwareMap
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit
@@ -65,6 +66,39 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     var latestDistanceInches: Double? = null
         private set
 
+    // Per-loop Limelight result cache so `Limelight3A.getLatestResult()` only parses JSON ONCE per loop
+    private var cachedResult: LLResult? = null
+    private var cachedResultNanos: Long = 0L
+    private var hasExplicitRefresh: Boolean = false
+
+    // Short 150ms hold buffer for TeleOp auto-aim so 1-frame 3D PnP glitches over tile seams don't chop rotation
+    private var lastValidTag: AprilTagTarget? = null
+    private var lastValidTagTimeMs: Long = 0L
+
+    /**
+     * Samples `limelight.latestResult` exactly once at the top of the control loop.
+     */
+    fun refresh() {
+        hasExplicitRefresh = true
+        cachedResult = limelight?.latestResult
+        cachedResultNanos = System.nanoTime()
+    }
+
+    private fun readLatestResult(): LLResult? {
+        val ll = limelight ?: return null
+        val nowNanos = System.nanoTime()
+        if (hasExplicitRefresh) {
+            return cachedResult
+        }
+        // Fallback if caller didn't call refresh(): cache within a 4ms window to avoid back-to-back JSON parses
+        if (cachedResult != null && (nowNanos - cachedResultNanos) in 0L..4_000_000L) {
+            return cachedResult
+        }
+        cachedResult = ll.latestResult
+        cachedResultNanos = nowNanos
+        return cachedResult
+    }
+
     /**
      * Calculates the horizontal aiming error angle (in degrees) to field center Hive (72, 72)
      * using the 3D MegaTag1 botpose position and heading.
@@ -94,8 +128,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         }
 
         // Fallback: raw Limelight result botpose
-        val ll = limelight ?: return null
-        val result = ll.latestResult ?: return null
+        val result = readLatestResult() ?: return null
         val botpose = result.botpose
         if (botpose != null && result.isValid) {
             // botpose is in meters relative to field center (0,0)
@@ -183,8 +216,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      * Optionally filters fiducials by an allowed range of tag IDs and can ignore upside-down tags.
      */
     fun getBestAprilTag(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = false): AprilTagTarget? {
-        val ll = limelight ?: return null
-        val result = ll.latestResult ?: return null
+        val result = readLatestResult() ?: return null
 
         val fiducials = result.fiducialResults
         if (!fiducials.isNullOrEmpty()) {
@@ -278,13 +310,41 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     }
 
     /**
+     * Returns the current valid AprilTag, or retains the last valid upright alliance tag for up to
+     * [holdMs] (default 150ms) so momentary 1-2 frame 3D PnP glitches while driving over tile seams
+     * do not chop TeleOp auto-aim rotation on and off.
+     */
+    fun getStableAprilTag(
+        filterRange: IntRange? = null,
+        ignoreUpsideDown: Boolean = true,
+        holdMs: Long = 150L
+    ): AprilTagTarget? {
+        val nowMs = System.currentTimeMillis()
+        val live = getBestAprilTag(filterRange, ignoreUpsideDown)
+        if (live != null && live.isValid) {
+            lastValidTag = live
+            lastValidTagTimeMs = nowMs
+            if (live.distanceInches > 0.0) {
+                latestDistanceInches = live.distanceInches
+            }
+            return live
+        }
+        val prev = lastValidTag
+        if (prev != null && (nowMs - lastValidTagTimeMs) in 0L..holdMs &&
+            (filterRange == null || prev.id in filterRange)
+        ) {
+            return prev
+        }
+        return null
+    }
+
+    /**
      * Estimates the robot's heading in degrees based on detected AprilTag 3D/2D orientation.
      * Diagnostic telemetry ONLY — does NOT modify or override odometry pose.
      * Automatically ignores upside-down tags (roll or pitch > 90°).
      */
     fun estimateRobotHeadingDeg(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
-        val ll = limelight ?: return null
-        val result = ll.latestResult ?: return null
+        val result = readLatestResult() ?: return null
 
         val fiducials = result.fiducialResults
         if (fiducials.isNullOrEmpty()) return null
@@ -329,9 +389,11 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     }
 
     fun update(packet: TelemetryPacket?) {
+        refresh()
+        if (packet == null) return
         val target = getBestAprilTag()
         val estHeading = estimateRobotHeadingDeg()
-        packet?.apply {
+        packet.apply {
             put("Camera Initialized", if (isInitialized) 1 else 0)
             if (target != null && target.isValid) {
                 put("AprilTag ID", target.id)

@@ -74,6 +74,41 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         heading = pose.getHeading(AngleUnit.DEGREES)
     }
 
+    /**
+     * Mirrors pose directly from Pedro Pathing's Follower when an automated command is active,
+     * avoiding a duplicate I2C transaction on the GoBilda Pinpoint bus.
+     */
+    fun syncFromPose(xInches: Double, yInches: Double, headingRad: Double) {
+        posX = xInches
+        posY = yInches
+        heading = Math.toDegrees(headingRad)
+    }
+
+    /**
+     * Writes already-sampled odometry telemetry & Dashboard field overlay without performing
+     * another blocking Pinpoint I2C read.
+     */
+    fun writeOverlayToPacket(packet: TelemetryPacket) {
+        packet.put("Odometry X (in)", posX)
+        packet.put("Odometry Y (in)", posY)
+        packet.put("Odometry Heading (deg)", heading)
+
+        // Draw Robot Overlay on FTC Dashboard
+        // Dashboard coordinates: (0,0) is center, +X goes UP, +Y goes LEFT
+        // Odometry coordinates: (0,0) is bottom-left, +X goes UP, +Y goes RIGHT
+        val drawX = posX - 72.0
+        val drawY = 72.0 - posY
+        val drawHeading = Math.toRadians(heading) - Math.PI / 2.0
+
+        val overlay = packet.fieldOverlay()
+        overlay.setStroke("#22C55E")
+        overlay.setStrokeWidth(2)
+        overlay.strokeCircle(drawX, drawY, 9.0)
+
+        val length = 12.0
+        overlay.strokeLine(drawX, drawY, drawX + (length * cos(drawHeading)), drawY + (length * sin(drawHeading)))
+    }
+
     fun update(packet: TelemetryPacket?) {
         val pinpoint = robot.pinpoint ?: return
         pinpoint.update()
@@ -83,25 +118,8 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         posY = pose.getY(DistanceUnit.INCH)
         heading = pose.getHeading(AngleUnit.DEGREES)
 
-        packet?.apply {
-            put("Odometry X (in)", posX)
-            put("Odometry Y (in)", posY)
-            put("Odometry Heading (deg)", heading)
-
-            // Draw Robot Overlay on FTC Dashboard
-            // Dashboard coordinates: (0,0) is center, +X goes UP, +Y goes LEFT
-            // Odometry coordinates: (0,0) is bottom-left, +X goes UP, +Y goes RIGHT
-            val drawX = posX - 72.0
-            val drawY = 72.0 - posY
-            val drawHeading = Math.toRadians(heading) - Math.PI / 2.0
-            
-            val overlay = fieldOverlay()
-            overlay.setStroke("#22C55E")
-            overlay.setStrokeWidth(2)
-            overlay.strokeCircle(drawX, drawY, 9.0)
-
-            val length = 12.0
-            overlay.strokeLine(drawX, drawY, drawX + (length * cos(drawHeading)), drawY + (length * sin(drawHeading)))
+        if (packet != null) {
+            writeOverlayToPacket(packet)
         }
     }
 

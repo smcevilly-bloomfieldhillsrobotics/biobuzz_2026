@@ -91,15 +91,37 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     var scooperPosition: Double = SCOOPER_UP_POSITION
         private set
 
+    var measuredNectarVelocity: Double = 0.0
+        private set
+
+    var measuredPollenVelocity: Double = 0.0
+        private set
+
     val isScooperEngaged: Boolean
         get() = abs(scooperPosition - SCOOPER_DOWN_POSITION) < 0.1
 
     /** Latched firing state: once speed is reached during trigger hold, stay open until trigger is released */
     private var isFiringLatched = false
 
+    // Last-commanded actuator cache to avoid redundant RS-485/PWM writes on unchanged values
+    private var lastCmdTargetVel = Double.NaN
+    private var lastCmdIntakePower = Double.NaN
+    private var lastCmdRightServo = Double.NaN
+    private var lastCmdLeftServo = Double.NaN
+    private var lastCmdScooperServo = Double.NaN
+
+    fun invalidateCommandCache() {
+        lastCmdTargetVel = Double.NaN
+        lastCmdIntakePower = Double.NaN
+        lastCmdRightServo = Double.NaN
+        lastCmdLeftServo = Double.NaN
+        lastCmdScooperServo = Double.NaN
+    }
+
     init {
         robot.launcherServo?.position = SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION
+        lastCmdScooperServo = SCOOPER_UP_POSITION
         applyPIDFCoefficients()
     }
 
@@ -124,12 +146,18 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     fun setScooperUp() {
         scooperPosition = SCOOPER_UP_POSITION
-        robot.scooperServo?.position = SCOOPER_UP_POSITION
+        if (lastCmdScooperServo.isNaN() || abs(lastCmdScooperServo - SCOOPER_UP_POSITION) > 1e-4) {
+            lastCmdScooperServo = SCOOPER_UP_POSITION
+            robot.scooperServo?.position = SCOOPER_UP_POSITION
+        }
     }
 
     fun setScooperDown() {
         scooperPosition = SCOOPER_DOWN_POSITION
-        robot.scooperServo?.position = SCOOPER_DOWN_POSITION
+        if (lastCmdScooperServo.isNaN() || abs(lastCmdScooperServo - SCOOPER_DOWN_POSITION) > 1e-4) {
+            lastCmdScooperServo = SCOOPER_DOWN_POSITION
+            robot.scooperServo?.position = SCOOPER_DOWN_POSITION
+        }
     }
     
     fun adjustScooperDegrees(degrees: Double) {
@@ -141,6 +169,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     fun adjustScooperPosition(delta: Double) {
         scooperPosition = (scooperPosition + delta).coerceIn(0.0, 1.0)
+        lastCmdScooperServo = scooperPosition
         robot.scooperServo?.position = scooperPosition
     }
 
@@ -155,20 +184,29 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     fun runIntakeForward() {
         intakePower = -1.0
-        robot.intake?.power = intakePower
-        robot.intake2?.power = -intakePower
+        if (lastCmdIntakePower.isNaN() || abs(lastCmdIntakePower - intakePower) > 1e-4) {
+            lastCmdIntakePower = intakePower
+            robot.intake?.power = intakePower
+            robot.intake2?.power = -intakePower
+        }
     }
     
     fun runIntakeReverse() {
         intakePower = 1.0
-        robot.intake?.power = intakePower
-        robot.intake2?.power = -intakePower
+        if (lastCmdIntakePower.isNaN() || abs(lastCmdIntakePower - intakePower) > 1e-4) {
+            lastCmdIntakePower = intakePower
+            robot.intake?.power = intakePower
+            robot.intake2?.power = -intakePower
+        }
     }
 
     fun stopIntake() {
         intakePower = 0.0
-        robot.intake?.power = 0.0
-        robot.intake2?.power = 0.0
+        if (lastCmdIntakePower.isNaN() || abs(lastCmdIntakePower - 0.0) > 1e-4) {
+            lastCmdIntakePower = 0.0
+            robot.intake?.power = 0.0
+            robot.intake2?.power = 0.0
+        }
     }
 
     /**
@@ -212,8 +250,11 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             0.0
         }
         currentTargetVelocity = currentTarget
-        robot.launcherMotor?.velocity = currentTarget
-        robot.pollenLauncher?.velocity = currentTarget
+        if (lastCmdTargetVel.isNaN() || abs(lastCmdTargetVel - currentTarget) > 1e-2) {
+            lastCmdTargetVel = currentTarget
+            robot.launcherMotor?.velocity = currentTarget
+            robot.pollenLauncher?.velocity = currentTarget
+        }
 
         // 2. Dual Intake Control:
         when {
@@ -224,10 +265,10 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         }
 
         // 3. Feeder Servo Actuation:
-        // Right trigger shoots BOTH launch servos simultaneously
-        // Once the flywheels reach speed during a trigger pull, latch open and DO NOT drop
-        // back down (even if ball contact slows the wheel) until the trigger is released!
-        val currentVelocity = robot.launcherMotor?.velocity ?: 0.0
+        // Sample motor velocities once from the per-loop bulk read cache
+        measuredNectarVelocity = robot.nectarLauncher?.velocity ?: (robot.pollenLauncher?.velocity ?: 0.0)
+        measuredPollenVelocity = robot.pollenLauncher?.velocity ?: 0.0
+        val currentVelocity = measuredNectarVelocity
         val minAcceptableVel = if (currentTarget > 0) currentTarget - MIN_VELOCITY_TOLERANCE_TICKS else MIN_VELOCITY
         val atSpeed = spinUpLaunchers && currentVelocity >= minAcceptableVel
 
@@ -242,22 +283,29 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         val rightServoPos = if (isFiringLatched) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
         val leftServoPos = if (isFiringLatched) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
 
-        robot.nectarLauncherServo?.position = rightServoPos
-        robot.pollenLauncherServo?.position = leftServoPos
-
-        // Continuously enforce scooper servo position every loop
-        robot.scooperServo?.position = scooperPosition
+        if (lastCmdRightServo.isNaN() || abs(lastCmdRightServo - rightServoPos) > 1e-4) {
+            lastCmdRightServo = rightServoPos
+            robot.nectarLauncherServo?.position = rightServoPos
+        }
+        if (lastCmdLeftServo.isNaN() || abs(lastCmdLeftServo - leftServoPos) > 1e-4) {
+            lastCmdLeftServo = leftServoPos
+            robot.pollenLauncherServo?.position = leftServoPos
+        }
+        if (lastCmdScooperServo.isNaN() || abs(lastCmdScooperServo - scooperPosition) > 1e-4) {
+            lastCmdScooperServo = scooperPosition
+            robot.scooperServo?.position = scooperPosition
+        }
     }
 
     override fun stop() {
         isFiringLatched = false
         intakePower = 0.0
+        invalidateCommandCache()
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
         robot.nectarLauncherServo?.position = SERVO_REST_POSITION
         robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION
-        robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.launcherMotor?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
     }

@@ -58,16 +58,24 @@ class RgbIndicatorSubsystem(val robot: RobotHardware) : NextSubsystem() {
     var currentPosition: Double = COLOR_OFF
         private set
 
+    private var lastAppliedState: LightState? = null
+    private var lastAppliedPosition: Double = Double.NaN
+
     val isConnected: Boolean
         get() = robot.aimLightServo != null || robot.blinkin != null
 
     fun setColor(position: Double) {
         currentPosition = position
-        robot.aimLightServo?.position = position
+        if (lastAppliedPosition.isNaN() || kotlin.math.abs(position - lastAppliedPosition) > 1e-4) {
+            lastAppliedPosition = position
+            robot.aimLightServo?.position = position
+        }
     }
 
     fun setState(state: LightState) {
         currentState = state
+        if (state == lastAppliedState) return
+        lastAppliedState = state
         when (state) {
             LightState.OFF -> {
                 setColor(COLOR_OFF)

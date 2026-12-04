@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.nextftc
 
+import com.qualcomm.hardware.lynx.LynxModule
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import com.qualcomm.robotcore.eventloop.opmode.OpMode
 
@@ -34,10 +35,20 @@ abstract class NextOpMode : LinearOpMode() {
         clearSubsystems()
         driver1 = NextGamepad(gamepad1)
         driver2 = NextGamepad(gamepad2)
+
+        val allHubs: List<LynxModule> = try {
+            hardwareMap?.getAll(LynxModule::class.java)?.also { hubs ->
+                hubs.forEach { it.bulkCachingMode = LynxModule.BulkCachingMode.MANUAL }
+            } ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+
         onInit()
 
         // Loop while INIT
         while (opModeInInit()) {
+            allHubs.forEach { it.clearBulkCache() }
             driver1.update()
             driver2.update()
             onInitLoop()
@@ -47,11 +58,13 @@ abstract class NextOpMode : LinearOpMode() {
         if (isStopRequested) return
 
         // Started
+        allHubs.forEach { it.clearBulkCache() }
         activeCommand = onStartCommand()
         activeCommand?.start()
 
-        // Loop while PLAYING
+        // Loop while PLAYING (high-rate unthrottled loop with 1 bulk-read per cycle)
         while (opModeIsActive()) {
+            allHubs.forEach { it.clearBulkCache() }
             driver1.update()
             driver2.update()
 
@@ -68,7 +81,6 @@ abstract class NextOpMode : LinearOpMode() {
             registeredSubsystems.forEach { it.periodic() }
 
             onLoop()
-            sleep(10) // Small sleep to yield to hardware
         }
 
         // Stopped

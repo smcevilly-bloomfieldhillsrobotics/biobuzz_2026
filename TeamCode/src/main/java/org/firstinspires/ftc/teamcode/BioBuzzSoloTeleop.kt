@@ -123,10 +123,15 @@ class BioBuzzSoloTeleop : NextOpMode() {
     }
 
     override fun onLoop() {
-        follower.update()
-        odometry.update(null)
-        aimingSubsystem.update(null)
-        val aprilTag = aimingSubsystem.getBestAprilTag()
+        if (isCommandActive) {
+            follower.update()
+            val fPose = follower.pose()
+            odometry.syncFromPose(fPose.x(), fPose.y(), fPose.heading())
+        } else {
+            odometry.update(null)
+        }
+        aimingSubsystem.refresh()
+        val aprilTag = aimingSubsystem.getStableAprilTag(ignoreUpsideDown = false)
 
         // When automated routine is running, follower drives
         if (isCommandActive) {
@@ -137,8 +142,10 @@ class BioBuzzSoloTeleop : NextOpMode() {
             // Manual stick override cancels automation
             if (abs(fwd) > 0.3 || abs(str) > 0.3 || abs(rot) > 0.3) {
                 cancelActiveCommand()
+                intakeLauncher.invalidateCommandCache()
                 autoStatusMessage = "Manual override by driver sticks! Manual Control"
                 robot.intake?.power = 0.0
+                robot.intake2?.power = 0.0
                 robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
                 launcherSpinUpActive = false
@@ -157,10 +164,6 @@ class BioBuzzSoloTeleop : NextOpMode() {
 
             pedroMecanum.drive(DrivePowers(fwd, str, rot), true)
 
-            // Mechanism controls for Solo Driver:
-            // - Flywheels: active via toggle 'A'
-            // - Intake: RB = Forward (1.0), 'Y' = Reverse (-1.0)
-            // - Feeder Servos: RT = Nectar fire, LT = Pollen fire
             val intakeFwd = driver1.gamepad.right_bumper
             val intakeRev = driver1.gamepad.y
 
@@ -197,8 +200,8 @@ class BioBuzzSoloTeleop : NextOpMode() {
             odometry,
             aprilTag,
             flPower, frPower, blPower, brPower,
-            robot.nectarLauncher?.velocity ?: 0.0,
-            robot.pollenLauncher?.velocity ?: 0.0,
+            intakeLauncher.measuredNectarVelocity,
+            intakeLauncher.measuredPollenVelocity,
             robot.nectarLauncherServo?.position ?: 0.0,
             robot.pollenLauncherServo?.position ?: 0.0
         )

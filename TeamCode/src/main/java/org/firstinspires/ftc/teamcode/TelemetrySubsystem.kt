@@ -33,7 +33,11 @@ import kotlin.math.hypot
 @Config
 class TelemetrySubsystem(telemetry: Telemetry) {
 
-    private val telemetry: Telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
+    private val telemetry: Telemetry = if (telemetry is MultipleTelemetry) {
+        telemetry
+    } else {
+        MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
+    }
 
     companion object {
         @JvmField var LIMELIGHT_IP = "http://limelight.local:5800"
@@ -83,7 +87,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
         }
 
-        odometry.update(packet)
+        odometry.writeOverlayToPacket(packet)
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
         telemetry.addData("--- BioBuzz Mecanum Teleop (Pedro) ---", "")

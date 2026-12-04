@@ -89,10 +89,15 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     override fun onLoop() {
-        follower.update()
-        odometry.update(null)
-        aimingSubsystem.update(null)
-        val aprilTag = aimingSubsystem.getBestAprilTag()
+        if (isCommandActive) {
+            follower.update()
+            val fPose = follower.pose()
+            odometry.syncFromPose(fPose.x(), fPose.y(), fPose.heading())
+        } else {
+            odometry.update(null)
+        }
+        aimingSubsystem.refresh()
+        val aprilTag = aimingSubsystem.getStableAprilTag(ignoreUpsideDown = false)
 
         if (!isCommandActive) {
             val powers = controls.getDrivePowersWithAutoAim(aprilTag?.txDegrees, aprilTag?.isValid == true)
@@ -110,8 +115,10 @@ class BioBuzzTeleopTuning : NextOpMode() {
             val p = controls.drivePowers
             if (abs(p.forward()) > 0.3 || abs(p.strafe()) > 0.3 || abs(p.turn()) > 0.3) {
                 cancelActiveCommand()
+                intakeLauncher.invalidateCommandCache()
                 autoStatusMessage = "Manual override by driver sticks! Manual Control"
                 robot.intake?.power = 0.0
+                robot.intake2?.power = 0.0
                 robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
             }
@@ -139,8 +146,8 @@ class BioBuzzTeleopTuning : NextOpMode() {
             odometry,
             aprilTag,
             flPower, frPower, blPower, brPower,
-            robot.nectarLauncher?.velocity ?: 0.0,
-            robot.pollenLauncher?.velocity ?: 0.0,
+            intakeLauncher.measuredNectarVelocity,
+            intakeLauncher.measuredPollenVelocity,
             robot.nectarLauncherServo?.position ?: 0.0,
             robot.pollenLauncherServo?.position ?: 0.0
         )
