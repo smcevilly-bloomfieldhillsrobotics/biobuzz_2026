@@ -13,6 +13,8 @@ class NextPedroFollowPath(
     private val timeoutMs: Long = 6000L,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val updateFollowerInline: Boolean = false,
+    private val passThrough: Boolean = false,
+    private val onPassThroughChange: ((Boolean) -> Unit)? = null,
     private val onTimeout: ((Path) -> Unit)? = null
 ) : NextCommand {
 
@@ -24,6 +26,7 @@ class NextPedroFollowPath(
         startTimeMs = clockMs()
         timedOut = false
         follower.follow(path)
+        onPassThroughChange?.invoke(passThrough)
         if (updateFollowerInline) {
             follower.update()
         }
@@ -46,6 +49,7 @@ class NextPedroFollowPath(
     }
 
     override fun end(interrupted: Boolean) {
+        onPassThroughChange?.invoke(false)
         if (interrupted || timedOut || !follower.isBusy()) {
             follower.stop()
         }
@@ -58,5 +62,16 @@ fun followPath(
     timeoutMs: Long = 6000L,
     clockMs: () -> Long = System::currentTimeMillis,
     updateFollowerInline: Boolean = false,
+    passThrough: Boolean = false,
+    onPassThroughChange: ((Boolean) -> Unit)? = null,
     onTimeout: ((Path) -> Unit)? = null
-): NextCommand = NextPedroFollowPath(follower, path, timeoutMs, clockMs, updateFollowerInline, onTimeout)
+): NextCommand = NextPedroFollowPath(
+    follower = follower,
+    path = path,
+    timeoutMs = timeoutMs,
+    clockMs = clockMs,
+    updateFollowerInline = updateFollowerInline,
+    passThrough = passThrough,
+    onPassThroughChange = onPassThroughChange,
+    onTimeout = onTimeout
+)

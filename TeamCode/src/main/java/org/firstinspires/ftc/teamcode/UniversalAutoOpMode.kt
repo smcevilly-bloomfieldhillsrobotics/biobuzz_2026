@@ -127,6 +127,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     private val robot = RobotHardware()
     private lateinit var pedroMecanum: com.pedropathing.revhub.drivetrains.Mecanum
+    private lateinit var pedroAlgorithm: PedroAlgorithm
     private lateinit var follower: Follower
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
     private lateinit var intakeLauncher: IntakeLauncherSubsystem
@@ -197,7 +198,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
         })
 
-        val pedroAlgorithm = PedroAlgorithm().apply {
+        pedroAlgorithm = PedroAlgorithm().apply {
             speedScaleSupplier = {
                 when {
                     !intakeLauncher.isScooperEngaged -> 1.0
@@ -477,6 +478,10 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             override fun clearWallSeatDrive() {
                 gardenSeatPowers = null
                 pedroMecanum.stop()
+            }
+
+            override fun setPathPassThrough(enabled: Boolean) {
+                pedroAlgorithm.passThrough = enabled
             }
 
             override fun onPathTimeout(stepDescription: String, path: Path) {

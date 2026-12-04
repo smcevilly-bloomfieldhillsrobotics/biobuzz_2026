@@ -256,7 +256,7 @@ class AutoPathVerificationTest {
         // Blue: center (135.25, 135.50) -> perimeter hits x=144.00 and y=144.00
         val unseatedGardenRuns = allResults.filter { res ->
             val completedGardenSpans = res.activityTimeline.filter {
-                it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN && (it.endSec - it.startSec) >= 1.0
+                it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN && (it.endSec - it.startSec) >= 0.40
             }
             completedGardenSpans.any { sp ->
                 if (res.config.alliance == AllianceColor.RED) {

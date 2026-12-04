@@ -613,6 +613,8 @@ const CENTER_TUNNEL_X = 72.0;
 const EAST_CORRIDOR_X = 117.5;
 const SOUTH_CROSSWALK_Y = 26.5;
 const NORTH_CROSSWALK_Y = 117.5;
+const RED_GARDEN_STAGING_X = 17.0;
+const BLUE_GARDEN_STAGING_X = 127.0;
 const RED_PARK_BYPASS_X = 33.0;
 const BLUE_PARK_BYPASS_X = 111.0;
 
@@ -876,13 +878,16 @@ const RoutePlanner = {
   },
   getPickupStaging(alliance, target) {
     if (target === "GARDEN") {
-      return alliance === "BLUE" ? pose(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y, 90.0)
-                                 : pose(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y, 270.0);
+      return alliance === "BLUE" ? pose(BLUE_GARDEN_STAGING_X, NORTH_CROSSWALK_Y, 90.0)
+                                 : pose(RED_GARDEN_STAGING_X, SOUTH_CROSSWALK_Y, 270.0);
     }
     return this.getFlowerApproach(target);
   },
   getGardenCorner(alliance) {
     return alliance === "BLUE" ? pose(135.25, 135.50, 90.0) : pose(8.75, 8.50, 270.0);
+  },
+  getGardenPlunge(alliance) {
+    return alliance === "BLUE" ? pose(134.50, 134.75, 90.0) : pose(9.50, 9.25, 270.0);
   },
   getParkPose(alliance, parkTarget) {
     const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
@@ -899,9 +904,9 @@ const RoutePlanner = {
       }
     };
     if (cx < 20.0 && cy < 20.0) {
-      addConst(Math.max(cx, 9.75), SOUTH_CROSSWALK_Y); addConst(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y);
+      addConst(Math.max(cx, RED_GARDEN_STAGING_X), SOUTH_CROSSWALK_Y);
     } else if (cx > 124.0 && cy > 124.0) {
-      addConst(Math.min(cx, 134.25), NORTH_CROSSWALK_Y); addConst(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y);
+      addConst(Math.min(cx, BLUE_GARDEN_STAGING_X), NORTH_CROSSWALK_Y);
     } else {
       if (cy < 22.5) addConst(cx, SOUTH_CROSSWALK_Y);
       else if (cy > 121.5) addConst(cx, NORTH_CROSSWALK_Y);
@@ -1024,9 +1029,19 @@ const RoutePlanner = {
     const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
     if (target === "GARDEN") {
       const c = this.getGardenCorner(alliance);
+      const plunge = this.getGardenPlunge(alliance);
       const preWallX = alliance === "BLUE" ? c.x - 1.0 : c.x + 1.0;
-      wps.push(pose(preWallX, staging.y, c.deg));
-      wps.push(c);
+      const prev = wps.length >= 2 ? wps[wps.length - 2] : null;
+      const last = wps[wps.length - 1];
+      const sameH = prev &&
+        Math.abs(prev.y - staging.y) < 0.2 &&
+        Math.abs(last.y - staging.y) < 0.2 &&
+        (last.x - prev.x) * (preWallX - last.x) > 0 &&
+        Math.abs(normDegDelta(prev.deg - c.deg)) < 0.5 &&
+        Math.abs(normDegDelta(last.deg - c.deg)) < 0.5;
+      if (sameH) wps[wps.length - 1] = pose(preWallX, staging.y, c.deg);
+      else wps.push(pose(preWallX, staging.y, c.deg));
+      wps.push(plunge);
     }
     return this.buildSegments(wps);
   },
@@ -1160,7 +1175,11 @@ function simulateAuto(rawCfg, tagScenario) {
     let finalHErr = activeSeg.h1 - plant.hRad;
     while (finalHErr > Math.PI) finalHErr -= 2 * Math.PI;
     while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
-    if (distToEnd < 0.50 && Math.abs(radToDeg(finalHErr)) < 3.0) {
+    const finalHErrDeg = Math.abs(radToDeg(finalHErr));
+    const passThrough = !!activeSeg.passThrough;
+    const posTol = passThrough ? 1.65 : 0.50;
+    const headTolDeg = passThrough ? 3.5 : 3.0;
+    if (distToEnd < posTol && finalHErrDeg < headTolDeg) {
       segBusy = false; plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; return;
     }
     const vx = activeSeg.x1 - activeSeg.x0, vy = activeSeg.y1 - activeSeg.y0;
@@ -1186,14 +1205,17 @@ function simulateAuto(rawCfg, tagScenario) {
     const scale = !scooperDown ? 1.0 : (currentActivity === "SCOOP_RETRACT" ? 0.70 : 0.55);
     const maxP = MAX_AUTO_POWER * scale, midCrawl = 0.22 * scale, fineCrawl = 0.10 * scale;
     let speedFactor;
-    if (distToEnd < 0.20) speedFactor = 0.0;
+    if (passThrough && finalHErrDeg < 8.0) {
+      const passCrawl = 0.34 * scale;
+      speedFactor = distToEnd > 8.0 ? maxP : passCrawl + (maxP - passCrawl) * Math.max(0, Math.min(1, distToEnd / 8.0));
+    } else if (distToEnd < 0.20) speedFactor = 0.0;
     else if (distToEnd < 2.0) speedFactor = fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80);
     else if (distToEnd > 10.0) speedFactor = maxP;
     else speedFactor = midCrawl + (maxP - midCrawl) * ((distToEnd - 2.0) / 8.0);
     const wVx = dirX * speedFactor, wVy = dirY * speedFactor;
     const c = Math.cos(plant.hRad), s = Math.sin(plant.hRad);
     const fwd = wVx * c + wVy * s, str = -wVx * s + wVy * c;
-    const maxTurn = 0.75 * scale, minTurn = 0.15 * scale;
+    const maxTurn = 0.75 * scale, minTurn = 0.18 * scale;
     const rawTurn = hErr * HEADING_P;
     const turn = (Math.abs(radToDeg(hErr)) >= 3.5 && Math.abs(rawTurn) < minTurn) ? (hErr >= 0 ? minTurn : -minTurn) : rawTurn;
     plant.cmdFwd = Math.max(-maxP, Math.min(maxP, fwd));
@@ -1258,20 +1280,24 @@ function simulateAuto(rawCfg, tagScenario) {
       end(interrupted) { if (idx < cmds.length) cmds[idx].end(interrupted); }
     };
   };
-  const followDynamic = (label, act, fl, supplier) => {
+  const followDynamic = (label, act, fl, supplier, allowPassThrough = false, finalTimeoutMs = 6000) => {
     let inner = null;
     return {
       start() {
         setStep(label, act, fl);
         const segs = supplier(livePose());
-        inner = series(segs.map(seg => {
+        inner = series(segs.map((seg, idx) => {
           let t0 = 0;
+          const isFinal = idx === segs.length - 1;
+          const segTimeout = isFinal ? finalTimeoutMs : 6000;
+          const segWithOpts = { ...seg, passThrough: allowPassThrough && !isFinal };
           return {
-            start() { t0 = nowMs; followSeg(seg); },
+            start() { t0 = nowMs; followSeg(segWithOpts); },
             execute() {},
             isFinished() {
-              const timedOut = nowMs - t0 >= 6000;
-              if (timedOut && segBusy) pathTimeouts.push(`Timeout @ ${((nowMs - 1000) / 1000).toFixed(2)}s: ${label}`);
+              const timedOut = nowMs - t0 >= segTimeout;
+              if (timedOut && segBusy && segTimeout >= 6000) pathTimeouts.push(`Timeout @ ${((nowMs - 1000) / 1000).toFixed(2)}s: ${label}`);
+              if (timedOut) segBusy = false;
               return !segBusy || timedOut;
             },
             end(interrupted) { if (interrupted) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; } }
@@ -1373,8 +1399,14 @@ function simulateAuto(rawCfg, tagScenario) {
       servosOpen = false;
       if (cc.target === "GARDEN") intakeOn = true;
     }));
-    routine.push(followDynamic(`C${num}: Traversing via ${cc.route} to ${cc.target}...`, "TRAVERSE", null,
-      from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route)));
+    routine.push(followDynamic(
+      `C${num}: Traversing via ${cc.route} to ${cc.target}...`,
+      "TRAVERSE",
+      null,
+      from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route),
+      true,
+      cc.target === "GARDEN" ? 1200 : 6000
+    ));
     if (cc.target === "GARDEN") {
       const targetCornerRad = degToRad(cfg.alliance === "BLUE" ? 90.0 : 270.0);
       let gt0 = 0;
@@ -1388,10 +1420,10 @@ function simulateAuto(rawCfg, tagScenario) {
           let hErr = targetCornerRad - plant.hRad;
           while (hErr > Math.PI) hErr -= 2 * Math.PI;
           while (hErr < -Math.PI) hErr += 2 * Math.PI;
-          gardenSeatCmd = { fwd: 0.16, str: -0.16, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
+          gardenSeatCmd = { fwd: 0.22, str: -0.22, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
         },
-        isFinished: () => nowMs - gt0 >= 1100,
-        end() { gardenSeatCmd = null; intakeOn = false; }
+        isFinished: () => nowMs - gt0 >= 450,
+        end(interrupted) { gardenSeatCmd = null; if (interrupted) intakeOn = false; }
       });
     } else {
       const scoopTargetPose = RoutePlanner.getFlowerScoop(cc.target);
@@ -1422,8 +1454,27 @@ function simulateAuto(rawCfg, tagScenario) {
     }
     routine.push(instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }));
     const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
-    routine.push(followDynamic(`C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`, "TRAVERSE", null,
-      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose)));
+    const returnCmd = followDynamic(
+      `C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`,
+      "TRAVERSE",
+      null,
+      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose),
+      true
+    );
+    if (cc.target === "GARDEN") {
+      let exitT0 = 0, exitIntakeStopped = false;
+      routine.push({
+        start() { exitT0 = nowMs; exitIntakeStopped = false; returnCmd.start(); },
+        execute() {
+          if (!exitIntakeStopped && nowMs - exitT0 >= 850) { intakeOn = false; exitIntakeStopped = true; }
+          returnCmd.execute();
+        },
+        isFinished: () => returnCmd.isFinished(),
+        end(i) { if (!exitIntakeStopped) { intakeOn = false; exitIntakeStopped = true; } returnCmd.end(i); }
+      });
+    } else {
+      routine.push(returnCmd);
+    }
     routine.push(launchWithRecovery(`C${num}`, cc.side, cc.shootPos, cc.route, 1000, 1000));
   };
 

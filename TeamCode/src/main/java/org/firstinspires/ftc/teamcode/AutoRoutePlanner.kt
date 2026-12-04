@@ -31,12 +31,22 @@ object AutoRoutePlanner {
     const val SOUTH_CROSSWALK_Y = BioBuzzFieldGeometry.SOUTH_CROSSWALK_Y
     const val NORTH_CROSSWALK_Y = BioBuzzFieldGeometry.NORTH_CROSSWALK_Y
 
-    // Garden pickup poses: robot perimeter flush against BOTH corner walls!
-    // Chassis is 17.5" wide (halfWidth = 8.75") x 17.0" long (halfLength = 8.50"):
-    // - Red Garden (270°): right side hits x = 0 (center X = 8.75"), front intake hits y = 0 (center Y = 8.50")
-    // - Blue Garden (90°): right side hits x = 144 (center X = 135.25"), front intake hits y = 144 (center Y = 135.50")
+    // Garden pickup poses:
+    // - Seated physical pose: robot perimeter flush against BOTH corner walls!
+    //   Chassis is 17.5" wide (halfWidth = 8.75") x 17.0" long (halfLength = 8.50"):
+    //   Red Garden (270°): right side hits x = 0 (center X = 8.75"), front intake hits y = 0 (center Y = 8.50")
+    //   Blue Garden (90°): right side hits x = 144 (center X = 135.25"), front intake hits y = 144 (center Y = 135.50")
+    // - Plunge PID target pose: 0.75" cushion off both walls so PedroAlgorithm hits < 0.50" cleanly at speed
+    //   without wall-stall crawling, followed immediately by open-loop wall-seat push into the flush corner.
     val RED_GARDEN_POSE: Pose = poseFactory.of(8.75, 8.50, 270.0)
     val BLUE_GARDEN_POSE: Pose = poseFactory.of(135.25, 135.50, 90.0)
+    val RED_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(9.50, 9.25, 270.0)
+    val BLUE_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(134.50, 134.75, 90.0)
+
+    // Spin-safe Garden crosswalk staging X (+4.80" 360° diagonal clearance from X=0 / X=144 walls):
+    // Lengthens the approach/return straightaway to Angled Shoot by +9.5" so rotations finish while moving.
+    const val RED_GARDEN_STAGING_X = 17.0
+    const val BLUE_GARDEN_STAGING_X = 127.0
 
     // Flower approach (staging) and scoop poses:
     // Approach sits on the adjacent Highway/Crosswalk (>12" clearance for 360° rotation).
@@ -135,8 +145,8 @@ object AutoRoutePlanner {
 
     fun getPickupStagingPose(alliance: AllianceColor, target: PickupTarget): Pose = when (target) {
         PickupTarget.GARDEN -> {
-            if (alliance == AllianceColor.BLUE) poseFactory.of(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y, 90.0)
-            else poseFactory.of(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y, 270.0)
+            if (alliance == AllianceColor.BLUE) poseFactory.of(BLUE_GARDEN_STAGING_X, NORTH_CROSSWALK_Y, 90.0)
+            else poseFactory.of(RED_GARDEN_STAGING_X, SOUTH_CROSSWALK_Y, 270.0)
         }
         PickupTarget.RED_PARK_SIDE -> FLOWER_1_APPROACH
         PickupTarget.BLUE_GARDEN_SIDE -> FLOWER_2_APPROACH
@@ -147,6 +157,9 @@ object AutoRoutePlanner {
 
     fun getGardenCornerPose(alliance: AllianceColor): Pose =
         if (alliance == AllianceColor.BLUE) BLUE_GARDEN_POSE else RED_GARDEN_POSE
+
+    fun getGardenPlungePose(alliance: AllianceColor): Pose =
+        if (alliance == AllianceColor.BLUE) BLUE_GARDEN_PLUNGE_POSE else RED_GARDEN_PLUNGE_POSE
 
     fun getParkPose(alliance: AllianceColor, parkTarget: ParkTarget): Pose {
         val isBlue = alliance == AllianceColor.BLUE
@@ -196,12 +209,26 @@ object AutoRoutePlanner {
 
         if (target == PickupTarget.GARDEN) {
             val corner = getGardenCornerPose(alliance)
+            val plunge = getGardenPlungePose(alliance)
             val cornerDeg = Math.toDegrees(corner.heading())
-            // Align 1.0" clear of the side wall at the crosswalk so we don't scrape the side wall for 18",
-            // then glide smoothly into flush (x=0, y=0) / (x=144, y=144) two-wall contact at the corner.
+            // Align 1.0" clear of the side wall at the crosswalk so the front intake sweeps straight down
+            // over all 4 Pollen balls without side-pushing them, then hit the 0.75"-cushioned plunge target
+            // cleanly before the 450ms open-loop wall-seat push seats flush into (x=0,y=0)/(x=144,y=144).
             val preWallX = if (alliance == AllianceColor.BLUE) corner.x() - 1.0 else corner.x() + 1.0
-            waypoints.add(poseFactory.of(preWallX, staging.y(), cornerDeg))
-            waypoints.add(corner)
+            val prev = if (waypoints.size >= 2) waypoints[waypoints.size - 2] else null
+            val last = waypoints.last()
+            val collinearHorizontal = prev != null &&
+                abs(prev.y() - staging.y()) < 0.2 &&
+                abs(last.y() - staging.y()) < 0.2 &&
+                (last.x() - prev.x()) * (preWallX - last.x()) > 0.0 &&
+                abs(normalizeDegDelta(Math.toDegrees(prev.heading()) - cornerDeg)) < 0.5 &&
+                abs(normalizeDegDelta(Math.toDegrees(last.heading()) - cornerDeg)) < 0.5
+            if (collinearHorizontal) {
+                waypoints[waypoints.lastIndex] = poseFactory.of(preWallX, staging.y(), cornerDeg)
+            } else {
+                waypoints.add(poseFactory.of(preWallX, staging.y(), cornerDeg))
+            }
+            waypoints.add(plunge)
         }
         return buildWaypointPaths(waypoints)
     }
@@ -387,15 +414,13 @@ object AutoRoutePlanner {
             }
         }
 
-        // 1. Escape tight corners & perimeter pockets at CONSTANT current heading onto [26.5..117.5]
+        // 1. Escape tight corners & perimeter pockets at CONSTANT current heading onto spin-safe staging:
+        //    From Garden corners, glide diagonally in ONE smooth constant-heading move directly to
+        //    (15.5, 26.5) / (128.5, 117.5) (+3.30" 360° wall clearance) so return rotation starts 11" earlier!
         if (cx < 20.0 && cy < 20.0) {
-            // Red Garden corner: step 1.0" off X=0 wall while reversing North to South Crosswalk, then East to West Corridor
-            addConstantHeadingPt(cx.coerceAtLeast(9.75), SOUTH_CROSSWALK_Y)
-            addConstantHeadingPt(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y)
+            addConstantHeadingPt(cx.coerceAtLeast(RED_GARDEN_STAGING_X), SOUTH_CROSSWALK_Y)
         } else if (cx > 124.0 && cy > 124.0) {
-            // Blue Garden corner: step 1.0" off X=144 wall while reversing South to North Crosswalk, then West to East Corridor
-            addConstantHeadingPt(cx.coerceAtMost(134.25), NORTH_CROSSWALK_Y)
-            addConstantHeadingPt(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y)
+            addConstantHeadingPt(cx.coerceAtMost(BLUE_GARDEN_STAGING_X), NORTH_CROSSWALK_Y)
         } else {
             if (cy < 22.5) {
                 addConstantHeadingPt(cx, SOUTH_CROSSWALK_Y)

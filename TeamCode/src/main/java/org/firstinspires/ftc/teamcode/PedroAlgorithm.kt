@@ -22,6 +22,7 @@ class PedroAlgorithm : Algorithm {
 
     var speedScaleSupplier: (() -> Double)? = null
     var speedScale: Double = 1.0
+    var passThrough: Boolean = false
 
     override fun reset() {
         isBusy = true
@@ -46,7 +47,10 @@ class PedroAlgorithm : Algorithm {
         while (finalHeadingError > Math.PI) finalHeadingError -= 2 * Math.PI
         while (finalHeadingError < -Math.PI) finalHeadingError += 2 * Math.PI
 
-        if (distToEnd < 0.50 && abs(Math.toDegrees(finalHeadingError)) < 3.0) {
+        val finalHeadingErrDeg = abs(Math.toDegrees(finalHeadingError))
+        val posTol = if (passThrough) 1.65 else 0.50
+        val headTolDeg = if (passThrough) 3.5 else 3.0
+        if (distToEnd < posTol && finalHeadingErrDeg < headTolDeg) {
             isBusy = false
             return DrivePowers.zero()
         }
@@ -94,12 +98,19 @@ class PedroAlgorithm : Algorithm {
         val midCrawl = 0.22 * currentSpeedScale
         val fineCrawl = 0.10 * currentSpeedScale
 
-        // Hold X/Y steady inside 0.20" deadband for pure turns; fine-ramp inside 2.0" for crisp wall/point seating
-        val speedFactor = when {
-            distToEnd < 0.20 -> 0.0
-            distToEnd < 2.0 -> fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80)
-            distToEnd > 10.0 -> maxPower
-            else -> midCrawl + (maxPower - midCrawl) * ((distToEnd - 2.0) / 8.0)
+        // Blend intermediate pass-through waypoints smoothly when heading is nearly aligned;
+        // otherwise hold X/Y steady inside 0.20" deadband for turns and fine-ramp inside 2.0".
+        val speedFactor = if (passThrough && finalHeadingErrDeg < 8.0) {
+            val passCrawl = 0.34 * currentSpeedScale
+            if (distToEnd > 8.0) maxPower
+            else passCrawl + (maxPower - passCrawl) * (distToEnd / 8.0).coerceIn(0.0, 1.0)
+        } else {
+            when {
+                distToEnd < 0.20 -> 0.0
+                distToEnd < 2.0 -> fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80)
+                distToEnd > 10.0 -> maxPower
+                else -> midCrawl + (maxPower - midCrawl) * ((distToEnd - 2.0) / 8.0)
+            }
         }
 
         val worldVx = dirX * speedFactor
@@ -109,7 +120,7 @@ class PedroAlgorithm : Algorithm {
         val strCmd = -worldVx * sinH + worldVy * cosH
 
         val maxTurn = 0.75 * currentSpeedScale
-        val minTurnCrawl = 0.15 * currentSpeedScale
+        val minTurnCrawl = 0.18 * currentSpeedScale
         val rawTurn = headingError * PedroConstants.HEADING_P
         val turnCmd = if (abs(Math.toDegrees(headingError)) >= 3.5 && abs(rawTurn) < minTurnCrawl) {
             if (headingError >= 0.0) minTurnCrawl else -minTurnCrawl

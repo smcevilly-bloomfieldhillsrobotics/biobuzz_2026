@@ -377,6 +377,10 @@ object AutoSimulationEngine {
                 plant.stop()
             }
 
+            override fun setPathPassThrough(enabled: Boolean) {
+                pedroAlgorithm.passThrough = enabled
+            }
+
             override fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, open: Boolean) {
                 targetFlywheelVel = targetVel
                 intakeActive = intakeOn

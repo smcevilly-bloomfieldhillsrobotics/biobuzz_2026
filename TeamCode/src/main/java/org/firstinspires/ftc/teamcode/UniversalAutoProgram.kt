@@ -49,6 +49,7 @@ interface AutoExecutionHooks {
     fun stopFlywheelsAndServos()
     fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {}
     fun clearWallSeatDrive() {}
+    fun setPathPassThrough(enabled: Boolean) {}
     fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
     fun onPathTimeout(stepDescription: String, path: Path) {}
 }
@@ -60,7 +61,9 @@ object UniversalAutoProgram {
 
     const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
     const val MATCH_DURATION_MS = 30_000L
-    const val GARDEN_INTAKE_MS = 1_100L
+    const val GARDEN_PLUNGE_TIMEOUT_MS = 1_200L
+    const val GARDEN_INTAKE_MS = 450L
+    const val GARDEN_EXIT_INTAKE_MS = 850L
     const val SCOOP_LOWER_MS = 200L
     const val FLOWER_SCOOP_DWELL_MS = 900L
     const val POST_RETRACT_SETTLE_MS = 50L
@@ -92,6 +95,8 @@ object UniversalAutoProgram {
             stepLabel: String,
             activity: AutoActivityKind,
             activeFlower: PickupTarget? = null,
+            allowPassThrough: Boolean = false,
+            finalSegmentTimeoutMs: Long = 6000L,
             pathSupplier: (Pose) -> List<Path>
         ): NextCommand = deferred {
             hooks.setStep(stepLabel, activity, activeFlower)
@@ -101,14 +106,22 @@ object UniversalAutoProgram {
                 instant {}
             } else {
                 series(
-                    *segs.map { seg ->
+                    *segs.mapIndexed { idx, seg ->
+                        val isFinal = idx == segs.lastIndex
+                        val segTimeout = if (isFinal) finalSegmentTimeoutMs else 6000L
                         followPath(
                             follower = follower,
                             path = seg,
-                            timeoutMs = 6000L,
+                            timeoutMs = segTimeout,
                             clockMs = clock,
                             updateFollowerInline = updateFollowerInline,
-                            onTimeout = { p -> hooks.onPathTimeout(stepLabel, p) }
+                            passThrough = allowPassThrough && !isFinal,
+                            onPassThroughChange = { enabled -> hooks.setPathPassThrough(enabled) },
+                            onTimeout = { p ->
+                                if (segTimeout >= 6000L) {
+                                    hooks.onPathTimeout(stepLabel, p)
+                                }
+                            }
                         )
                     }.toTypedArray()
                 )
@@ -263,8 +276,10 @@ object UniversalAutoProgram {
             })
             routine.add(
                 followPathsDynamic(
-                    "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)...",
-                    AutoActivityKind.TRAVERSE
+                    stepLabel = "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)...",
+                    activity = AutoActivityKind.TRAVERSE,
+                    allowPassThrough = true,
+                    finalSegmentTimeoutMs = if (cycleConfig.target == PickupTarget.GARDEN) GARDEN_PLUNGE_TIMEOUT_MS else 6000L
                 ) { from ->
                     AutoRoutePlanner.planToPickup(from, config.alliance, cycleConfig.target, cycleConfig.route)
                 }
@@ -294,15 +309,18 @@ object UniversalAutoProgram {
                         while (hErr > Math.PI) hErr -= 2.0 * Math.PI
                         while (hErr < -Math.PI) hErr += 2.0 * Math.PI
                         val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
-                        // Press front intake flush against y=0/144 (+0.16 fwd) and right side flush against x=0/144 (-0.16 str)
-                        hooks.applyWallSeatDrive(fwd = 0.16, str = -0.16, turn = turnHold)
+                        // Seat final 0.75" cushion flush against y=0/144 (+0.22 fwd) and x=0/144 (-0.22 str)
+                        hooks.applyWallSeatDrive(fwd = 0.22, str = -0.22, turn = turnHold)
                     }
 
                     override fun isFinished(): Boolean = (clock() - intakeStartMs) >= GARDEN_INTAKE_MS
 
                     override fun end(interrupted: Boolean) {
                         hooks.clearWallSeatDrive()
-                        hooks.setIntakeStopped()
+                        // Keep intake running while reversing out of the Garden unless interrupted!
+                        if (interrupted) {
+                            hooks.setIntakeStopped()
+                        }
                     }
                 })
             } else {
@@ -373,16 +391,49 @@ object UniversalAutoProgram {
             }
 
             // 3c. Pre-spin flywheels during return-to-shoot transit so they arrive at target velocity!
+            //     After a GARDEN pickup, keep the intake active for GARDEN_EXIT_INTAKE_MS while backing out
+            //     so the 4th Pollen ball finishes riding up into the hopper on the move.
             routine.add(instant { hooks.preSpinFlywheels() })
             val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
-            routine.add(
-                followPathsDynamic(
-                    "C$cycleNum: Returning via ${cycleConfig.route.name} to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
-                    AutoActivityKind.TRAVERSE
-                ) { from ->
-                    AutoRoutePlanner.planToShoot(from, config.alliance, cycleConfig.route, nextShoot)
-                }
-            )
+            val returnToShootCmd = followPathsDynamic(
+                stepLabel = "C$cycleNum: Returning via ${cycleConfig.route.name} to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
+                activity = AutoActivityKind.TRAVERSE,
+                allowPassThrough = true
+            ) { from ->
+                AutoRoutePlanner.planToShoot(from, config.alliance, cycleConfig.route, nextShoot)
+            }
+            if (cycleConfig.target == PickupTarget.GARDEN) {
+                routine.add(object : NextCommand {
+                    private var exitStartMs = 0L
+                    private var intakeStopped = false
+
+                    override fun start() {
+                        exitStartMs = clock()
+                        intakeStopped = false
+                        returnToShootCmd.start()
+                    }
+
+                    override fun execute() {
+                        if (!intakeStopped && (clock() - exitStartMs) >= GARDEN_EXIT_INTAKE_MS) {
+                            hooks.setIntakeStopped()
+                            intakeStopped = true
+                        }
+                        returnToShootCmd.execute()
+                    }
+
+                    override fun isFinished(): Boolean = returnToShootCmd.isFinished()
+
+                    override fun end(interrupted: Boolean) {
+                        if (!intakeStopped) {
+                            hooks.setIntakeStopped()
+                            intakeStopped = true
+                        }
+                        returnToShootCmd.end(interrupted)
+                    }
+                })
+            } else {
+                routine.add(returnToShootCmd)
+            }
 
             // 3d. Score collected balls (with opposite-side AprilTag recovery if strictAprilTag is enabled)
             routine.add(
