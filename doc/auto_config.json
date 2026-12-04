@@ -11,6 +11,10 @@
     "cycle3_route": "CENTER",
     "cycle3_shootPos": "STRAIGHT",
     "cycle3_side": "AUDIENCE",
+    "cycle4_target": "NONE",
+    "cycle4_route": "CORRIDOR",
+    "cycle4_shootPos": "ANGLED",
+    "cycle4_side": "FAR_SIDE",
     "strictAprilTag": true,
     "parkTarget": "BOTTOM_HALF",
     "parkRoute": "CORRIDOR"

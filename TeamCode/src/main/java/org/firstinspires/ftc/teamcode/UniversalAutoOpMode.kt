@@ -82,20 +82,23 @@ data class AutoConfig(
     var c1Shoot: ShootPos = ShootPos.ANGLED,
     var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE),
     var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.AUDIENCE),
+    var cycle4: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
     var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
 ) {
     /**
-     * Ensures [cycle2] and [cycle3] flower selections strictly belong to [alliance],
+     * Ensures [cycle2], [cycle3], and [cycle4] flower selections strictly belong to [alliance],
      * symmetrically mapping opposite-alliance flowers (`GARDEN_SIDE` <-> `GARDEN_SIDE`, `PARK_SIDE` <-> `PARK_SIDE`).
      */
     fun sanitizeForAlliance(): Boolean {
         val c2 = cycle2.target.coerceToAlliance(alliance)
         val c3 = cycle3.target.coerceToAlliance(alliance)
-        val changed = c2 != cycle2.target || c3 != cycle3.target
+        val c4 = cycle4.target.coerceToAlliance(alliance)
+        val changed = c2 != cycle2.target || c3 != cycle3.target || c4 != cycle4.target
         cycle2.target = c2
         cycle3.target = c3
+        cycle4.target = c4
         return changed
     }
 }
@@ -263,56 +266,105 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
 
         val showC3 = config.cycle2.target != PickupTarget.NONE
-        numMenuItems = if (showC3) 15 else 11
+        val showC4 = showC3 && config.cycle3.target != PickupTarget.NONE
+
+        data class MenuEntry(
+            val label: String,
+            val value: () -> String,
+            val onNext: () -> Unit,
+            val onPrev: () -> Unit
+        )
+
+        val allianceLabel = if (lockedAlliance != null) "${config.alliance.name} (LOCKED)" else config.alliance.name
+        val entries = buildList {
+            add(MenuEntry(
+                label = "Alliance",
+                value = { allianceLabel },
+                onNext = {
+                    if (lockedAlliance == null) {
+                        config.alliance = nextEnum(config.alliance)
+                        config.sanitizeForAlliance()
+                    }
+                },
+                onPrev = {
+                    if (lockedAlliance == null) {
+                        config.alliance = prevEnum(config.alliance)
+                        config.sanitizeForAlliance()
+                    }
+                }
+            ))
+            add(MenuEntry("Start Side", { config.startSide.name },
+                { config.startSide = nextEnum(config.startSide) },
+                { config.startSide = prevEnum(config.startSide) }))
+            add(MenuEntry("C1 Start Delay", { "${config.startDelay}s" },
+                { config.startDelay = (config.startDelay + 1).coerceAtMost(15) },
+                { config.startDelay = (config.startDelay - 1).coerceAtLeast(0) }))
+            add(MenuEntry("C1 Shoot Pos", { config.c1Shoot.name },
+                { config.c1Shoot = nextEnum(config.c1Shoot) },
+                { config.c1Shoot = prevEnum(config.c1Shoot) }))
+            add(MenuEntry("C2 Target", { config.cycle2.target.name },
+                { config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance) },
+                { config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance) }))
+            add(MenuEntry("C2 Route", { config.cycle2.route.name },
+                { config.cycle2.route = nextEnum(config.cycle2.route) },
+                { config.cycle2.route = prevEnum(config.cycle2.route) }))
+            add(MenuEntry("C2 Side", { config.cycle2.side.name },
+                { config.cycle2.side = nextEnum(config.cycle2.side) },
+                { config.cycle2.side = prevEnum(config.cycle2.side) }))
+            add(MenuEntry("C2 Shoot Pos", { config.cycle2.shootPos.name },
+                { config.cycle2.shootPos = nextEnum(config.cycle2.shootPos) },
+                { config.cycle2.shootPos = prevEnum(config.cycle2.shootPos) }))
+            if (showC3) {
+                add(MenuEntry("C3 Target", { config.cycle3.target.name },
+                    { config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) },
+                    { config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) }))
+                add(MenuEntry("C3 Route", { config.cycle3.route.name },
+                    { config.cycle3.route = nextEnum(config.cycle3.route) },
+                    { config.cycle3.route = prevEnum(config.cycle3.route) }))
+                add(MenuEntry("C3 Side", { config.cycle3.side.name },
+                    { config.cycle3.side = nextEnum(config.cycle3.side) },
+                    { config.cycle3.side = prevEnum(config.cycle3.side) }))
+                add(MenuEntry("C3 Shoot Pos", { config.cycle3.shootPos.name },
+                    { config.cycle3.shootPos = nextEnum(config.cycle3.shootPos) },
+                    { config.cycle3.shootPos = prevEnum(config.cycle3.shootPos) }))
+            }
+            if (showC4) {
+                add(MenuEntry("C4 Target", { config.cycle4.target.name },
+                    { config.cycle4.target = config.cycle4.target.nextForAlliance(config.alliance) },
+                    { config.cycle4.target = config.cycle4.target.prevForAlliance(config.alliance) }))
+                add(MenuEntry("C4 Route", { config.cycle4.route.name },
+                    { config.cycle4.route = nextEnum(config.cycle4.route) },
+                    { config.cycle4.route = prevEnum(config.cycle4.route) }))
+                add(MenuEntry("C4 Side", { config.cycle4.side.name },
+                    { config.cycle4.side = nextEnum(config.cycle4.side) },
+                    { config.cycle4.side = prevEnum(config.cycle4.side) }))
+                add(MenuEntry("C4 Shoot Pos", { config.cycle4.shootPos.name },
+                    { config.cycle4.shootPos = nextEnum(config.cycle4.shootPos) },
+                    { config.cycle4.shootPos = prevEnum(config.cycle4.shootPos) }))
+            }
+            add(MenuEntry("Strict AprilTag", { if (config.strictAprilTag) "ON" else "OFF" },
+                { config.strictAprilTag = !config.strictAprilTag },
+                { config.strictAprilTag = !config.strictAprilTag }))
+            add(MenuEntry("End Game Park", { config.parkTarget.name },
+                { config.parkTarget = nextEnum(config.parkTarget) },
+                { config.parkTarget = prevEnum(config.parkTarget) }))
+            add(MenuEntry("End Game Route", { config.parkRoute.name },
+                { config.parkRoute = nextEnum(config.parkRoute) },
+                { config.parkRoute = prevEnum(config.parkRoute) }))
+        }
+
+        numMenuItems = entries.size
         if (menuIndex >= numMenuItems) menuIndex = numMenuItems - 1
 
         if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + numMenuItems) % numMenuItems
         if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % numMenuItems
 
         if (gp.dpad_right && !lastDpadRight) {
-            when (menuIndex) {
-                0 -> if (lockedAlliance == null) {
-                    config.alliance = nextEnum(config.alliance)
-                    config.sanitizeForAlliance()
-                }
-                1 -> config.startSide = nextEnum(config.startSide)
-                2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
-                3 -> config.c1Shoot = nextEnum(config.c1Shoot)
-                4 -> config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance)
-                5 -> config.cycle2.route = nextEnum(config.cycle2.route)
-                6 -> config.cycle2.side = nextEnum(config.cycle2.side)
-                7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) else config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.cycle3.route = nextEnum(config.cycle3.route) else config.parkTarget = nextEnum(config.parkTarget)
-                10 -> if (showC3) config.cycle3.side = nextEnum(config.cycle3.side) else config.parkRoute = nextEnum(config.parkRoute)
-                11 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
-                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                13 -> if (showC3) config.parkTarget = nextEnum(config.parkTarget)
-                14 -> if (showC3) config.parkRoute = nextEnum(config.parkRoute)
-            }
+            entries[menuIndex].onNext()
             AutoConfigManager.saveConfig(config)
         }
         if (gp.dpad_left && !lastDpadLeft) {
-            when (menuIndex) {
-                0 -> if (lockedAlliance == null) {
-                    config.alliance = prevEnum(config.alliance)
-                    config.sanitizeForAlliance()
-                }
-                1 -> config.startSide = prevEnum(config.startSide)
-                2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
-                3 -> config.c1Shoot = prevEnum(config.c1Shoot)
-                4 -> config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance)
-                5 -> config.cycle2.route = prevEnum(config.cycle2.route)
-                6 -> config.cycle2.side = prevEnum(config.cycle2.side)
-                7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) else config.strictAprilTag = !config.strictAprilTag
-                9 -> if (showC3) config.cycle3.route = prevEnum(config.cycle3.route) else config.parkTarget = prevEnum(config.parkTarget)
-                10 -> if (showC3) config.cycle3.side = prevEnum(config.cycle3.side) else config.parkRoute = prevEnum(config.parkRoute)
-                11 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)
-                12 -> if (showC3) config.strictAprilTag = !config.strictAprilTag
-                13 -> if (showC3) config.parkTarget = prevEnum(config.parkTarget)
-                14 -> if (showC3) config.parkRoute = prevEnum(config.parkRoute)
-            }
+            entries[menuIndex].onPrev()
             AutoConfigManager.saveConfig(config)
         }
 
@@ -320,38 +372,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         lastDpadUp = gp.dpad_up; lastDpadDown = gp.dpad_down
         lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
 
-        follower.setPose(getStartPose())
+        val startPose = getStartPose()
+        follower.setPose(startPose)
 
         telemetry.addLine("=== CYCLE AUTO CONFIGURATION ===")
         telemetry.addLine("D-Pad Up/Down to Select, L/R to Change")
 
-        fun p(idx: Int, label: String, value: String) {
+        entries.forEachIndexed { idx, entry ->
             val prefix = if (menuIndex == idx) " > " else "   "
             val suffix = if (menuIndex == idx) " < " else ""
-            telemetry.addLine("$prefix$label: $value$suffix")
-        }
-
-        val allianceLabel = if (lockedAlliance != null) "${config.alliance.name} (LOCKED)" else config.alliance.name
-        p(0, "Alliance", allianceLabel)
-        p(1, "Start Side", config.startSide.name)
-        p(2, "C1 Start Delay", "${config.startDelay}s")
-        p(3, "C1 Shoot Pos", config.c1Shoot.name)
-        p(4, "C2 Target", config.cycle2.target.name)
-        p(5, "C2 Route", config.cycle2.route.name)
-        p(6, "C2 Side", config.cycle2.side.name)
-        p(7, "C2 Shoot Pos", config.cycle2.shootPos.name)
-        if (showC3) {
-            p(8, "C3 Target", config.cycle3.target.name)
-            p(9, "C3 Route", config.cycle3.route.name)
-            p(10, "C3 Side", config.cycle3.side.name)
-            p(11, "C3 Shoot Pos", config.cycle3.shootPos.name)
-            p(12, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
-            p(13, "End Game Park", config.parkTarget.name)
-            p(14, "End Game Route", config.parkRoute.name)
-        } else {
-            p(8, "Strict AprilTag", if (config.strictAprilTag) "ON" else "OFF")
-            p(9, "End Game Park", config.parkTarget.name)
-            p(10, "End Game Route", config.parkRoute.name)
+            telemetry.addLine("$prefix${entry.label}: ${entry.value()}$suffix")
         }
 
         telemetry.addLine("--------------------------------")
@@ -367,15 +397,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         val startTileStr = if (!isBlue) {
             if (isAud) {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 1 (Angled)" else "Tile 3 (Straight)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 2, X=24\" Seam (32.75, 8.5, 90°)" else "Tile 3, X=48.25\" (57.0, 8.5, 90°)"
             } else {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 31 (Angled)" else "Tile 33 (Straight)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 32, X=24\" Seam (32.75, 135.5, 270°)" else "Tile 33/34 Seam (69.0, 135.5, 270°)"
             }
         } else {
             if (isAud) {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 6 (Angled)" else "Tile 4 (Straight)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 5, X=120\" Seam (111.25, 8.5, 90°)" else "Tile 4/3 Seam (75.0, 8.5, 90°)"
             } else {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 36 (Angled)" else "Tile 34 (Straight)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 35, X=120\" Seam (111.25, 135.5, 270°)" else "Tile 34, X=95.75\" (87.0, 135.5, 270°)"
             }
         }
         telemetry.addLine("Start Position: $startTileStr")

@@ -248,14 +248,21 @@ object AutoRoutePlanner {
         val isAud = targetShootPose.y() < 72.0
         val orthoShootDeg = if (isAud) 90.0 else 270.0
         val crosswalkY = if (isAud) SOUTH_CROSSWALK_Y else NORTH_CROSSWALK_Y
+        val finalDeg = Math.toDegrees(targetShootPose.heading())
+
+        // Angled shoot poses sit at Y=24.0 / Y=120.0 (24" off the wall, > +3.0" 360° clearance),
+        // so transit directly into targetShootPose without overshooting to 90°/270° and turning back!
+        if (abs(targetShootPose.y() - crosswalkY) <= 3.0) {
+            val waypoints = buildHighwayTransitWaypoints(fromPose, targetShootPose, alliance, route)
+            return buildWaypointPaths(waypoints)
+        }
 
         // Arrive at crosswalk directly above/below shoot X at orthogonal heading first
         val shootStaging = poseFactory.of(targetShootPose.x(), crosswalkY, orthoShootDeg)
         val waypoints = buildHighwayTransitWaypoints(fromPose, shootStaging, alliance, route)
 
-        // Step into final shoot Y while keeping orthogonal heading, then rotate in place if Angled
+        // Step into final shoot Y while keeping orthogonal heading, then rotate in place if needed
         waypoints.add(poseFactory.of(targetShootPose.x(), targetShootPose.y(), orthoShootDeg))
-        val finalDeg = Math.toDegrees(targetShootPose.heading())
         if (abs(normalizeDegDelta(finalDeg - orthoShootDeg)) > 0.5) {
             waypoints.add(targetShootPose)
         }
@@ -391,9 +398,9 @@ object AutoRoutePlanner {
             addConstantHeadingPt(cx.coerceAtMost(134.25), NORTH_CROSSWALK_Y)
             addConstantHeadingPt(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y)
         } else {
-            if (cy < SOUTH_CROSSWALK_Y - 0.5) {
+            if (cy < 22.5) {
                 addConstantHeadingPt(cx, SOUTH_CROSSWALK_Y)
-            } else if (cy > NORTH_CROSSWALK_Y + 0.5) {
+            } else if (cy > 121.5) {
                 addConstantHeadingPt(cx, NORTH_CROSSWALK_Y)
             }
             if (cx < WEST_CORRIDOR_X - 0.5) {
@@ -458,7 +465,7 @@ object AutoRoutePlanner {
             else -> CENTER_TUNNEL_X
         }
 
-        val needHighway = abs(cy - dy) > 1.0 || crossesHiveLegAtY(cx, dx, cy)
+        val needHighway = abs(cy - dy) > 4.0 || crossesHiveLegAtY(cx, dx, cy)
 
         if (needHighway) {
             if (crossesHiveLegAtY(cx, highwayX, cy)) {
@@ -491,13 +498,14 @@ object AutoRoutePlanner {
                     addSafeXY(cx, dy)
                 }
             }
-        }
-
-        if (abs(cx - dx) > 0.5) {
-            addSafeXY(dx, cy)
-        }
-        if (abs(cy - dy) > 0.5) {
-            addSafeXY(cx, dy)
+            if (abs(cx - dx) > 0.5) {
+                addSafeXY(dx, cy)
+            }
+            if (abs(cy - dy) > 0.5) {
+                addSafeXY(cx, dy)
+            }
+        } else {
+            addSafeXY(dx, dy)
         }
 
         // 4. Assign smooth holonomic rotation (chDeg -> destDeg) onto the longest spin-safe segment
@@ -517,7 +525,7 @@ object AutoRoutePlanner {
         }
 
         for (i in safeXY.indices) {
-            if (i == longestIdx && longestLen >= 8.0) {
+            if (i == longestIdx && longestLen >= 5.5) {
                 chDeg = destDeg
             }
             pts.add(poseFactory.of(safeXY[i].first, safeXY[i].second, chDeg))

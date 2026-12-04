@@ -29,6 +29,11 @@ object AutoConfigManager {
         editor.putString("cycle3_shootPos", config.cycle3.shootPos.name)
         editor.putString("cycle3_side", config.cycle3.side.name)
         
+        editor.putString("cycle4_target", config.cycle4.target.name)
+        editor.putString("cycle4_route", config.cycle4.route.name)
+        editor.putString("cycle4_shootPos", config.cycle4.shootPos.name)
+        editor.putString("cycle4_side", config.cycle4.side.name)
+        
         editor.putBoolean("strictAprilTag", config.strictAprilTag)
         editor.putString("parkTarget", config.parkTarget.name)
         editor.putString("parkRoute", config.parkRoute.name)
@@ -61,6 +66,11 @@ object AutoConfigManager {
                 config.cycle3.route = TraverseRoute.valueOf(obj.getString("cycle3_route"))
                 config.cycle3.shootPos = ShootPos.valueOf(obj.getString("cycle3_shootPos"))
                 config.cycle3.side = StartSide.valueOf(obj.getString("cycle3_side"))
+                
+                config.cycle4.target = PickupTarget.valueOf(obj.optString("cycle4_target", config.cycle4.target.name))
+                config.cycle4.route = TraverseRoute.valueOf(obj.optString("cycle4_route", config.cycle4.route.name))
+                config.cycle4.shootPos = ShootPos.valueOf(obj.optString("cycle4_shootPos", config.cycle4.shootPos.name))
+                config.cycle4.side = StartSide.valueOf(obj.optString("cycle4_side", config.cycle4.side.name))
                 
                 config.strictAprilTag = obj.getBoolean("strictAprilTag")
                 config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
@@ -96,6 +106,11 @@ object AutoConfigManager {
                 config.cycle3.route = TraverseRoute.valueOf(prefs.getString("cycle3_route", config.cycle3.route.name)!!)
                 config.cycle3.shootPos = ShootPos.valueOf(prefs.getString("cycle3_shootPos", config.cycle3.shootPos.name)!!)
                 config.cycle3.side = StartSide.valueOf(prefs.getString("cycle3_side", config.cycle3.side.name)!!)
+                
+                config.cycle4.target = PickupTarget.valueOf(prefs.getString("cycle4_target", config.cycle4.target.name)!!)
+                config.cycle4.route = TraverseRoute.valueOf(prefs.getString("cycle4_route", config.cycle4.route.name)!!)
+                config.cycle4.shootPos = ShootPos.valueOf(prefs.getString("cycle4_shootPos", config.cycle4.shootPos.name)!!)
+                config.cycle4.side = StartSide.valueOf(prefs.getString("cycle4_side", config.cycle4.side.name)!!)
                 
                 config.strictAprilTag = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
                 config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)

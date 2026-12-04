@@ -288,6 +288,8 @@
     <label for="presetSelect" style="font-size:12px;color:var(--muted);">Scenario Preset:</label>
     <select id="presetSelect">
       <option value="flagship3">Flagship 3-Cycle (Red Aud Angled → Garden → Flower 1 → Park)</option>
+      <option value="red4sweep">Red 4-Cycle 14-Ball Sweep (Preload + Garden + Flower 4 + Flower 1 + Park)</option>
+      <option value="blue4sweep">Blue 4-Cycle 14-Ball Sweep (Preload + Garden + Flower 2 + Flower 3 + Park)</option>
       <option value="blue3">Blue 3-Cycle (Blue Far Angled → Garden → Flower 2 → Park)</option>
       <option value="tipswap_red">Match-Reset Hive Tip-Swap (Red Far Start → Auto C1 Reroute!)</option>
       <option value="c2missing">Forced C2 Tag Missing → Opposite-Side Recovery</option>
@@ -401,6 +403,40 @@
       <select id="cfgC3Shoot">
         <option value="STRAIGHT">STRAIGHT</option>
         <option value="ANGLED">ANGLED</option>
+      </select>
+    </div>
+
+    <div class="section-tag">Cycle 4 (4th Scoring Load + Park)</div>
+    <div class="form-group">
+      <label>C4 Pickup Target</label>
+      <select id="cfgC4Target">
+        <option value="NONE" selected>NONE</option>
+        <option value="RED_PARK_SIDE">RED_PARK_SIDE (Flower 1 Top)</option>
+        <option value="GARDEN">GARDEN (Nectar + Pollen)</option>
+        <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
+        <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
+        <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C4 Route</label>
+      <select id="cfgC4Route">
+        <option value="CORRIDOR" selected>CORRIDOR (Outer X=26.5/117.5)</option>
+        <option value="CENTER">CENTER Tunnel (X=72.0)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C4 Return Side</label>
+      <select id="cfgC4Side">
+        <option value="FAR_SIDE" selected>FAR_SIDE</option>
+        <option value="AUDIENCE">AUDIENCE</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C4 Shoot Pos</label>
+      <select id="cfgC4Shoot">
+        <option value="ANGLED" selected>ANGLED</option>
+        <option value="STRAIGHT">STRAIGHT</option>
       </select>
     </div>
 
@@ -865,8 +901,8 @@ const RoutePlanner = {
     } else if (cx > 124.0 && cy > 124.0) {
       addConst(Math.min(cx, 134.25), NORTH_CROSSWALK_Y); addConst(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y);
     } else {
-      if (cy < SOUTH_CROSSWALK_Y - 0.5) addConst(cx, SOUTH_CROSSWALK_Y);
-      else if (cy > NORTH_CROSSWALK_Y + 0.5) addConst(cx, NORTH_CROSSWALK_Y);
+      if (cy < 22.5) addConst(cx, SOUTH_CROSSWALK_Y);
+      else if (cy > 121.5) addConst(cx, NORTH_CROSSWALK_Y);
       if (cx < WEST_CORRIDOR_X - 0.5) addConst(WEST_CORRIDOR_X, cy);
       else if (cx > EAST_CORRIDOR_X + 0.5) addConst(EAST_CORRIDOR_X, cy);
     }
@@ -908,7 +944,7 @@ const RoutePlanner = {
       return n <= s ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y;
     };
 
-    if (Math.abs(cy - dy) > 1.0 || crossesHive(cx, dx, cy)) {
+    if (Math.abs(cy - dy) > 4.0 || crossesHive(cx, dx, cy)) {
       if (crossesHive(cx, highwayX, cy)) {
         const sLane = laneXFor(cx);
         if (Math.abs(cx - sLane) > 0.5) addSafeXY(sLane, cy);
@@ -928,9 +964,11 @@ const RoutePlanner = {
           addSafeXY(cx, dy);
         }
       }
+      if (Math.abs(cx - dx) > 0.5) addSafeXY(dx, cy);
+      if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
+    } else {
+      addSafeXY(dx, dy);
     }
-    if (Math.abs(cx - dx) > 0.5) addSafeXY(dx, cy);
-    if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
 
     let longestIdx = -1, longestLen = 0.0;
     let px = pts[pts.length - 1].x, py = pts[pts.length - 1].y;
@@ -940,7 +978,7 @@ const RoutePlanner = {
       px = safeXY[i][0]; py = safeXY[i][1];
     }
     for (let i = 0; i < safeXY.length; i++) {
-      if (i === longestIdx && longestLen >= 8.0) chDeg = destDeg;
+      if (i === longestIdx && longestLen >= 5.5) chDeg = destDeg;
       pts.push(pose(safeXY[i][0], safeXY[i][1], chDeg));
     }
     if (Math.abs(normDegDelta(destDeg - chDeg)) > 0.5) {
@@ -1002,6 +1040,9 @@ const RoutePlanner = {
     const isAud = shootP.y < 72.0;
     const orthoDeg = isAud ? 90.0 : 270.0;
     const cwY = isAud ? SOUTH_CROSSWALK_Y : NORTH_CROSSWALK_Y;
+    if (Math.abs(shootP.y - cwY) <= 3.0) {
+      return this.buildSegments(this.buildHighwayTransitWaypoints(fromP, shootP, alliance, route));
+    }
     const staging = pose(shootP.x, cwY, orthoDeg);
     const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
     wps.push(pose(shootP.x, shootP.y, orthoDeg));
@@ -1064,7 +1105,7 @@ function coerceTargetForAlliance(target, alliance) {
 
 function syncTargetOptionsForAlliance() {
   const alliance = document.getElementById("cfgAlliance").value;
-  ["cfgC2Target", "cfgC3Target"].forEach(selId => {
+  ["cfgC2Target", "cfgC3Target", "cfgC4Target"].forEach(selId => {
     const sel = document.getElementById(selId);
     const coerced = coerceTargetForAlliance(sel.value, alliance);
     Array.from(sel.options).forEach(opt => {
@@ -1083,10 +1124,12 @@ function syncTargetOptionsForAlliance() {
 
 // --- Closed-Loop Simulation Engine (50Hz Mecanum + Flywheel + Command Runner) ---
 function simulateAuto(rawCfg, tagScenario) {
+  const rawC4 = rawCfg.cycle4 || { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" };
   const cfg = {
     ...rawCfg,
     cycle2: { ...rawCfg.cycle2, target: coerceTargetForAlliance(rawCfg.cycle2.target, rawCfg.alliance) },
-    cycle3: { ...rawCfg.cycle3, target: coerceTargetForAlliance(rawCfg.cycle3.target, rawCfg.alliance) }
+    cycle3: { ...rawCfg.cycle3, target: coerceTargetForAlliance(rawCfg.cycle3.target, rawCfg.alliance) },
+    cycle4: { ...rawC4, target: coerceTargetForAlliance(rawC4.target || "NONE", rawCfg.alliance) }
   };
   const dtMs = 20, dtSec = 0.02;
   let nowMs = 1000;
@@ -1380,7 +1423,12 @@ function simulateAuto(rawCfg, tagScenario) {
 
   let engagedScoopFlower = null;
   addCycle(2, cfg.cycle2);
-  if (cfg.cycle2.target !== "NONE") addCycle(3, cfg.cycle3);
+  if (cfg.cycle2.target !== "NONE") {
+    addCycle(3, cfg.cycle3);
+    if (cfg.cycle3.target !== "NONE") {
+      addCycle(4, cfg.cycle4);
+    }
+  }
 
   let activeSeq = series(routine);
   let isParking = false, preempted = false;
@@ -1591,6 +1639,12 @@ function readConfigFromUI() {
       side: document.getElementById("cfgC3Side").value,
       shootPos: document.getElementById("cfgC3Shoot").value
     },
+    cycle4: {
+      target: document.getElementById("cfgC4Target").value,
+      route: document.getElementById("cfgC4Route").value,
+      side: document.getElementById("cfgC4Side").value,
+      shootPos: document.getElementById("cfgC4Shoot").value
+    },
     strictAprilTag: document.getElementById("cfgStrictTag").value === "true",
     parkTarget: document.getElementById("cfgParkTarget").value,
     parkRoute: document.getElementById("cfgParkRoute").value
@@ -1598,6 +1652,7 @@ function readConfigFromUI() {
 }
 
 function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
+  const c4 = c.cycle4 || { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" };
   document.getElementById("cfgAlliance").value = c.alliance;
   syncTargetOptionsForAlliance();
   document.getElementById("cfgStartSide").value = c.startSide;
@@ -1611,6 +1666,10 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgC3Route").value = c.cycle3.route;
   document.getElementById("cfgC3Side").value = c.cycle3.side;
   document.getElementById("cfgC3Shoot").value = c.cycle3.shootPos;
+  document.getElementById("cfgC4Target").value = coerceTargetForAlliance(c4.target || "NONE", c.alliance);
+  document.getElementById("cfgC4Route").value = c4.route || "CORRIDOR";
+  document.getElementById("cfgC4Side").value = c4.side || "FAR_SIDE";
+  document.getElementById("cfgC4Shoot").value = c4.shootPos || "ANGLED";
   document.getElementById("cfgStrictTag").value = String(c.strictAprilTag);
   document.getElementById("cfgParkTarget").value = c.parkTarget;
   document.getElementById("cfgParkRoute").value = c.parkRoute;
@@ -2044,6 +2103,7 @@ document.getElementById("timeSlider").oninput = e => {
   "cfgAlliance", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
   "cfgC2Target", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
   "cfgC3Target", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
+  "cfgC4Target", "cfgC4Route", "cfgC4Side", "cfgC4Shoot",
   "cfgStrictTag", "cfgTagScenario", "cfgParkTarget", "cfgParkRoute"
 ].forEach(id => document.getElementById(id).onchange = () => { playing = false; lastTickMs = null; updatePlayBtn(); recomputeSimulation(); });
 
@@ -2068,6 +2128,23 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
+    }, "ALWAYS_VISIBLE");
+  } else if (v === "red4sweep") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
+      cycle3: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
+      cycle4: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
+    }, "ALWAYS_VISIBLE");
+  } else if (v === "blue4sweep") {
+    applyConfigToUI({
+      alliance: "BLUE", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      cycle4: { target: "BLUE_PARK_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
     }, "ALWAYS_VISIBLE");
   } else if (v === "blue3") {
@@ -2075,6 +2152,7 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "BLUE", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
     }, "ALWAYS_VISIBLE");
   } else if (v === "tipswap_red") {
@@ -2082,6 +2160,7 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "RED", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle3: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
     }, "MATCH_RESET_TIP_SWAP");
   } else if (v === "c2missing") {
@@ -2089,6 +2168,7 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "RED_GARDEN_SIDE", route: "CENTER", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
     }, "FORCE_C2_TAG_MISSING");
   } else if (v === "delay10") {
@@ -2096,6 +2176,7 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "RED", startSide: "AUDIENCE", startDelay: 10, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CENTER"
     }, "ALWAYS_VISIBLE");
   } else if (v === "dualflower") {
@@ -2103,6 +2184,7 @@ document.getElementById("presetSelect").onchange = e => {
       alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       cycle3: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
     }, "ALWAYS_VISIBLE");
   }
@@ -2125,6 +2207,10 @@ document.getElementById("btnExportJson").onclick = () => {
     cycle3_route: c.cycle3.route,
     cycle3_shootPos: c.cycle3.shootPos,
     cycle3_side: c.cycle3.side,
+    cycle4_target: c.cycle4.target,
+    cycle4_route: c.cycle4.route,
+    cycle4_shootPos: c.cycle4.shootPos,
+    cycle4_side: c.cycle4.side,
     strictAprilTag: c.strictAprilTag,
     parkTarget: c.parkTarget,
     parkRoute: c.parkRoute
@@ -2160,6 +2246,12 @@ document.getElementById("fileImportJson").onchange = e => {
           route: obj.cycle3_route || "CORRIDOR",
           shootPos: obj.cycle3_shootPos || "STRAIGHT",
           side: obj.cycle3_side || "AUDIENCE"
+        },
+        cycle4: {
+          target: obj.cycle4_target || "NONE",
+          route: obj.cycle4_route || "CORRIDOR",
+          shootPos: obj.cycle4_shootPos || "ANGLED",
+          side: obj.cycle4_side || "FAR_SIDE"
         },
         strictAprilTag: obj.strictAprilTag !== false,
         parkTarget: obj.parkTarget || "BOTTOM_HALF",

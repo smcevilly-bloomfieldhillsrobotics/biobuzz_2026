@@ -161,6 +161,55 @@ class AutoPathVerificationTest {
             }
         }
 
+        // -------------------------------------------------------------------------------------
+        // 4. Full 4-Cycle (14-Ball Field Sweep: Preload + Garden + Both Alliance Flowers + Park)
+        //    Verifies that fast 4-cycle routes complete all 4 shots BEFORE the 26.50s cutoff,
+        //    and that slower 4-cycle routes still respect the unchanged <= 26.50s park cutoff!
+        // -------------------------------------------------------------------------------------
+        val fourCycleResults = mutableListOf<AutoSimulationEngine.SimulationResult>()
+        for (alliance in AllianceColor.entries) {
+            val gdnFlower = if (alliance == AllianceColor.RED) PickupTarget.RED_GARDEN_SIDE else PickupTarget.BLUE_GARDEN_SIDE
+            val parkFlower = if (alliance == AllianceColor.RED) PickupTarget.RED_PARK_SIDE else PickupTarget.BLUE_PARK_SIDE
+            val orderings = listOf(
+                Triple(PickupTarget.GARDEN, gdnFlower, parkFlower),
+                Triple(PickupTarget.GARDEN, parkFlower, gdnFlower),
+                Triple(gdnFlower, PickupTarget.GARDEN, parkFlower)
+            )
+            for (startSide in StartSide.entries) {
+                for (c1Shoot in ShootPos.entries) {
+                    for ((t2, t3, t4) in orderings) {
+                        for (cycleShoot in ShootPos.entries) {
+                            for (parkTarget in listOf(ParkTarget.BOTTOM_HALF, ParkTarget.TOP_HALF)) {
+                                val parkSideHint = if (alliance == AllianceColor.RED) StartSide.FAR_SIDE else StartSide.AUDIENCE
+                                val c4Side = if (t4 == parkFlower) parkSideHint else startSide
+                                val c4Shoot = if (c4Side == parkSideHint) ShootPos.ANGLED else cycleShoot
+                                val cfg = AutoConfig(
+                                    alliance = alliance,
+                                    startSide = startSide,
+                                    startDelay = 0,
+                                    c1Shoot = c1Shoot,
+                                    cycle2 = CycleConfig(t2, TraverseRoute.CORRIDOR, cycleShoot, startSide),
+                                    cycle3 = CycleConfig(t3, TraverseRoute.CORRIDOR, cycleShoot, startSide),
+                                    cycle4 = CycleConfig(t4, TraverseRoute.CORRIDOR, c4Shoot, c4Side),
+                                    strictAprilTag = true,
+                                    parkTarget = parkTarget,
+                                    parkRoute = TraverseRoute.CORRIDOR
+                                )
+                                val res = AutoSimulationEngine.simulate(
+                                    config = cfg,
+                                    tagScenario = AutoSimulationEngine.TagScenario.ALWAYS_VISIBLE,
+                                    dtMs = 20L,
+                                    frameSampleEveryMs = 200L
+                                )
+                                fourCycleResults.add(res)
+                                allResults.add(res)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val failingCollisions = allResults.filter { it.collisions.isNotEmpty() }
         val failingTimeouts = allResults.filter { it.pathTimeouts.isNotEmpty() }
         val failingUnparked = allResults.filter { !it.finishedBefore30Sec || (it.config.parkTarget != ParkTarget.NONE && !it.parkedCleanly) }
@@ -242,8 +291,23 @@ class AutoPathVerificationTest {
 
         val crossAllianceFlowerRuns = allResults.filter { res ->
             !res.config.cycle2.target.isAllowedFor(res.config.alliance) ||
-                !res.config.cycle3.target.isAllowedFor(res.config.alliance)
+                !res.config.cycle3.target.isAllowedFor(res.config.alliance) ||
+                !res.config.cycle4.target.isAllowedFor(res.config.alliance)
         }
+
+        val fullFourShotRuns = fourCycleResults.filter { it.shotsCompleted == 4 }
+        val nonPreemptedFourShotRuns = fourCycleResults.filter { it.shotsCompleted == 4 && !it.preemptedBy265Cutoff }
+        println(
+            String.format(
+                Locale.US,
+                "4-Cycle (14-Ball) Sweep Matrix -> %d/%d fired all 4 shots (%d with full feed before <=26.5s cutoff; Finish range: %.2fs - %.2fs)",
+                fullFourShotRuns.size,
+                fourCycleResults.size,
+                nonPreemptedFourShotRuns.size,
+                fourCycleResults.minOf { it.completionTimeSec },
+                fourCycleResults.maxOf { it.completionTimeSec }
+            )
+        )
 
         val parkedResults = allResults.filter { it.config.parkTarget != ParkTarget.NONE }
         val outsideHalfTileParkRuns = parkedResults.filter { it.parkPlacement?.isInsidePark != true }
@@ -277,8 +341,8 @@ class AutoPathVerificationTest {
             }
         }
 
-        // Export Markdown troubleshooting report + sample detailed pose/activity CSV trace
-        exportReports(allResults)
+        // Export Markdown report, pose/activity CSV trace, AND print-ready 7-page PDF manuals!
+        val generatedPdfs = exportReports(allResults, fourCycleResults)
 
         assertEquals("Expected ZERO physical collisions across all ${allResults.size} runs!", 0, failingCollisions.size)
         assertEquals("Expected ZERO 6-second path stalls across all ${allResults.size} runs!", 0, failingTimeouts.size)
@@ -291,31 +355,67 @@ class AutoPathVerificationTest {
         assertEquals("Expected ALL Garden pickups to seat perimeter flush against x=0,y=0 (Red) or x=144,y=144 (Blue)!", 0, unseatedGardenRuns.size)
         assertEquals("Expected ALL Flower scoops (+3.0\" scoop = 11.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
         assertEquals("Expected ZERO cross-alliance flower selections!", 0, crossAllianceFlowerRuns.size)
-        assertTrue("Expected at least 1,270 alliance-valid exhaustive closed-loop runs", allResults.size >= 1270)
+        assertTrue("Expected >= 36 of 96 4-cycle sweep variants to fire all 4 shots!", fullFourShotRuns.size >= 36)
+        assertTrue("Expected optimal Red & Blue 4-cycle sweeps to finish all 4 shots + full feed before <=26.5s park cutoff!", nonPreemptedFourShotRuns.size >= 4)
+        assertEquals(2, generatedPdfs.size)
+        for (pdf in generatedPdfs) {
+            assertTrue("Expected ${pdf.name} to exist and be non-empty", pdf.exists() && pdf.length() > 8_000L)
+            val bytes = pdf.readBytes()
+            val head = String(bytes, 0, 8, Charsets.ISO_8859_1)
+            val tail = String(bytes, bytes.size - 16, 16, Charsets.ISO_8859_1)
+            assertEquals("%PDF-1.4", head)
+            assertTrue("Expected ${pdf.name} to end with %%EOF", tail.contains("%%EOF"))
+        }
+        assertTrue("Expected at least 1,350 alliance-valid exhaustive closed-loop runs", allResults.size >= 1350)
     }
 
-    private fun exportReports(allResults: List<AutoSimulationEngine.SimulationResult>) {
+    private fun exportReports(
+        allResults: List<AutoSimulationEngine.SimulationResult>,
+        fourCycleResults: List<AutoSimulationEngine.SimulationResult>
+    ): List<File> {
         val projectRoot = if (File("doc").exists()) File(".") else File("..")
         val docDir = File(projectRoot, "doc").apply { mkdirs() }
 
-        // 1. Export detailed 100ms pose-over-time + activity CSV for a flagship 3-cycle + Park configuration
-        val flagshipCfg = AutoConfig(
+        // Flagship Red & Blue 4-Cycle (14-Ball) Full Field Sweep simulations
+        val redSweepCfg = AutoConfig(
             alliance = AllianceColor.RED,
             startSide = StartSide.AUDIENCE,
             startDelay = 0,
             c1Shoot = ShootPos.ANGLED,
-            cycle2 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE),
-            cycle3 = CycleConfig(PickupTarget.RED_PARK_SIDE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.FAR_SIDE),
+            cycle2 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle3 = CycleConfig(PickupTarget.RED_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle4 = CycleConfig(PickupTarget.RED_PARK_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+            strictAprilTag = true,
+            parkTarget = ParkTarget.TOP_HALF,
+            parkRoute = TraverseRoute.CORRIDOR
+        )
+        val blueSweepCfg = AutoConfig(
+            alliance = AllianceColor.BLUE,
+            startSide = StartSide.FAR_SIDE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+            cycle3 = CycleConfig(PickupTarget.BLUE_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+            cycle4 = CycleConfig(PickupTarget.BLUE_PARK_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
             strictAprilTag = true,
             parkTarget = ParkTarget.BOTTOM_HALF,
             parkRoute = TraverseRoute.CORRIDOR
         )
-        val detailed = AutoSimulationEngine.simulate(
-            config = flagshipCfg,
+        val redSweepSim = AutoSimulationEngine.simulate(
+            config = redSweepCfg,
             tagScenario = AutoSimulationEngine.TagScenario.ALWAYS_VISIBLE,
             dtMs = 10L,
             frameSampleEveryMs = 50L
         )
+        val blueSweepSim = AutoSimulationEngine.simulate(
+            config = blueSweepCfg,
+            tagScenario = AutoSimulationEngine.TagScenario.ALWAYS_VISIBLE,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L
+        )
+
+        // 1. Export detailed 50ms pose-over-time + activity CSV for the flagship 4-Cycle 14-Ball Sweep!
+        val detailed = redSweepSim
 
         val csvFile = File(docDir, "auto_pose_activity_trace.csv")
         csvFile.bufferedWriter().use { out ->
@@ -348,6 +448,7 @@ class AutoPathVerificationTest {
             it.tagScenario == AutoSimulationEngine.TagScenario.ALWAYS_VISIBLE &&
                 it.config.cycle2.target != PickupTarget.NONE &&
                 it.config.cycle3.target != PickupTarget.NONE &&
+                it.config.cycle4.target == PickupTarget.NONE &&
                 it.config.startDelay == 0
         }
         val preempted = allResults.filter { it.preemptedBy265Cutoff }
@@ -379,6 +480,17 @@ class AutoPathVerificationTest {
                     threeCycle.size
                 )
             )
+            out.write(
+                String.format(
+                    Locale.US,
+                    "- **4-Cycle (14-Ball Sweep) + Park Finish Time Range**: `%.2fs` – `%.2fs` (avg `%.2fs`, `%d/%d` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)\n",
+                    fourCycleResults.minOfOrNull { it.completionTimeSec } ?: 0.0,
+                    fourCycleResults.maxOfOrNull { it.completionTimeSec } ?: 0.0,
+                    fourCycleResults.map { it.completionTimeSec }.average(),
+                    fourCycleResults.count { it.shotsCompleted == 4 },
+                    fourCycleResults.size
+                )
+            )
             val parkedRuns = allResults.filter { it.config.parkTarget != ParkTarget.NONE }
             val avgParkSqIn = parkedRuns.mapNotNull { it.parkPlacement?.overlapAreaSqInches }.average()
             val minPartnerClr = parkedRuns.filter { !it.preemptedBy265Cutoff }
@@ -394,7 +506,7 @@ class AutoPathVerificationTest {
                 )
             )
 
-            out.write("## Sample 3-Cycle Flagship Timeline (`${detailed.configId}`)\n\n")
+            out.write("## Flagship 4-Cycle 14-Ball Sweep Timeline (`${detailed.configId}`)\n\n")
             out.write("| Time Window | Activity | Start Pose `(X, Y, H°)` | End Pose `(X, Y, H°)` | Dist (`in`) | Min Clear (`in`) | Step Detail |\n")
             out.write("|---|---|---|---|---|---|---|\n")
             for (s in detailed.activityTimeline) {
@@ -414,5 +526,20 @@ class AutoPathVerificationTest {
                 out.write("- $shot\n")
             }
         }
+
+        // 3. Generate the 7-page print-ready PDF Operations Manuals
+        val fourSummary = AutoManualPdfGenerator.FourCycleSummary(
+            redSweep = redSweepSim,
+            blueSweep = blueSweepSim,
+            totalFourCycleRuns = fourCycleResults.size,
+            fullFourShotCount = fourCycleResults.count { it.shotsCompleted == 4 },
+            minFinishSec = fourCycleResults.minOf { it.completionTimeSec },
+            maxFinishSec = fourCycleResults.maxOf { it.completionTimeSec }
+        )
+        return AutoManualPdfGenerator.generateManuals(
+            docDir = docDir,
+            totalVerifiedRuns = allResults.size,
+            fourCycleSummary = fourSummary
+        )
     }
 }

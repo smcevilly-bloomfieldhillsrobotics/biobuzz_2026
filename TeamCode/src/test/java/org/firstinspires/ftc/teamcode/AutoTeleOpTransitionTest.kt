@@ -170,15 +170,17 @@ class AutoTeleOpTransitionTest {
             assertFalse(curRed == PickupTarget.BLUE_PARK_SIDE || curRed == PickupTarget.BLUE_GARDEN_SIDE)
         }
 
-        // Switching alliance symmetrically remaps opposite-alliance flowers
+        // Switching alliance symmetrically remaps opposite-alliance flowers across C2, C3, and C4
         val cfg = AutoConfig(
             alliance = AllianceColor.BLUE,
             cycle2 = CycleConfig(target = PickupTarget.RED_PARK_SIDE),
-            cycle3 = CycleConfig(target = PickupTarget.RED_GARDEN_SIDE)
+            cycle3 = CycleConfig(target = PickupTarget.RED_GARDEN_SIDE),
+            cycle4 = CycleConfig(target = PickupTarget.RED_PARK_SIDE)
         )
         assertTrue(cfg.sanitizeForAlliance())
         assertEquals(PickupTarget.BLUE_PARK_SIDE, cfg.cycle2.target)
         assertEquals(PickupTarget.BLUE_GARDEN_SIDE, cfg.cycle3.target)
+        assertEquals(PickupTarget.BLUE_PARK_SIDE, cfg.cycle4.target)
 
         // Even an unsanitized AutoConfig passed to UniversalAutoProgram coerces to alliance flowers
         val sim = AutoSimulationEngine.simulate(
