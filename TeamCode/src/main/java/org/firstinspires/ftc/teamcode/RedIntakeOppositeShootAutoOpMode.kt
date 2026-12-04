@@ -22,7 +22,11 @@ import java.util.OptionalDouble
 import com.qualcomm.robotcore.eventloop.opmode.Disabled
 
 @Disabled
-@Autonomous(name = "Red Auto - Shoot -> Corner Intake -> Opposite Shoot", group = "Competition")
+@Autonomous(
+    name = "Red Auto - Shoot -> Corner Intake -> Opposite Shoot",
+    group = "Competition",
+    preselectTeleOp = AutoTeleOpPreselector.RED_TELEOP_NAME
+)
 class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
 
     private val robot = RobotHardware()

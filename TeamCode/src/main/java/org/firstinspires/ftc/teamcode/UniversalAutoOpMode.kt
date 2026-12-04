@@ -9,7 +9,6 @@ import com.pedropathing.paths.Path
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
-import com.qualcomm.robotcore.eventloop.opmode.OpMode
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.teamcode.nextftc.NextCommand
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
@@ -43,11 +42,25 @@ data class AutoConfig(
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
 )
 
-@Autonomous(name = "Universal Configurable Auto", group = "Competition")
-class UniversalAutoOpMode : NextOpMode() {
+@Autonomous(
+    name = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
+    group = AutoTeleOpPreselector.COMPETITION_GROUP,
+    preselectTeleOp = AutoTeleOpPreselector.RED_TELEOP_NAME
+)
+open class UniversalAutoOpMode @JvmOverloads constructor(
+    private val lockedAlliance: AllianceColor? = null
+) : NextOpMode() {
 
-    private val config = AutoConfigManager.loadConfig()
-    private var menuIndex = 0
+    private val config = AutoConfigManager.loadConfig().apply {
+        if (lockedAlliance != null) {
+            alliance = lockedAlliance
+        }
+    }
+    private var allianceAtInit: AllianceColor = config.alliance
+    private var lastPreselectedTeleOp: String? = null
+    private var autoStopTriggered = false
+
+    private var menuIndex = if (lockedAlliance != null) 1 else 0
     private var numMenuItems = 9
 
     private val robot = RobotHardware()
@@ -74,16 +87,28 @@ class UniversalAutoOpMode : NextOpMode() {
     private fun getStartPose(): Pose =
         AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
 
-    private fun preselectNextOpMode(opModeName: String) {
-        try {
-            val field = OpMode::class.java.getDeclaredField("nextOpModeName")
-            field.isAccessible = true
-            field.set(this, opModeName)
-        } catch (_: Exception) {
+    private fun syncPreselectedTeleOpIfNeeded(): String {
+        val targetTeleOp = AutoTeleOpPreselector.teleOpForAlliance(config.alliance)
+        if (targetTeleOp != lastPreselectedTeleOp) {
+            AutoTeleOpPreselector.syncPreselectedTeleOp(
+                opModeName = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
+                alliance = config.alliance,
+                forceBroadcast = false
+            )
+            lastPreselectedTeleOp = targetTeleOp
         }
+        return targetTeleOp
     }
 
     override fun onInit() {
+        autoStopTriggered = false
+        if (lockedAlliance != null && config.alliance != lockedAlliance) {
+            config.alliance = lockedAlliance
+            AutoConfigManager.saveConfig(config)
+        }
+        allianceAtInit = config.alliance
+        syncPreselectedTeleOpIfNeeded()
+
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
 
         robot.initMecanumDrivetrain(hardwareMap)
@@ -160,8 +185,18 @@ class UniversalAutoOpMode : NextOpMode() {
         aimingSubsystem.update(null)
         val gp = gamepad1
 
-        if (gp.x && !lastX) config.alliance = AllianceColor.BLUE
-        if (gp.b && !lastB) config.alliance = AllianceColor.RED
+        if (lockedAlliance != null) {
+            config.alliance = lockedAlliance
+        } else {
+            if (gp.x && !lastX && config.alliance != AllianceColor.BLUE) {
+                config.alliance = AllianceColor.BLUE
+                AutoConfigManager.saveConfig(config)
+            }
+            if (gp.b && !lastB && config.alliance != AllianceColor.RED) {
+                config.alliance = AllianceColor.RED
+                AutoConfigManager.saveConfig(config)
+            }
+        }
 
         val showC3 = config.cycle2.target != PickupTarget.NONE
         numMenuItems = if (showC3) 15 else 11
@@ -172,7 +207,7 @@ class UniversalAutoOpMode : NextOpMode() {
 
         if (gp.dpad_right && !lastDpadRight) {
             when (menuIndex) {
-                0 -> config.alliance = nextEnum(config.alliance)
+                0 -> if (lockedAlliance == null) config.alliance = nextEnum(config.alliance)
                 1 -> config.startSide = nextEnum(config.startSide)
                 2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
                 3 -> config.c1Shoot = nextEnum(config.c1Shoot)
@@ -192,7 +227,7 @@ class UniversalAutoOpMode : NextOpMode() {
         }
         if (gp.dpad_left && !lastDpadLeft) {
             when (menuIndex) {
-                0 -> config.alliance = prevEnum(config.alliance)
+                0 -> if (lockedAlliance == null) config.alliance = prevEnum(config.alliance)
                 1 -> config.startSide = prevEnum(config.startSide)
                 2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
                 3 -> config.c1Shoot = prevEnum(config.c1Shoot)
@@ -226,7 +261,8 @@ class UniversalAutoOpMode : NextOpMode() {
             telemetry.addLine("$prefix$label: $value$suffix")
         }
 
-        p(0, "Alliance", config.alliance.name)
+        val allianceLabel = if (lockedAlliance != null) "${config.alliance.name} (LOCKED)" else config.alliance.name
+        p(0, "Alliance", allianceLabel)
         p(1, "Start Side", config.startSide.name)
         p(2, "C1 Start Delay", "${config.startDelay}s")
         p(3, "C1 Shoot Pos", config.c1Shoot.name)
@@ -253,9 +289,11 @@ class UniversalAutoOpMode : NextOpMode() {
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = config.startSide == StartSide.AUDIENCE
 
-        val nextOpModeStr = if (isBlue) "BioBuzz Teleop - BLUE ALLIANCE" else "BioBuzz Teleop - RED ALLIANCE"
-        preselectNextOpMode(nextOpModeStr)
+        val nextOpModeStr = syncPreselectedTeleOpIfNeeded()
         telemetry.addLine("Auto-Preselecting: $nextOpModeStr")
+        if (lockedAlliance == null && config.alliance != allianceAtInit) {
+            telemetry.addLine("NOTE: Alliance changed -> Re-select Auto on DS to refresh TeleOp queue")
+        }
 
         val startTileStr = if (!isBlue) {
             if (isAud) {
@@ -372,5 +410,12 @@ class UniversalAutoOpMode : NextOpMode() {
             robot.launcherMotor?.velocity ?: 0.0, robot.pollenLauncher?.velocity ?: 0.0,
             robot.nectarLauncherServo?.position ?: 0.0, robot.pollenLauncherServo?.position ?: 0.0
         )
+
+        // Hold servo PWM & brake mode throughout the 30.0s autonomous window, then self-stop
+        // naturally if the Driver Station 30s timer was turned off so DS still queues TeleOp.
+        if (!autoStopTriggered && !isCommandActive && runtime >= 30.05) {
+            autoStopTriggered = true
+            requestOpModeStop()
+        }
     }
 }

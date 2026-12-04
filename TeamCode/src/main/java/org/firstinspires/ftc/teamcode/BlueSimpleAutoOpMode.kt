@@ -19,7 +19,7 @@ import java.util.OptionalDouble
 import com.qualcomm.robotcore.eventloop.opmode.Disabled
 
 @Disabled
-@Autonomous(name = "Blue Simple", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+@Autonomous(name = "Blue Simple", group = "Autonomous", preselectTeleOp = AutoTeleOpPreselector.BLUE_TELEOP_NAME)
 class BlueSimpleAutoOpMode : NextOpMode() {
 
     private val robot = RobotHardware()

@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.Disabled
 
 @Disabled
-@Autonomous(name = "Red Garden", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+@Autonomous(name = "Red Garden", group = "Autonomous", preselectTeleOp = AutoTeleOpPreselector.RED_TELEOP_NAME)
 class AprilTagRedAutoOpMode : AprilTagBaseAutoOpMode() {
     override val validTagIds: IntRange = 30..37
 }

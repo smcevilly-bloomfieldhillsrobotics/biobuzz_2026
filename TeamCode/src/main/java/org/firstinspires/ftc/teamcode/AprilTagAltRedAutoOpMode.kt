@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.Disabled
 
 @Disabled
-@Autonomous(name = "Red Alt", group = "Autonomous", preselectTeleOp = "BioBuzz Mecanum Teleop (Pedro)")
+@Autonomous(name = "Red Alt", group = "Autonomous", preselectTeleOp = AutoTeleOpPreselector.RED_TELEOP_NAME)
 class AprilTagAltRedAutoOpMode : AprilTagAltBaseAutoOpMode() {
     override val isBlueAlliance: Boolean = false
     override val validTagIds: IntRange = 30..37

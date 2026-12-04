@@ -33,6 +33,10 @@ object AutoConfigManager {
         editor.putString("parkRoute", config.parkRoute.name)
         
         editor.apply()
+        AutoTeleOpPreselector.syncPreselectedTeleOp(
+            opModeName = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
+            alliance = config.alliance
+        )
     }
     
     private fun importJsonIfPresent(config: AutoConfig) {
