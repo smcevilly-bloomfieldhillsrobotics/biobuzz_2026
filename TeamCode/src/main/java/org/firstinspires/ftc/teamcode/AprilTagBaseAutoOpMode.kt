@@ -161,7 +161,12 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
         telemetry.update()
     }
 
-    override fun onStartCommand(): NextCommand = series(
+    override fun onStartCommand(): NextCommand {
+        AutoTeleOpPreselector.armTransitionOnStop(
+            this,
+            if (isBlueAlliance) AllianceColor.BLUE else AllianceColor.RED
+        )
+        return series(
         instant { 
             autoStartTimeMs = System.currentTimeMillis()
             lastSeenTagTimeMs = 0L
@@ -380,6 +385,7 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
         },
         instant { currentStep = "Park Complete! Universal Autonomous Routine Complete!" }
     )
+    }
 
     override fun onLoop() {
         follower.update()

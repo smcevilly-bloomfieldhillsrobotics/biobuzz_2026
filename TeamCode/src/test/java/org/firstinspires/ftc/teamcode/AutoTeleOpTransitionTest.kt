@@ -4,19 +4,69 @@ import com.qualcomm.robotcore.eventloop.opmode.AnnotatedOpModeManager
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.OpMode
+import com.qualcomm.robotcore.eventloop.opmode.OpModeManager
+import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier
 import com.qualcomm.robotcore.eventloop.opmode.OpModeRegistrar
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
 import org.firstinspires.ftc.robotcore.internal.collections.SimpleGson
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndClass
+import org.firstinspires.ftc.teamcode.nextftc.NextCommand
+import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Modifier
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AutoTeleOpTransitionTest {
+
+    private class FakeTransitionController(
+        @Volatile override var activeOpModeName: String = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME
+    ) : AutoTeleOpPreselector.OpModeTransitionController {
+        val listeners = CopyOnWriteArrayList<OpModeManagerNotifier.Notifications>()
+        @Volatile var lastInitializedOpMode: String? = null
+        @Volatile var lastOnlyIfDefaultFlag: Boolean? = null
+
+        override fun registerListener(listener: OpModeManagerNotifier.Notifications): OpMode? {
+            listeners.add(listener)
+            return null
+        }
+
+        override fun unregisterListener(listener: OpModeManagerNotifier.Notifications) {
+            listeners.remove(listener)
+        }
+
+        override fun initOpMode(opModeName: String, onlyInitIfDefaultIsRunning: Boolean) {
+            if (onlyInitIfDefaultIsRunning && activeOpModeName != OpModeManager.DEFAULT_OP_MODE_NAME) {
+                return
+            }
+            lastInitializedOpMode = opModeName
+            lastOnlyIfDefaultFlag = onlyInitIfDefaultIsRunning
+            activeOpModeName = opModeName
+        }
+
+        fun simulateAutoStopToDefault(stoppedAuto: OpMode) {
+            // Mirrors OpModeManagerImpl.stopActiveOpMode():
+            // 1. onOpModePostStop(stoppedAuto) fires while activeOpModeName is still the Auto name,
+            // 2. immediately afterward activeOpModeName switches to DEFAULT_OP_MODE_NAME ("$Stop$Robot$").
+            Thread {
+                Thread.sleep(15L)
+                activeOpModeName = OpModeManager.DEFAULT_OP_MODE_NAME
+            }.start()
+            for (l in listeners.toList()) {
+                l.onOpModePostStop(stoppedAuto)
+            }
+        }
+    }
+
+    private class DummyOpMode : OpMode() {
+        override fun init() = Unit
+        override fun loop() = Unit
+    }
 
     @Test
     fun allianceTeleOpNamesMatchRegisteredTeleOpAnnotations() {
@@ -50,6 +100,113 @@ class AutoTeleOpTransitionTest {
         assertNotNull(UniversalAutoOpMode::class.java.getConstructor())
         assertNotNull(UniversalBlueAutoOpMode::class.java.getConstructor())
         assertNotNull(UniversalRedAutoOpMode::class.java.getConstructor())
+    }
+
+    @Test
+    fun postAutoTransitionAutoInitializesRedAndBlueTeleOpCorrectly() {
+        // 1. RED alliance Autonomous -> must auto-init BioBuzz Teleop - RED ALLIANCE (never stuck on Blue!)
+        val redAutoInstance = DummyOpMode()
+        val redController = FakeTransitionController(AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME)
+        val redTarget = AutoTeleOpPreselector.armTransitionOnStopInternal(
+            autoOpMode = redAutoInstance,
+            alliance = AllianceColor.RED,
+            controller = redController,
+            settleDelayMs = 20L,
+            waitForStopTimeoutMs = 500L,
+            runAsync = false
+        )
+        assertEquals(AutoTeleOpPreselector.RED_TELEOP_NAME, redTarget)
+        redController.simulateAutoStopToDefault(redAutoInstance)
+        assertEquals(AutoTeleOpPreselector.RED_TELEOP_NAME, redController.lastInitializedOpMode)
+        assertEquals(true, redController.lastOnlyIfDefaultFlag)
+        assertTrue(redController.listeners.isEmpty())
+
+        // 2. BLUE alliance Autonomous -> must auto-init BioBuzz Teleop - BLUE ALLIANCE
+        val blueAutoInstance = DummyOpMode()
+        val blueController = FakeTransitionController(AutoTeleOpPreselector.BLUE_AUTO_NAME)
+        val blueTarget = AutoTeleOpPreselector.armTransitionOnStopInternal(
+            autoOpMode = blueAutoInstance,
+            alliance = AllianceColor.BLUE,
+            controller = blueController,
+            settleDelayMs = 20L,
+            waitForStopTimeoutMs = 500L,
+            runAsync = false
+        )
+        assertEquals(AutoTeleOpPreselector.BLUE_TELEOP_NAME, blueTarget)
+        blueController.simulateAutoStopToDefault(blueAutoInstance)
+        assertEquals(AutoTeleOpPreselector.BLUE_TELEOP_NAME, blueController.lastInitializedOpMode)
+        assertEquals(true, blueController.lastOnlyIfDefaultFlag)
+        assertTrue(blueController.listeners.isEmpty())
+    }
+
+    @Test
+    fun postAutoTransitionDisarmsIfOperatorSelectsAnotherOpModeDirectly() {
+        val autoInstance = DummyOpMode()
+        val manualOtherOpMode = DummyOpMode()
+        val controller = FakeTransitionController(AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME)
+
+        AutoTeleOpPreselector.armTransitionOnStopInternal(
+            autoOpMode = autoInstance,
+            alliance = AllianceColor.RED,
+            controller = controller,
+            settleDelayMs = 10L,
+            waitForStopTimeoutMs = 200L,
+            runAsync = false
+        )
+
+        // Simulate operator explicitly initializing a different OpMode directly
+        controller.activeOpModeName = "1. Pedro Localization Test"
+        for (l in controller.listeners.toList()) {
+            l.onOpModePreInit(manualOtherOpMode)
+        }
+        for (l in controller.listeners.toList()) {
+            l.onOpModePostStop(autoInstance)
+        }
+
+        assertNull("Must not overwrite an explicitly chosen OpMode", controller.lastInitializedOpMode)
+        assertEquals("1. Pedro Localization Test", controller.activeOpModeName)
+    }
+
+    @Test
+    fun nextOpModeResetsRuntimeAtPlayStartSoInitWaitDoesNotPrematurelyStopAuto() {
+        var runtimeAtPlayStart = -1.0
+
+        val testOpMode = object : NextOpMode() {
+            override fun onInit() {
+                // Simulate 25+ seconds elapsed during INIT by backdating OpMode's startTime field
+                val startTimeField = OpMode::class.java.getDeclaredField("startTime").apply {
+                    isAccessible = true
+                }
+                startTimeField.setLong(this, System.nanoTime() - 28_000_000_000L)
+                assertTrue("Precondition: runtime during INIT reflects 28s wait", runtime >= 27.5)
+
+                // Mark OpMode as started + stop after capturing play start runtime
+                val isStartedField = OpMode::class.java.superclass!!.getDeclaredField("isStarted").apply {
+                    isAccessible = true
+                }
+                isStartedField.setBoolean(this, true)
+            }
+
+            override fun onStartCommand(): NextCommand? {
+                runtimeAtPlayStart = runtime
+                val stopReqField = OpMode::class.java.superclass!!.getDeclaredField("stopRequested").apply {
+                    isAccessible = true
+                }
+                stopReqField.setBoolean(this, true)
+                return null
+            }
+        }
+
+        // Provide non-null gamepads as OpModeManagerImpl does
+        testOpMode.gamepad1 = com.qualcomm.robotcore.hardware.Gamepad()
+        testOpMode.gamepad2 = com.qualcomm.robotcore.hardware.Gamepad()
+
+        testOpMode.runOpMode()
+
+        assertTrue(
+            "NextOpMode must reset runtime when PLAY begins (got ${runtimeAtPlayStart}s)",
+            runtimeAtPlayStart in 0.0..0.5
+        )
     }
 
     @Test

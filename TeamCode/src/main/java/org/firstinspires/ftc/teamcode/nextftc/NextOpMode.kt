@@ -57,6 +57,10 @@ abstract class NextOpMode : LinearOpMode() {
 
         if (isStopRequested) return
 
+        // Reset runtime at PLAY start so `runtime` measures elapsed match/play time,
+        // not time spent waiting in INIT.
+        resetRuntime()
+
         // Started
         allHubs.forEach { it.clearBulkCache() }
         activeCommand = onStartCommand()

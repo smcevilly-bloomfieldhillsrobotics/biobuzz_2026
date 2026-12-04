@@ -159,7 +159,7 @@ class RobotHardware {
         }
     }
 
-    fun initIntakeAndLauncher(hardwareMap: HardwareMap) {
+    fun initIntakeAndLauncher(hardwareMap: HardwareMap, energizeServos: Boolean = true) {
         intake = tryGetMotor(hardwareMap, *INTAKE_NAMES)?.apply {
             zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
             mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
@@ -182,16 +182,12 @@ class RobotHardware {
             mode = DcMotor.RunMode.RUN_USING_ENCODER
         }
 
-        nectarLauncherServo = tryGetServo(hardwareMap, *NECTAR_LAUNCHER_SERVO_NAMES)?.apply {
-            position = 0.5
-        }
+        nectarLauncherServo = tryGetServo(hardwareMap, *NECTAR_LAUNCHER_SERVO_NAMES)
+        pollenLauncherServo = tryGetServo(hardwareMap, *POLLEN_LAUNCHER_SERVO_NAMES)
+        scooperServo = tryGetServo(hardwareMap, *SCOOPER_SERVO_NAMES)
 
-        pollenLauncherServo = tryGetServo(hardwareMap, *POLLEN_LAUNCHER_SERVO_NAMES)?.apply {
-            position = 0.15
-        }
-
-        scooperServo = tryGetServo(hardwareMap, *SCOOPER_SERVO_NAMES)?.apply {
-            position = 1.0
+        if (energizeServos) {
+            energizeLauncherAndScooperServos()
         }
 
         // Initialize REV Digital / Servo-based Indicator Light (configured on servo port e.g. "light_aim")
@@ -206,6 +202,17 @@ class RobotHardware {
                 if (blinkin != null) break
             } catch (_: Exception) {}
         }
+    }
+
+    /**
+     * Commands feeder and scooper servos to their safe rest/up positions.
+     * Called during `INIT` in Autonomous, and deferred until `PLAY` (`onStartCommand`) in TeleOp
+     * so automatic post-Auto TeleOp `INIT` causes zero servo movement during the transition period.
+     */
+    fun energizeLauncherAndScooperServos() {
+        nectarLauncherServo?.position = 0.5
+        pollenLauncherServo?.position = 0.15
+        scooperServo?.position = 1.0
     }
 
     fun initLimelight(hardwareMap: HardwareMap) {

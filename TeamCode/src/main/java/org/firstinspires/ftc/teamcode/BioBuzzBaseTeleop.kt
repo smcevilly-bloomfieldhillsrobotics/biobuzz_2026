@@ -9,6 +9,7 @@ import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
 import com.qualcomm.hardware.rev.RevBlinkinLedDriver
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
+import org.firstinspires.ftc.teamcode.nextftc.NextCommand
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import java.util.Locale
 import java.util.OptionalDouble
@@ -44,7 +45,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
 
         robot.initMecanumDrivetrain(hardwareMap)
-        robot.initIntakeAndLauncher(hardwareMap)
+        robot.initIntakeAndLauncher(hardwareMap, energizeServos = false)
         robot.initLimelight(hardwareMap)
         robot.initPinpoint(hardwareMap)
 
@@ -108,6 +109,12 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             isBlueAlliance = isBlueAlliance,
             isInitPhase = true
         )
+    }
+
+    override fun onStartCommand(): NextCommand? {
+        robot.energizeLauncherAndScooperServos()
+        intakeLauncher.invalidateCommandCache()
+        return null
     }
 
     override fun onLoop() {

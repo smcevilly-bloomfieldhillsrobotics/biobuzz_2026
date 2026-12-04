@@ -118,7 +118,6 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         sanitizeForAlliance()
     }
-    private var allianceAtInit: AllianceColor = config.alliance
     private var lastPreselectedTeleOp: String? = null
     private var autoStopTriggered = false
 
@@ -167,12 +166,13 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         autoStopTriggered = false
         if (lockedAlliance != null) {
             config.alliance = lockedAlliance
+            config.sanitizeForAlliance()
+        } else {
+            if (config.sanitizeForAlliance()) {
+                AutoConfigManager.saveConfig(config)
+            }
+            syncPreselectedTeleOpIfNeeded()
         }
-        if (config.sanitizeForAlliance() || lockedAlliance != null) {
-            AutoConfigManager.saveConfig(config)
-        }
-        allianceAtInit = config.alliance
-        syncPreselectedTeleOpIfNeeded()
 
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
 
@@ -390,11 +390,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         val isBlue = config.alliance == AllianceColor.BLUE
         val isAud = config.startSide == StartSide.AUDIENCE
 
-        val nextOpModeStr = syncPreselectedTeleOpIfNeeded()
-        telemetry.addLine("Auto-Preselecting: $nextOpModeStr")
-        if (lockedAlliance == null && config.alliance != allianceAtInit) {
-            telemetry.addLine("NOTE: Alliance changed -> Re-select Auto on DS to refresh TeleOp queue")
+        val nextOpModeStr = if (lockedAlliance != null) {
+            AutoTeleOpPreselector.teleOpForAlliance(lockedAlliance)
+        } else {
+            syncPreselectedTeleOpIfNeeded()
         }
+        telemetry.addLine("Post-Auto TeleOp: $nextOpModeStr (Auto-Init)")
 
         val startTileStr = if (!isBlue) {
             if (isAud) {
@@ -422,6 +423,14 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     }
 
     override fun onStartCommand(): NextCommand {
+        if (lockedAlliance != null) {
+            config.alliance = lockedAlliance
+            config.sanitizeForAlliance()
+        } else {
+            AutoConfigManager.saveConfig(config)
+        }
+        AutoTeleOpPreselector.armTransitionOnStop(this, config.alliance)
+
         val hooks = object : AutoExecutionHooks {
             override val follower: Follower get() = this@UniversalAutoOpMode.follower
             override val clockMs: () -> Long = System::currentTimeMillis
