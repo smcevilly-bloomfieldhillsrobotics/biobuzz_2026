@@ -219,8 +219,13 @@ class AutoPathVerificationTest {
         // Verify that every completed Flower scoop seats the +3.0" front scoop (11.5" from center)
         // flush (0.00" +/- 0.12") against the perimeter wall through the Flower's floor gap!
         val unseatedFlowerRuns = allResults.filter { res ->
-            val completedScoopSpans = res.activityTimeline.filter {
-                it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN && (it.endSec - it.startSec) >= 1.6
+            val timeline = res.activityTimeline
+            val completedScoopSpans = timeline.mapIndexedNotNull { idx, sp ->
+                val nextSp = timeline.getOrNull(idx + 1)
+                val completedCleanly = sp.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN &&
+                    nextSp?.activity == AutoActivityKind.SCOOP_RETRACT &&
+                    !nextSp.stepText.startsWith("Cutoff!")
+                if (completedCleanly) sp else null
             }
             completedScoopSpans.any { sp ->
                 when {

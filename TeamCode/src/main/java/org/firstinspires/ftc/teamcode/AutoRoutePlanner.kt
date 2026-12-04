@@ -300,8 +300,8 @@ object AutoRoutePlanner {
                 segments++
             }
         }
-        val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 850L else 0L) + 450L
-        return travelMs.coerceIn(3_500L, if (scooperDown) 7_400L else 6_800L)
+        val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 600L else 0L) + 450L
+        return travelMs.coerceIn(3_500L, if (scooperDown) 7_100L else 6_800L)
     }
 
     /**

@@ -992,8 +992,8 @@ const RoutePlanner = {
       const d = Math.hypot(wps[i].x - wps[i - 1].x, wps[i].y - wps[i - 1].y);
       if (d > 0.2) { dist += d; segs++; }
     }
-    const ms = Math.floor(dist * 24.0) + segs * 460 + (scooperDown ? 850 : 0) + 450;
-    return Math.max(3500, Math.min(scooperDown ? 7400 : 6800, ms));
+    const ms = Math.floor(dist * 24.0) + segs * 460 + (scooperDown ? 600 : 0) + 450;
+    return Math.max(3500, Math.min(scooperDown ? 7100 : 6800, ms));
   }
 };
 
@@ -1049,7 +1049,7 @@ function simulateAuto(cfg, tagScenario) {
     while (hErr < -Math.PI) hErr += 2 * Math.PI;
     const errDist = Math.hypot(dx, dy);
     const dirX = errDist > 1e-4 ? dx / errDist : 0, dirY = errDist > 1e-4 ? dy / errDist : 0;
-    const scale = scooperDown ? 0.5 : 1.0;
+    const scale = !scooperDown ? 1.0 : (currentActivity === "SCOOP_RETRACT" ? 0.70 : 0.55);
     const maxP = MAX_AUTO_POWER * scale, midCrawl = 0.22 * scale, fineCrawl = 0.10 * scale;
     let speedFactor;
     if (distToEnd < 0.20) speedFactor = 0.0;
@@ -1151,7 +1151,7 @@ function simulateAuto(cfg, tagScenario) {
     };
   };
 
-  const makeLaunch = (prefix, waitMs, strict) => {
+  const makeLaunch = (prefix, waitMs, strict, feedMs = 1000) => {
     let t0 = 0, feedT0 = 0, phase = 0, abortedNoTag = false;
     const setActuators = (vel, inOn, open) => {
       targetFw = vel; intakeOn = inOn;
@@ -1174,7 +1174,7 @@ function simulateAuto(cfg, tagScenario) {
         if (phase === 0) {
           setActuators(tv, true, false);
           const tagOk = strict ? isTagVisible() : true;
-          const upToSpeed = measuredFw >= minV && el >= 650;
+          const upToSpeed = measuredFw >= minV && el >= 250;
           if (strict && !tagOk && el >= waitMs) {
             abortedNoTag = true; phase = 2; setActuators(tv, false, false);
             setStep(`${prefix}: Upright AprilTag NOT detected within ${waitMs}ms!`, "AIM_AND_SHOOT");
@@ -1184,18 +1184,18 @@ function simulateAuto(cfg, tagScenario) {
           }
         } else if (phase === 1) {
           setActuators(tv, true, true);
-          if (nowMs - feedT0 >= 1400) { phase = 2; setActuators(tv, false, false); }
+          if (nowMs - feedT0 >= feedMs) { phase = 2; setActuators(tv, false, false); }
         }
       },
-      isFinished: () => phase === 2 || (nowMs - t0 >= waitMs + 2400),
-      end() { intakeOn = false; servosOpen = false; launchLatch = false; }
+      isFinished: () => phase === 2 || (nowMs - t0 >= waitMs + feedMs + 1000),
+      end() { targetFw = 0; intakeOn = false; servosOpen = false; launchLatch = false; }
     };
   };
 
-  const launchWithRecovery = (label, side, shootType, recRoute, waitMs) => {
+  const launchWithRecovery = (label, side, shootType, recRoute, waitMs, feedMs = 1000) => {
     let prim = null, rec = null;
     return {
-      start() { rec = null; prim = makeLaunch(label, waitMs, cfg.strictAprilTag); prim.start(); },
+      start() { rec = null; prim = makeLaunch(label, waitMs, cfg.strictAprilTag, feedMs); prim.start(); },
       execute() { if (rec) rec.execute(); else prim.execute(); },
       isFinished() {
         if (rec) return rec.isFinished();
@@ -1205,9 +1205,10 @@ function simulateAuto(cfg, tagScenario) {
           const opp = side === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
           const oppPose = RoutePlanner.getShootPose(cfg.alliance, shootType, opp);
           rec = series([
+            instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }),
             followDynamic(`${label}: No tag on ${side}! Rerouting via ${recRoute} to ${opp}...`, "TAG_RECOVERY_TRAVERSE", null,
               from => RoutePlanner.planToShoot(from, cfg.alliance, recRoute, oppPose)),
-            makeLaunch(`${label} (Opposite Recovery)`, 25000, true)
+            makeLaunch(`${label} (Opposite Recovery)`, 25000, true, feedMs)
           ]);
           rec.start();
           return false;
@@ -1225,10 +1226,11 @@ function simulateAuto(cfg, tagScenario) {
     routine.push(instant(() => setStep(`Waiting for start delay (${cfg.startDelay}s)...`, "START_DELAY")));
     routine.push(delayCmd(cfg.startDelay * 1000));
   }
+  routine.push(instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }));
   const c1ShootP = RoutePlanner.getShootPose(cfg.alliance, cfg.c1Shoot, cfg.startSide);
   routine.push(followDynamic(`C1: Moving off wall to ${cfg.c1Shoot} Shoot Pos...`, "TRAVERSE", null,
     from => RoutePlanner.planStartToFirstShoot(from, c1ShootP)));
-  routine.push(launchWithRecovery("C1 (Preload)", cfg.startSide, cfg.c1Shoot, cfg.cycle2.route, 2500));
+  routine.push(launchWithRecovery("C1 (Preload)", cfg.startSide, cfg.c1Shoot, cfg.cycle2.route, 1000, 750));
 
   const addCycle = (num, cc) => {
     if (cc.target === "NONE") return;
@@ -1257,7 +1259,7 @@ function simulateAuto(cfg, tagScenario) {
       const scoopTargetPose = RoutePlanner.getFlowerScoop(cc.target);
       let ft0 = 0;
       routine.push(instant(() => { engagedScoopFlower = cc.target; setStep(`C${num}: Lowering +3.0" scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target); scooperDown = true; }));
-      routine.push(delayCmd(400));
+      routine.push(delayCmd(200));
       routine.push(instant(() => { intakeOn = true; }));
       routine.push(followDynamic(`C${num}: Advancing +3.0" scoop flush to wall in ${cc.target} (4x Yellow Pollen)...`, "SCOOP_FLOWER_POLLEN", cc.target,
         from => RoutePlanner.planFlowerScoopIn(from, cc.target)));
@@ -1272,18 +1274,19 @@ function simulateAuto(cfg, tagScenario) {
           while (hErr < -Math.PI) hErr += 2 * Math.PI;
           gardenSeatCmd = { fwd: 0.16, str: 0.0, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
         },
-        isFinished: () => nowMs - ft0 >= 1500,
+        isFinished: () => nowMs - ft0 >= 900,
         end() { gardenSeatCmd = null; }
       });
       routine.push(followDynamic(`C${num}: Backing 15.0" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
         from => RoutePlanner.planFlowerBackOut(from, cc.target)));
       routine.push(instant(() => { engagedScoopFlower = null; setStep(`C${num}: Raising scooper & stowing intake...`, "TRAVERSE"); scooperDown = false; intakeOn = false; }));
-      routine.push(delayCmd(150));
+      routine.push(delayCmd(50));
     }
+    routine.push(instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }));
     const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
     routine.push(followDynamic(`C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`, "TRAVERSE", null,
       from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose)));
-    routine.push(launchWithRecovery(`C${num}`, cc.side, cc.shootPos, cc.route, 2500));
+    routine.push(launchWithRecovery(`C${num}`, cc.side, cc.shootPos, cc.route, 1000, 1000));
   };
 
   let engagedScoopFlower = null;

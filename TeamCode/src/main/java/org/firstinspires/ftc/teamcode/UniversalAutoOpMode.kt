@@ -28,7 +28,7 @@ data class CycleConfig(
     var shootPos: ShootPos = ShootPos.STRAIGHT,
     var side: StartSide = StartSide.AUDIENCE,
     var requireTag: Boolean = false,
-    var maxTagWaitMs: Long = 2000L
+    var maxTagWaitMs: Long = 1000L
 )
 
 data class AutoConfig(
@@ -109,7 +109,13 @@ class UniversalAutoOpMode : NextOpMode() {
         })
 
         val pedroAlgorithm = PedroAlgorithm().apply {
-            speedScaleSupplier = { if (intakeLauncher.isScooperEngaged) 0.5 else 1.0 }
+            speedScaleSupplier = {
+                when {
+                    !intakeLauncher.isScooperEngaged -> 1.0
+                    currentActivity == AutoActivityKind.SCOOP_RETRACT -> 0.70
+                    else -> 0.55
+                }
+            }
         }
 
         follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
@@ -310,6 +316,13 @@ class UniversalAutoOpMode : NextOpMode() {
 
             override fun setScooperUp() {
                 intakeLauncher.setScooperUp()
+            }
+
+            override fun preSpinFlywheels(targetVel: Double) {
+                robot.launcherMotor?.velocity = targetVel
+                robot.pollenLauncher?.velocity = targetVel
+                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+                robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
             }
 
             override fun stopFlywheelsAndServos() {

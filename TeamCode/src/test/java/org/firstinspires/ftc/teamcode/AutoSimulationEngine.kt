@@ -271,7 +271,13 @@ object AutoSimulationEngine {
         }
 
         val pedroAlgorithm = PedroAlgorithm().apply {
-            speedScaleSupplier = { if (scooperDown) 0.5 else 1.0 }
+            speedScaleSupplier = {
+                when {
+                    !scooperDown -> 1.0
+                    currentActivity == AutoActivityKind.SCOOP_RETRACT -> 0.70
+                    else -> 0.55
+                }
+            }
         }
         val follower = Follower(plant, plant, pedroAlgorithm)
         follower.setPose(startPose)
@@ -347,6 +353,11 @@ object AutoSimulationEngine {
 
             override fun setScooperUp() {
                 scooperDown = false
+            }
+
+            override fun preSpinFlywheels(targetVel: Double) {
+                targetFlywheelVel = targetVel
+                servosOpen = false
             }
 
             override fun stopFlywheelsAndServos() {

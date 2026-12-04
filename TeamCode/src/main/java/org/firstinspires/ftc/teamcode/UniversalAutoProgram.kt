@@ -45,6 +45,7 @@ interface AutoExecutionHooks {
     fun setIntakeStopped()
     fun setScooperDown()
     fun setScooperUp()
+    fun preSpinFlywheels(targetVel: Double = getBaseTargetVelocity()) {}
     fun stopFlywheelsAndServos()
     fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {}
     fun clearWallSeatDrive() {}
@@ -60,10 +61,12 @@ object UniversalAutoProgram {
     const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
     const val MATCH_DURATION_MS = 30_000L
     const val GARDEN_INTAKE_MS = 2_000L
-    const val SCOOP_LOWER_MS = 400L
-    const val FLOWER_SCOOP_DWELL_MS = 1_500L
-    const val POST_RETRACT_SETTLE_MS = 150L
-    const val LAUNCH_FEED_MS = 1_400L
+    const val SCOOP_LOWER_MS = 200L
+    const val FLOWER_SCOOP_DWELL_MS = 900L
+    const val POST_RETRACT_SETTLE_MS = 50L
+    const val MIN_SPINUP_MS = 250L
+    const val PRELOAD_LAUNCH_FEED_MS = 750L
+    const val LAUNCH_FEED_MS = 1_000L
 
     fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
         PickupTarget.NONE -> "None"
@@ -117,14 +120,15 @@ object UniversalAutoProgram {
             intendedSide: StartSide,
             shootType: ShootPos,
             recoveryRoute: TraverseRoute,
-            maxTagWaitMs: Long
+            maxTagWaitMs: Long,
+            feedMs: Long = LAUNCH_FEED_MS
         ): NextCommand {
             val baseVel = hooks.getBaseTargetVelocity()
 
             fun makeLaunchCmd(labelPrefix: String, waitMs: Long, strict: Boolean): LaunchRoutineCommand {
                 return LaunchRoutineCommand(
                     robot = hooks.robot,
-                    durationMs = waitMs + LAUNCH_FEED_MS + 1000L,
+                    durationMs = waitMs + feedMs + 1000L,
                     targetVelocity = baseVel,
                     minVelocity = baseVel - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS,
                     velocitySupplier = {
@@ -139,9 +143,9 @@ object UniversalAutoProgram {
                         { hooks.isAllianceTagVisible() }
                     } else null,
                     onStatusUpdate = { msg -> hooks.setStep("$labelPrefix: $msg", AutoActivityKind.AIM_AND_SHOOT) },
-                    maxTagWaitMs = if (strict) waitMs else 1200L,
-                    minSpinupMs = 650L,
-                    feedDurationMs = LAUNCH_FEED_MS,
+                    maxTagWaitMs = if (strict) waitMs else 1000L,
+                    minSpinupMs = MIN_SPINUP_MS,
+                    feedDurationMs = feedMs,
                     clockMs = clock,
                     measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.launcherMotor?.velocity ?: 0.0) },
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
@@ -177,6 +181,7 @@ object UniversalAutoProgram {
                         val oppositeShoot = AutoRoutePlanner.getShootPose(config.alliance, shootType, oppositeSide)
 
                         val seq = series(
+                            instant { hooks.preSpinFlywheels() },
                             followPathsDynamic(
                                 "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via ${recoveryRoute.name} to ${oppositeSide.name}...",
                                 AutoActivityKind.TAG_RECOVERY_TRAVERSE
@@ -217,7 +222,8 @@ object UniversalAutoProgram {
             routine.add(delay(config.startDelay * 1000L, clock))
         }
 
-        // 2. Cycle 1 (Preload: Pollen + Alliance Nectar)
+        // 2. Cycle 1 (Preload: Pollen + Alliance Nectar) — pre-spin flywheels during off-wall move!
+        routine.add(instant { hooks.preSpinFlywheels() })
         val c1Start = AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
         val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.c1Shoot, config.startSide)
         if (hypot(c1Start.x() - c1Shoot.x(), c1Start.y() - c1Shoot.y()) > 0.2 ||
@@ -236,7 +242,8 @@ object UniversalAutoProgram {
                 intendedSide = config.startSide,
                 shootType = config.c1Shoot,
                 recoveryRoute = config.cycle2.route,
-                maxTagWaitMs = config.cycle2.maxTagWaitMs
+                maxTagWaitMs = config.cycle2.maxTagWaitMs,
+                feedMs = PRELOAD_LAUNCH_FEED_MS
             )
         )
 
@@ -358,7 +365,8 @@ object UniversalAutoProgram {
                 routine.add(delay(POST_RETRACT_SETTLE_MS, clock))
             }
 
-            // 3c. Return to Shoot Pose dynamically from live pose
+            // 3c. Pre-spin flywheels during return-to-shoot transit so they arrive at target velocity!
+            routine.add(instant { hooks.preSpinFlywheels() })
             val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
             routine.add(
                 followPathsDynamic(
