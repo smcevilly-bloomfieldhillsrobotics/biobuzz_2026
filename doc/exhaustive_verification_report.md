@@ -5,10 +5,10 @@
 - **Hard/Soft Collisions (Walls, Hive Legs, Flowers)**: `0`
 - **Path Follower 6s Stalls / Timeouts**: `0`
 - **30.0s Match Completion & Clean Park Rate**: `100.0%` (`1368 / 1368`)
-- **2-Cycle + Park Finish Time Range**: `9.50s` – `18.40s` (avg `14.18s`)
-- **3-Cycle + Park Finish Time Range**: `20.34s` – `27.60s` (avg `24.74s`, `218/224` complete all 3 shots before 26.5s cutoff)
+- **2-Cycle + Park Finish Time Range**: `9.50s` – `18.40s` (avg `14.16s`)
+- **3-Cycle + Park Finish Time Range**: `20.24s` – `27.60s` (avg `24.70s`, `218/224` complete all 3 shots before 26.5s cutoff)
 - **4-Cycle (14-Ball Sweep) + Park Finish Time Range**: `27.36s` – `29.22s` (avg `28.32s`, `42/96` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)
-- **26.5s Emergency Cutoff Stress Runs**: `150` tested (all preempted cleanly and parked before `30.0s`)
+- **26.5s Emergency Cutoff Stress Runs**: `148` tested (all preempted cleanly and parked before `30.0s`)
 - **Half-Tile Park Zone (`12" x 24"`) Footprint**: Avg `6.87 sq in` (`2.4%` of park), `0` opposite-half intrusions, min `18"x18"` opposite-side partner clearance `2.46"`
 
 ## Flagship 4-Cycle 14-Ball Sweep Timeline (`RED_AUDIENCE_C1_ANGLED__C2_GARDEN_CORRIDOR_AUDIENCE_ANGLED__C3_RED_GARDEN_SIDE_CORRIDOR_AUDIENCE_ANGLED__C4_RED_PARK_SIDE_CORRIDOR_FAR_SIDE_ANGLED__PK_TOP_HALF_CORRIDOR`)

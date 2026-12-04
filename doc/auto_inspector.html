@@ -838,9 +838,9 @@ const RoutePlanner = {
     const isBlue = alliance === "BLUE", isAud = startSide === "AUDIENCE";
     if (!isBlue) {
       return isAud ? pose(c1Shoot === "STRAIGHT" ? 57.0 : 32.75, 8.5, 90.0)
-                   : pose(c1Shoot === "STRAIGHT" ? 69.0 : 32.75, 135.5, 270.0);
+                   : pose(c1Shoot === "STRAIGHT" ? 63.25 : 32.75, 135.5, 270.0);
     } else {
-      return isAud ? pose(c1Shoot === "STRAIGHT" ? 75.0 : 111.25, 8.5, 90.0)
+      return isAud ? pose(c1Shoot === "STRAIGHT" ? 80.75 : 111.25, 8.5, 90.0)
                    : pose(c1Shoot === "STRAIGHT" ? 87.0 : 111.25, 135.5, 270.0);
     }
   },
@@ -848,9 +848,9 @@ const RoutePlanner = {
     const isBlue = alliance === "BLUE", isAud = side === "AUDIENCE";
     if (!isBlue) {
       if (isAud) return shootType === "STRAIGHT" ? pose(57.0, 14.0, 90.0) : pose(32.75, 24.0, 55.5);
-      return shootType === "STRAIGHT" ? pose(69.0, 130.0, 270.0) : pose(32.75, 120.0, 304.5);
+      return shootType === "STRAIGHT" ? pose(63.25, 130.0, 270.0) : pose(32.75, 120.0, 304.5);
     } else {
-      if (isAud) return shootType === "STRAIGHT" ? pose(75.0, 14.0, 90.0) : pose(111.25, 24.0, 124.5);
+      if (isAud) return shootType === "STRAIGHT" ? pose(80.75, 14.0, 90.0) : pose(111.25, 24.0, 124.5);
       return shootType === "STRAIGHT" ? pose(87.0, 130.0, 270.0) : pose(111.25, 120.0, 235.5);
     }
   },

@@ -81,9 +81,9 @@ object AutoRoutePlanner {
         val isAud = startSide == StartSide.AUDIENCE
         return if (!isBlue) {
             if (isAud) poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 57.0 else 32.75, 8.5, 90.0)
-            else poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 69.0 else 32.75, 135.5, 270.0)
+            else poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 63.25 else 32.75, 135.5, 270.0)
         } else {
-            if (isAud) poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 75.0 else 111.25, 8.5, 90.0)
+            if (isAud) poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 80.75 else 111.25, 8.5, 90.0)
             else poseFactory.of(if (c1Shoot == ShootPos.STRAIGHT) 87.0 else 111.25, 135.5, 270.0)
         }
     }
@@ -96,12 +96,12 @@ object AutoRoutePlanner {
                 if (shootType == ShootPos.STRAIGHT) poseFactory.of(57.0, 14.0, 90.0)
                 else poseFactory.of(32.75, 24.0, 55.5)
             } else {
-                if (shootType == ShootPos.STRAIGHT) poseFactory.of(69.0, 130.0, 270.0)
+                if (shootType == ShootPos.STRAIGHT) poseFactory.of(63.25, 130.0, 270.0)
                 else poseFactory.of(32.75, 120.0, 304.5)
             }
         } else {
             if (isAud) {
-                if (shootType == ShootPos.STRAIGHT) poseFactory.of(75.0, 14.0, 90.0)
+                if (shootType == ShootPos.STRAIGHT) poseFactory.of(80.75, 14.0, 90.0)
                 else poseFactory.of(111.25, 24.0, 124.5)
             } else {
                 if (shootType == ShootPos.STRAIGHT) poseFactory.of(87.0, 130.0, 270.0)

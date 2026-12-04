@@ -25,9 +25,9 @@ class PedroPaths {
     val altStartPose: Pose = poseFactory.of(32.75, 8.5, 90.0)
     val altIntermediateTarget: Pose = poseFactory.of(32.75, 24.0, 65.0)
 
-    val aprilTagStartPose: Pose = poseFactory.of(63.0, 135.5, 270.0)
+    val aprilTagStartPose: Pose = poseFactory.of(63.25, 135.5, 270.0)
     val aprilTagIntermediatePose: Pose = poseFactory.of(36.0, 130.0, 270.0)
-    val aprilTagFinalPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
+    val aprilTagFinalPose: Pose = poseFactory.of(63.25, 130.0, 270.0)
 
     // Red Park in Tile 25 (Left Half ONLY: X in [0.0, 12.0], Y in [96.0, 120.0]):
     // Corner-straddling poses place a 2.75" (X) x 3.00" (Y) corner inside the chosen end of Red Park,
@@ -44,14 +44,14 @@ class PedroPaths {
     val blueOppositeParkEndPose: Pose get() = blueParkBottomHalfPose
 
     val redTopAltStartPose: Pose = poseFactory.of(32.75, 135.5, 270.0)
-    val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.5, 270.0)
-    val redOppositeShootPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
+    val redTopStdStartPose: Pose = poseFactory.of(63.25, 135.5, 270.0)
+    val redOppositeShootPose: Pose = poseFactory.of(63.25, 130.0, 270.0)
 
     // Destination at (0, 0) Red Garden corner: flush with x=0 and y=0 walls (8.75, 8.50, 270°)
     val originCornerPose: Pose = AutoRoutePlanner.RED_GARDEN_POSE
 
     fun redOppositeBypassPaths(): List<Path> {
-        val p1 = poseFactory.of(63.0, 128.0, 270.0)
+        val p1 = poseFactory.of(63.25, 128.0, 270.0)
         return listOf(
             Paths.line(redTopStdStartPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, redOppositeShootPose).constant(Math.toRadians(270.0))
@@ -187,7 +187,7 @@ class PedroPaths {
     }
 
     fun redTopToBottomPaths(): List<Path> {
-        val p1 = poseFactory.of(63.0, aprilTagStartPose.y(), 270.0)
+        val p1 = poseFactory.of(63.25, aprilTagStartPose.y(), 270.0)
         return listOf(
             Paths.line(aprilTagFinalPose, p1).constant(Math.toRadians(270.0)),
             Paths.line(p1, aprilTagStartPose).linear(Math.toRadians(270.0), Math.toRadians(90.0))
@@ -222,13 +222,13 @@ class PedroPaths {
     val blueAltStartPose: Pose = poseFactory.of(111.25, 135.5, 270.0)
     val blueAltIntermediateTarget: Pose = poseFactory.of(111.25, 125.0, 245.0)
 
-    val blueAprilTagStartPose: Pose = poseFactory.of(81.0, 135.5, 270.0)
+    val blueAprilTagStartPose: Pose = poseFactory.of(80.75, 135.5, 270.0)
     val blueAprilTagIntermediatePose: Pose = poseFactory.of(108.0, 14.0, 90.0)
-    val blueAprilTagFinalPose: Pose = poseFactory.of(81.0, 14.0, 90.0)
-    val blueOppositeShootPose: Pose = poseFactory.of(81.0, 14.0, 90.0)
+    val blueAprilTagFinalPose: Pose = poseFactory.of(80.75, 14.0, 90.0)
+    val blueOppositeShootPose: Pose = poseFactory.of(80.75, 14.0, 90.0)
 
     fun blueOppositeBypassPaths(): List<Path> {
-        val p1 = poseFactory.of(81.0, 16.0, 90.0)
+        val p1 = poseFactory.of(80.75, 16.0, 90.0)
         return listOf(
             Paths.line(blueAprilTagFinalPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, blueOppositeShootPose).constant(Math.toRadians(90.0))
@@ -245,7 +245,7 @@ class PedroPaths {
         )
     }
 
-    val blueTopStdStartPose: Pose = poseFactory.of(81.0, 8.5, 90.0)
+    val blueTopStdStartPose: Pose = poseFactory.of(80.75, 8.5, 90.0)
     val blueTopAltStartPose: Pose = poseFactory.of(111.25, 8.5, 90.0)
 
     fun blueAprilTagIntermediatePaths(): List<Path> {
@@ -265,7 +265,7 @@ class PedroPaths {
     }
 
     fun blueTopToBottomPaths(): List<Path> {
-        val p1 = poseFactory.of(81.0, blueAprilTagStartPose.y(), 90.0)
+        val p1 = poseFactory.of(80.75, blueAprilTagStartPose.y(), 90.0)
         return listOf(
             Paths.line(blueAprilTagFinalPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, blueAprilTagStartPose).linear(Math.toRadians(90.0), Math.toRadians(270.0))

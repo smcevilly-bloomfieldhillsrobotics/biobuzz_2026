@@ -399,11 +399,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             if (isAud) {
                 if (config.c1Shoot == ShootPos.ANGLED) "Tile 2, X=24\" Seam (32.75, 8.5, 90°)" else "Tile 3, X=48.25\" (57.0, 8.5, 90°)"
             } else {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 32, X=24\" Seam (32.75, 135.5, 270°)" else "Tile 33/34 Seam (69.0, 135.5, 270°)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 32, X=24\" Seam (32.75, 135.5, 270°)" else "Tile 33, X=72\" Seam (63.25, 135.5, 270°)"
             }
         } else {
             if (isAud) {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 5, X=120\" Seam (111.25, 8.5, 90°)" else "Tile 4/3 Seam (75.0, 8.5, 90°)"
+                if (config.c1Shoot == ShootPos.ANGLED) "Tile 5, X=120\" Seam (111.25, 8.5, 90°)" else "Tile 4, X=72\" Seam (80.75, 8.5, 90°)"
             } else {
                 if (config.c1Shoot == ShootPos.ANGLED) "Tile 35, X=120\" Seam (111.25, 135.5, 270°)" else "Tile 34, X=95.75\" (87.0, 135.5, 270°)"
             }
