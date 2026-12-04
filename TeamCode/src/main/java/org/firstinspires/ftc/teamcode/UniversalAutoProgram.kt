@@ -46,8 +46,8 @@ interface AutoExecutionHooks {
     fun setScooperDown()
     fun setScooperUp()
     fun stopFlywheelsAndServos()
-    fun applyGardenCornerSeat(fwd: Double, str: Double, turn: Double) {}
-    fun clearGardenCornerSeat() {}
+    fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {}
+    fun clearWallSeatDrive() {}
     fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
     fun onPathTimeout(stepDescription: String, path: Path) {}
 }
@@ -83,6 +83,7 @@ object UniversalAutoProgram {
         val clock = hooks.clockMs
         val routine = mutableListOf<NextCommand>()
         var autoStartTimeMs = 0L
+        var engagedScoopFlower: PickupTarget? = null
 
         fun followPathsDynamic(
             stepLabel: String,
@@ -280,18 +281,22 @@ object UniversalAutoProgram {
                         while (hErr < -Math.PI) hErr += 2.0 * Math.PI
                         val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
                         // Press front intake flush against y=0/144 (+0.16 fwd) and right side flush against x=0/144 (-0.16 str)
-                        hooks.applyGardenCornerSeat(fwd = 0.16, str = -0.16, turn = turnHold)
+                        hooks.applyWallSeatDrive(fwd = 0.16, str = -0.16, turn = turnHold)
                     }
 
                     override fun isFinished(): Boolean = (clock() - intakeStartMs) >= GARDEN_INTAKE_MS
 
                     override fun end(interrupted: Boolean) {
-                        hooks.clearGardenCornerSeat()
+                        hooks.clearWallSeatDrive()
                         hooks.setIntakeStopped()
                     }
                 })
             } else {
+                val flowerHeadingRad = AutoRoutePlanner.getFlowerScoopPose(
+                    AutoRoutePlanner.targetToFlowerNum(cycleConfig.target)
+                ).heading()
                 routine.add(instant {
+                    engagedScoopFlower = cycleConfig.target
                     hooks.setStep("C$cycleNum: Lowering scooper for ${cycleConfig.target.name}...", AutoActivityKind.SCOOP_LOWER, cycleConfig.target)
                     hooks.setScooperDown()
                 })
@@ -301,20 +306,43 @@ object UniversalAutoProgram {
                 })
                 routine.add(
                     followPathsDynamic(
-                        "C$cycleNum: Advancing scooper into ${cycleConfig.target.name} (Yellow Pollen)...",
+                        "C$cycleNum: Advancing +3.0\" scoop flush to wall in ${cycleConfig.target.name}...",
                         AutoActivityKind.SCOOP_FLOWER_POLLEN,
                         cycleConfig.target
                     ) { from ->
                         AutoRoutePlanner.planFlowerScoopIn(from, cycleConfig.target)
                     }
                 )
-                routine.add(instant {
-                    hooks.setStep("C$cycleNum: Extracting 4x Yellow Pollen from ${cycleConfig.target.name}...", AutoActivityKind.SCOOP_FLOWER_POLLEN, cycleConfig.target)
+                routine.add(object : NextCommand {
+                    private var dwellStartMs = 0L
+
+                    override fun start() {
+                        dwellStartMs = clock()
+                        hooks.setStep(
+                            "C$cycleNum: Scoop flush against wall — extracting 4x Yellow Pollen from ${cycleConfig.target.name}...",
+                            AutoActivityKind.SCOOP_FLOWER_POLLEN,
+                            cycleConfig.target
+                        )
+                    }
+
+                    override fun execute() {
+                        var hErr = flowerHeadingRad - follower.pose().heading()
+                        while (hErr > Math.PI) hErr -= 2.0 * Math.PI
+                        while (hErr < -Math.PI) hErr += 2.0 * Math.PI
+                        val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
+                        // Keep +3.0" front scoop pressed flush (0.00") against perimeter wall through Flower gap
+                        hooks.applyWallSeatDrive(fwd = 0.16, str = 0.0, turn = turnHold)
+                    }
+
+                    override fun isFinished(): Boolean = (clock() - dwellStartMs) >= FLOWER_SCOOP_DWELL_MS
+
+                    override fun end(interrupted: Boolean) {
+                        hooks.clearWallSeatDrive()
+                    }
                 })
-                routine.add(delay(FLOWER_SCOOP_DWELL_MS, clock))
                 routine.add(
                     followPathsDynamic(
-                        "C$cycleNum: Backing 12.5\" clear of ${cycleConfig.target.name} with intake active...",
+                        "C$cycleNum: Backing 15.0\" clear of ${cycleConfig.target.name} with intake active...",
                         AutoActivityKind.SCOOP_RETRACT,
                         cycleConfig.target
                     ) { from ->
@@ -322,6 +350,7 @@ object UniversalAutoProgram {
                     }
                 )
                 routine.add(instant {
+                    engagedScoopFlower = null
                     hooks.setStep("C$cycleNum: Raising scooper & stowing intake...", AutoActivityKind.TRAVERSE)
                     hooks.setScooperUp()
                     hooks.setIntakeStopped()
@@ -366,11 +395,30 @@ object UniversalAutoProgram {
 
             private fun buildParkCommand(emergency: Boolean): NextCommand {
                 val parkCommands = mutableListOf<NextCommand>()
+                val flowerToEscape = engagedScoopFlower
                 parkCommands.add(instant {
+                    hooks.clearWallSeatDrive()
                     hooks.setIntakeStopped()
                     hooks.stopFlywheelsAndServos()
-                    hooks.setScooperUp()
+                    if (flowerToEscape == null) {
+                        hooks.setScooperUp()
+                    }
                 })
+                if (flowerToEscape != null) {
+                    parkCommands.add(
+                        followPathsDynamic(
+                            "Cutoff! Backing +3.0\" scoop clear of ${flowerToEscape.name} before raising...",
+                            AutoActivityKind.SCOOP_RETRACT,
+                            flowerToEscape
+                        ) { from ->
+                            AutoRoutePlanner.planFlowerBackOut(from, flowerToEscape)
+                        }
+                    )
+                    parkCommands.add(instant {
+                        engagedScoopFlower = null
+                        hooks.setScooperUp()
+                    })
+                }
 
                 if (config.parkTarget != ParkTarget.NONE) {
                     val label = if (emergency) {
@@ -397,6 +445,7 @@ object UniversalAutoProgram {
 
             override fun start() {
                 isParking = false
+                engagedScoopFlower = null
                 activeSequence = cycleSequence
                 activeSequence?.start()
             }
@@ -412,7 +461,8 @@ object UniversalAutoProgram {
                             fromPose = follower.pose(),
                             alliance = config.alliance,
                             parkTarget = config.parkTarget,
-                            parkRoute = config.parkRoute
+                            parkRoute = config.parkRoute,
+                            scooperDown = (engagedScoopFlower != null)
                         )
                     }
                     val dynamicCutoffMs = (MATCH_DURATION_MS - reserveMs).coerceAtMost(EMERGENCY_PARK_CUTOFF_MS)

@@ -40,19 +40,20 @@ object AutoRoutePlanner {
 
     // Flower approach (staging) and scoop poses:
     // Approach sits on the adjacent Highway/Crosswalk (>12" clearance for 360° rotation).
-    // Scoop advances 12.5" straight at constant heading so front bumper stays 0.5" off the
-    // rigid Flower ring while the +3.25" scooper reaches 2.75" deep into the 3.57" opening.
-    val FLOWER_1_APPROACH: Pose = poseFactory.of(46.8, NORTH_CROSSWALK_Y, 90.0) // RED_PARK_SIDE (Top Wall)
-    val FLOWER_1_SCOOP: Pose = poseFactory.of(46.8, 130.0, 90.0)
+    // Chassis half-length (8.5") + lowered front scoop (+3.0") = 11.5" ahead of robot center.
+    // Scoop advances 15.0" straight at constant heading to 11.5" from the perimeter wall (132.5" / 11.5")
+    // so the +3.0" scoop passes through the Flower's floor gap and hits the wall flush (0.00").
+    val FLOWER_1_APPROACH: Pose = poseFactory.of(46.8, NORTH_CROSSWALK_Y, 90.0)   // RED_PARK_SIDE (Top Wall Y=144)
+    val FLOWER_1_SCOOP: Pose = poseFactory.of(46.8, 132.50, 90.0)
 
-    val FLOWER_2_APPROACH: Pose = poseFactory.of(EAST_CORRIDOR_X, 94.8, 0.0)    // BLUE_GARDEN_SIDE (Right Wall)
-    val FLOWER_2_SCOOP: Pose = poseFactory.of(130.0, 94.8, 0.0)
+    val FLOWER_2_APPROACH: Pose = poseFactory.of(EAST_CORRIDOR_X, 94.8, 0.0)      // BLUE_GARDEN_SIDE (Right Wall X=144)
+    val FLOWER_2_SCOOP: Pose = poseFactory.of(132.50, 94.8, 0.0)
 
-    val FLOWER_3_APPROACH: Pose = poseFactory.of(94.5, SOUTH_CROSSWALK_Y, 270.0) // BLUE_PARK_SIDE (Bottom Wall)
-    val FLOWER_3_SCOOP: Pose = poseFactory.of(94.5, 14.0, 270.0)
+    val FLOWER_3_APPROACH: Pose = poseFactory.of(94.5, SOUTH_CROSSWALK_Y, 270.0)  // BLUE_PARK_SIDE (Bottom Wall Y=0)
+    val FLOWER_3_SCOOP: Pose = poseFactory.of(94.5, 11.50, 270.0)
 
-    val FLOWER_4_APPROACH: Pose = poseFactory.of(WEST_CORRIDOR_X, 47.0, 180.0)   // RED_GARDEN_SIDE (Left Wall)
-    val FLOWER_4_SCOOP: Pose = poseFactory.of(14.0, 47.0, 180.0)
+    val FLOWER_4_APPROACH: Pose = poseFactory.of(WEST_CORRIDOR_X, 47.0, 180.0)    // RED_GARDEN_SIDE (Left Wall X=0)
+    val FLOWER_4_SCOOP: Pose = poseFactory.of(11.50, 47.0, 180.0)
 
     // Park Poses (Tile 25 Left Wall for Red, Tile 12 Right Wall for Blue)
     val RED_PARK_BOTTOM: Pose = poseFactory.of(14.75, 102.0, 90.0)
@@ -299,8 +300,8 @@ object AutoRoutePlanner {
                 segments++
             }
         }
-        val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 650L else 0L) + 450L
-        return travelMs.coerceIn(3_500L, 6_800L)
+        val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 850L else 0L) + 450L
+        return travelMs.coerceIn(3_500L, if (scooperDown) 7_400L else 6_800L)
     }
 
     /**

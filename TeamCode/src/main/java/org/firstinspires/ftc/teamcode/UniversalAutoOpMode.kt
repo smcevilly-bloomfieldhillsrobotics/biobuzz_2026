@@ -319,11 +319,11 @@ class UniversalAutoOpMode : NextOpMode() {
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
             }
 
-            override fun applyGardenCornerSeat(fwd: Double, str: Double, turn: Double) {
+            override fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {
                 gardenSeatPowers = com.pedropathing.drivetrain.DrivePowers(fwd, str, turn)
             }
 
-            override fun clearGardenCornerSeat() {
+            override fun clearWallSeatDrive() {
                 gardenSeatPowers = null
                 pedroMecanum.stop()
             }

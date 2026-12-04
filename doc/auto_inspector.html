@@ -307,7 +307,7 @@
   <div class="card">
     <h2>
       <span>OpMode &amp; Physics Config</span>
-      <span class="mono" style="font-size:11px;color:#60a5fa;">17.5"W × 17.0"L (+3.25" Scoop)</span>
+      <span class="mono" style="font-size:11px;color:#60a5fa;">17.5"W × 17.0"L (+3.0" Scoop)</span>
     </h2>
 
     <div class="form-group">
@@ -549,7 +549,7 @@
 /**
  * ============================================================================
  * 1:1 CLOSED-LOOP MIRROR OF PRODUCTION KOTLIN AUTONOMOUS STACK:
- *   - BioBuzzFieldGeometry.kt (144x144 field, 17.5"x17.0" chassis + 3.25" scoop, SAT clearance)
+ *   - BioBuzzFieldGeometry.kt (144x144 field, 17.5"x17.0" chassis + 3.0" scoop, SAT clearance)
  *   - AutoRoutePlanner.kt (Highway + Crosswalk + Pocket + concurrent holonomic rotation)
  *   - PedroAlgorithm.kt (0.08 XY lookahead, 0.40 heading lookahead, 1.0" turn deadband)
  *   - LaunchRoutineCommand.kt + UniversalAutoProgram.kt (AprilTag recovery + dynamic park cutoff)
@@ -561,7 +561,7 @@ const ROBOT_WIDTH = 17.5;   // lateral (Y_robot), halfWidth = 8.75"
 const ROBOT_LENGTH = 17.0;  // longitudinal (X_robot), halfLength = 8.5"
 const HALF_W = 8.75;
 const HALF_L = 8.5;
-const SCOOP_EXT = 3.25;     // reaches X_robot = +11.75"
+const SCOOP_EXT = 3.0;      // reaches X_robot = +11.50" (flush with wall through Flower floor gap)
 const SCOOP_HALF_W = 3.0;
 
 const MAX_FWD_VEL = 75.0;
@@ -739,10 +739,17 @@ function evaluateClearance(x, y, hRad, scooperDown, activeFlowerTarget, wallTol)
 
   let minFlower = Infinity;
   for (const fl of FLOWERS) {
-    const chClr = signedPolyBoxClearance(ch, fl);
+    const isTargetScoop = sc.length && activeFlowerTarget === fl.target;
+    const chBox = isTargetScoop
+      ? (fl.target === "RED_PARK_SIDE" ? { minX: fl.minX, minY: 142.5, maxX: fl.maxX, maxY: 144.0 }
+        : fl.target === "BLUE_GARDEN_SIDE" ? { minX: 142.5, minY: fl.minY, maxX: 144.0, maxY: fl.maxY }
+        : fl.target === "BLUE_PARK_SIDE" ? { minX: fl.minX, minY: 0.0, maxX: fl.maxX, maxY: 1.5 }
+        : { minX: 0.0, minY: fl.minY, maxX: 1.5, maxY: fl.maxY })
+      : fl;
+    const chClr = signedPolyBoxClearance(ch, chBox);
     if (chClr < -0.05) collisions.push(`${fl.label} chassis hit (${chClr.toFixed(2)}")`);
     let eff = chClr;
-    if (sc.length && activeFlowerTarget !== fl.target) {
+    if (sc.length && !isTargetScoop) {
       const scClr = signedPolyBoxClearance(sc, fl);
       if (scClr < -0.05) collisions.push(`${fl.label} scooper hit (${scClr.toFixed(2)}")`);
       eff = Math.min(eff, scClr);
@@ -791,11 +798,11 @@ const RoutePlanner = {
   },
   getFlowerScoop(target) {
     switch (target) {
-      case "RED_PARK_SIDE": return pose(46.8, 130.0, 90.0);
-      case "BLUE_GARDEN_SIDE": return pose(130.0, 94.8, 0.0);
-      case "BLUE_PARK_SIDE": return pose(94.5, 14.0, 270.0);
-      case "RED_GARDEN_SIDE": return pose(14.0, 47.0, 180.0);
-      default: return pose(46.8, 130.0, 90.0);
+      case "RED_PARK_SIDE": return pose(46.8, 132.50, 90.0);
+      case "BLUE_GARDEN_SIDE": return pose(132.50, 94.8, 0.0);
+      case "BLUE_PARK_SIDE": return pose(94.5, 11.50, 270.0);
+      case "RED_GARDEN_SIDE": return pose(11.50, 47.0, 180.0);
+      default: return pose(46.8, 132.50, 90.0);
     }
   },
   getPickupStaging(alliance, target) {
@@ -973,7 +980,7 @@ const RoutePlanner = {
     wps.push(parkP);
     return this.buildSegments(wps);
   },
-  estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute) {
+  estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute, scooperDown = false) {
     if (parkTarget === "NONE") return 0;
     const parkP = this.getParkPose(alliance, parkTarget);
     const corrX = alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
@@ -985,8 +992,8 @@ const RoutePlanner = {
       const d = Math.hypot(wps[i].x - wps[i - 1].x, wps[i].y - wps[i - 1].y);
       if (d > 0.2) { dist += d; segs++; }
     }
-    const ms = Math.floor(dist * 24.0) + segs * 460 + 450;
-    return Math.max(3500, Math.min(6800, ms));
+    const ms = Math.floor(dist * 24.0) + segs * 460 + (scooperDown ? 850 : 0) + 450;
+    return Math.max(3500, Math.min(scooperDown ? 7400 : 6800, ms));
   }
 };
 
@@ -1247,16 +1254,30 @@ function simulateAuto(cfg, tagScenario) {
         end() { gardenSeatCmd = null; intakeOn = false; }
       });
     } else {
-      routine.push(instant(() => { setStep(`C${num}: Lowering scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target); scooperDown = true; }));
+      const scoopTargetPose = RoutePlanner.getFlowerScoop(cc.target);
+      let ft0 = 0;
+      routine.push(instant(() => { engagedScoopFlower = cc.target; setStep(`C${num}: Lowering +3.0" scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target); scooperDown = true; }));
       routine.push(delayCmd(400));
       routine.push(instant(() => { intakeOn = true; }));
-      routine.push(followDynamic(`C${num}: Advancing scooper into ${cc.target} (4x Yellow Pollen)...`, "SCOOP_FLOWER_POLLEN", cc.target,
+      routine.push(followDynamic(`C${num}: Advancing +3.0" scoop flush to wall in ${cc.target} (4x Yellow Pollen)...`, "SCOOP_FLOWER_POLLEN", cc.target,
         from => RoutePlanner.planFlowerScoopIn(from, cc.target)));
-      routine.push(instant(() => setStep(`C${num}: Extracting 4x Yellow Pollen from ${cc.target}...`, "SCOOP_FLOWER_POLLEN", cc.target)));
-      routine.push(delayCmd(1500));
-      routine.push(followDynamic(`C${num}: Backing 12.5" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
+      routine.push({
+        start() {
+          ft0 = nowMs;
+          setStep(`C${num}: Scoop flush against wall — extracting 4x Yellow Pollen from ${cc.target}...`, "SCOOP_FLOWER_POLLEN", cc.target);
+        },
+        execute() {
+          let hErr = scoopTargetPose.rad - plant.hRad;
+          while (hErr > Math.PI) hErr -= 2 * Math.PI;
+          while (hErr < -Math.PI) hErr += 2 * Math.PI;
+          gardenSeatCmd = { fwd: 0.16, str: 0.0, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
+        },
+        isFinished: () => nowMs - ft0 >= 1500,
+        end() { gardenSeatCmd = null; }
+      });
+      routine.push(followDynamic(`C${num}: Backing 15.0" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
         from => RoutePlanner.planFlowerBackOut(from, cc.target)));
-      routine.push(instant(() => { setStep(`C${num}: Raising scooper & stowing intake...`, "TRAVERSE"); scooperDown = false; intakeOn = false; }));
+      routine.push(instant(() => { engagedScoopFlower = null; setStep(`C${num}: Raising scooper & stowing intake...`, "TRAVERSE"); scooperDown = false; intakeOn = false; }));
       routine.push(delayCmd(150));
     }
     const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
@@ -1265,13 +1286,26 @@ function simulateAuto(cfg, tagScenario) {
     routine.push(launchWithRecovery(`C${num}`, cc.side, cc.shootPos, cc.route, 2500));
   };
 
+  let engagedScoopFlower = null;
   addCycle(2, cfg.cycle2);
   if (cfg.cycle2.target !== "NONE") addCycle(3, cfg.cycle3);
 
   let activeSeq = series(routine);
   let isParking = false, preempted = false;
   const buildPark = emergency => {
-    const pCmds = [instant(() => { gardenSeatCmd = null; intakeOn = false; targetFw = 0; servosOpen = false; scooperDown = false; })];
+    const flowerToEscape = engagedScoopFlower;
+    const pCmds = [instant(() => {
+      gardenSeatCmd = null; intakeOn = false; targetFw = 0; servosOpen = false;
+      if (!flowerToEscape) scooperDown = false;
+    })];
+    if (flowerToEscape) {
+      pCmds.push(followDynamic(
+        `Cutoff! Backing +3.0" scoop clear of ${flowerToEscape} before raising...`,
+        "SCOOP_RETRACT", flowerToEscape,
+        from => RoutePlanner.planFlowerBackOut(from, flowerToEscape)
+      ));
+      pCmds.push(instant(() => { engagedScoopFlower = null; scooperDown = false; }));
+    }
     if (cfg.parkTarget !== "NONE") {
       pCmds.push(followDynamic(
         emergency ? `Dynamic Cutoff! Preempting cycle → Safe Park (${cfg.parkTarget} via ${cfg.parkRoute})...`
@@ -1298,7 +1332,7 @@ function simulateAuto(cfg, tagScenario) {
     const preX = plant.x, preY = plant.y, preH = normDeg360(radToDeg(plant.hRad));
     if (completionMs === null) {
       if (!isParking && cfg.parkTarget !== "NONE") {
-        const reserve = RoutePlanner.estimateSafeParkTimeMs(livePose(), cfg.alliance, cfg.parkTarget, cfg.parkRoute);
+        const reserve = RoutePlanner.estimateSafeParkTimeMs(livePose(), cfg.alliance, cfg.parkTarget, cfg.parkRoute, engagedScoopFlower !== null);
         const cutoff = Math.min(26500, 30000 - reserve);
         if (elapsedMs >= cutoff) {
           activeSeq.end(true); isParking = true; preempted = true;
@@ -1360,7 +1394,13 @@ function simulateAuto(cfg, tagScenario) {
         (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
       const blueGardenOk = cfg.alliance === "BLUE" && nx > 130 && ny > 130 && (wallName === "X=144" || wallName === "Y=144") &&
         (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
-      if (!(startOk || ((redGardenOk || blueGardenOk) && impSpd <= 28.0))) {
+      const flowerSeatOk = scooperDown &&
+        (currentActivity === "SCOOP_FLOWER_POLLEN" || currentActivity === "SCOOP_RETRACT") &&
+        ((activeFlower === "RED_PARK_SIDE" && wallName === "Y=144" && Math.abs(nx - 46.8) < 3.0) ||
+         (activeFlower === "BLUE_GARDEN_SIDE" && wallName === "X=144" && Math.abs(ny - 94.8) < 3.0) ||
+         (activeFlower === "BLUE_PARK_SIDE" && wallName === "Y=0" && Math.abs(nx - 94.5) < 3.0) ||
+         (activeFlower === "RED_GARDEN_SIDE" && wallName === "X=0" && Math.abs(ny - 47.0) < 3.0));
+      if (!(startOk || ((redGardenOk || blueGardenOk || flowerSeatOk) && impSpd <= 28.0))) {
         const msg = `t=${tSec.toFixed(2)}s [${currentActivity}]: Unintended ${wallName} impact (${impSpd.toFixed(1)} in/s)`;
         if (!collisions.some(c => c.includes(wallName))) collisions.push(msg);
       }
@@ -1738,7 +1778,7 @@ function renderCurrentFrame() {
     ctx.setLineDash([]);
   }
 
-  // Live Oriented Robot (17.5" W x 17.0" L + +3.25" Front Scooper)
+  // Live Oriented Robot (17.5" W x 17.0" L + +3.0" Front Scooper)
   if (f.scoop) {
     drawPoly(scooperCorners(f.x, f.y, f.hRad), "rgba(250,204,21,0.85)", "#fef08a", 1.8);
   }

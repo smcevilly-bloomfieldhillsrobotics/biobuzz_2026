@@ -354,11 +354,11 @@ object AutoSimulationEngine {
                 servosOpen = false
             }
 
-            override fun applyGardenCornerSeat(fwd: Double, str: Double, turn: Double) {
+            override fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {
                 gardenSeatPowers = DrivePowers(fwd, str, turn)
             }
 
-            override fun clearGardenCornerSeat() {
+            override fun clearWallSeatDrive() {
                 gardenSeatPowers = null
                 plant.stop()
             }
@@ -506,8 +506,18 @@ object AutoSimulationEngine {
                     rawPose.x() > 130.0 && rawPose.y() > 130.0 &&
                     (wallName == "X=144" || wallName == "Y=144") &&
                     (currentActivity == AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN || currentStep.contains("GARDEN"))
+                val isFlowerScoopSeat = scooperDown &&
+                    (currentActivity == AutoActivityKind.SCOOP_FLOWER_POLLEN || currentActivity == AutoActivityKind.SCOOP_RETRACT) &&
+                    when (activeFlower) {
+                        PickupTarget.RED_PARK_SIDE -> wallName == "Y=144" && abs(rawPose.x() - 46.8) < 3.0
+                        PickupTarget.BLUE_GARDEN_SIDE -> wallName == "X=144" && abs(rawPose.y() - 94.8) < 3.0
+                        PickupTarget.BLUE_PARK_SIDE -> wallName == "Y=0" && abs(rawPose.x() - 94.5) < 3.0
+                        PickupTarget.RED_GARDEN_SIDE -> wallName == "X=0" && abs(rawPose.y() - 47.0) < 3.0
+                        else -> false
+                    }
 
-                val isIntentionalGentleContact = isStartTouch || ((isRedGardenSeat || isBlueGardenSeat) && impactSpeed <= 28.0)
+                val isIntentionalGentleContact = isStartTouch ||
+                    ((isRedGardenSeat || isBlueGardenSeat || isFlowerScoopSeat) && impactSpeed <= 28.0)
                 if (!isIntentionalGentleContact) {
                     val desc = String.format(Locale.US, "Unintended %s wall impact (%.1f in/s)", wallName, impactSpeed)
                     val msg = String.format(

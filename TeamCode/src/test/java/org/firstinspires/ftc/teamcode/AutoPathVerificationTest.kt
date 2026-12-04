@@ -216,6 +216,23 @@ class AutoPathVerificationTest {
             }
         }
 
+        // Verify that every completed Flower scoop seats the +3.0" front scoop (11.5" from center)
+        // flush (0.00" +/- 0.12") against the perimeter wall through the Flower's floor gap!
+        val unseatedFlowerRuns = allResults.filter { res ->
+            val completedScoopSpans = res.activityTimeline.filter {
+                it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN && (it.endSec - it.startSec) >= 1.6
+            }
+            completedScoopSpans.any { sp ->
+                when {
+                    sp.stepText.contains("RED_PARK_SIDE") -> kotlin.math.abs(sp.endY - 132.50) > 0.12
+                    sp.stepText.contains("BLUE_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 132.50) > 0.12
+                    sp.stepText.contains("BLUE_PARK_SIDE") -> kotlin.math.abs(sp.endY - 11.50) > 0.12
+                    sp.stepText.contains("RED_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 11.50) > 0.12
+                    else -> false
+                }
+            }
+        }
+
         // Export Markdown troubleshooting report + sample detailed pose/activity CSV trace
         exportReports(allResults)
 
@@ -223,6 +240,7 @@ class AutoPathVerificationTest {
         assertEquals("Expected ZERO 6-second path stalls across all ${allResults.size} runs!", 0, failingTimeouts.size)
         assertEquals("Expected ALL ${allResults.size} runs to complete & park before 30.0s!", 0, failingUnparked.size)
         assertEquals("Expected ALL Garden pickups to seat perimeter flush against x=0,y=0 (Red) or x=144,y=144 (Blue)!", 0, unseatedGardenRuns.size)
+        assertEquals("Expected ALL Flower scoops (+3.0\" scoop = 11.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
         assertTrue("Expected at least 1,900 exhaustive closed-loop runs", allResults.size >= 1900)
     }
 

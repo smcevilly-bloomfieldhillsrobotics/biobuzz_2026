@@ -20,7 +20,7 @@ object BioBuzzFieldGeometry {
     // Physical Robot Footprint (matches PedroConstants & physical chassis measurements)
     val ROBOT_WIDTH_INCHES: Double get() = PedroConstants.ROBOT_WIDTH_INCHES   // 17.5" lateral (half = 8.75")
     val ROBOT_LENGTH_INCHES: Double get() = PedroConstants.ROBOT_LENGTH_INCHES // 17.0" longitudinal (half = 8.5")
-    const val SCOOPER_EXTENSION_INCHES = 3.25 // Reaches +3.25" past front bumper when lowered
+    const val SCOOPER_EXTENSION_INCHES = 3.0 // Reaches +3.0" past front bumper (11.5" from center) flush to wall
     const val SCOOPER_WIDTH_INCHES = 6.0
 
     val HALF_WIDTH: Double get() = ROBOT_WIDTH_INCHES / 2.0
@@ -192,16 +192,25 @@ object BioBuzzFieldGeometry {
         }
 
         // 3. Perimeter Wall Flowers
+        // When actively scooping the target Flower at orthogonal alignment, the Flower's 3.57" deep
+        // floor Retrieval Opening + bottom wall gap allows the +3.0" scoop to go all the way flush (0.0")
+        // with the perimeter wall while the 17.0" chassis bumper stops 3.0" off the wall (1.5" clear of
+        // the Flower's 1.5" inner wall mount). Non-target Flowers enforce their full 5.0" envelope.
         var minFlower = Double.POSITIVE_INFINITY
         for (flower in FLOWERS) {
-            val poly = flower.toPolygon()
-            val dChassis = polygonDistance(chassis, poly)
+            val isActiveScoopTarget = scooperDown && flower.flowerTarget == activeFlowerTarget
+            val chassisPoly = if (isActiveScoopTarget) {
+                activeFlowerInnerMountPolygon(flower)
+            } else {
+                flower.toPolygon()
+            }
+            val dChassis = polygonDistance(chassis, chassisPoly)
             if (dChassis < minFlower) minFlower = dChassis
             if (dChassis <= 0.01) {
                 collisions.add("Chassis collision with ${flower.name}")
             }
-            if (scooper.isNotEmpty() && flower.flowerTarget != activeFlowerTarget) {
-                val dScoop = polygonDistance(scooper, poly)
+            if (scooper.isNotEmpty() && !isActiveScoopTarget) {
+                val dScoop = polygonDistance(scooper, flower.toPolygon())
                 if (dScoop < minFlower) minFlower = dScoop
                 if (dScoop <= 0.01) {
                     collisions.add("Deployed scooper hit non-target ${flower.name}")
@@ -215,6 +224,14 @@ object BioBuzzFieldGeometry {
             flowerClearanceInches = minFlower,
             collisionDescriptions = collisions
         )
+    }
+
+    private fun activeFlowerInnerMountPolygon(flower: RectObstacle): List<Point> = when (flower.flowerTarget) {
+        PickupTarget.RED_PARK_SIDE -> RectObstacle(flower.name, flower.minX, 142.5, flower.maxX, 144.0, ObstacleKind.FLOWER).toPolygon()
+        PickupTarget.BLUE_GARDEN_SIDE -> RectObstacle(flower.name, 142.5, flower.minY, 144.0, flower.maxY, ObstacleKind.FLOWER).toPolygon()
+        PickupTarget.BLUE_PARK_SIDE -> RectObstacle(flower.name, flower.minX, 0.0, flower.maxX, 1.5, ObstacleKind.FLOWER).toPolygon()
+        PickupTarget.RED_GARDEN_SIDE -> RectObstacle(flower.name, 0.0, flower.minY, 1.5, flower.maxY, ObstacleKind.FLOWER).toPolygon()
+        else -> flower.toPolygon()
     }
 
     /**
