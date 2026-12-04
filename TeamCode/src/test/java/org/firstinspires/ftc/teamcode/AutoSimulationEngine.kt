@@ -260,7 +260,7 @@ object AutoSimulationEngine {
         var gardenSeatPowers: DrivePowers? = null
 
         // Track ball inventory & scoring events for clear life-performance understanding
-        var currentBallsHeld = "Preload (Pollen + ${config.alliance.name} Nectar)"
+        var currentBallsHeld = "Preload (4x Yellow Pollen)"
         var shotAttemptCount = 0
         var shotsCompleted = 0
         var launchScoredLatch = false
@@ -298,8 +298,8 @@ object AutoSimulationEngine {
                 activeFlower = activeFlowerTarget
 
                 when (activity) {
-                    AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN -> {
-                        currentBallsHeld = "Collecting ${config.alliance.name} Nectar + Yellow Pollen (Garden)"
+                    AutoActivityKind.INTAKE_GARDEN_POLLEN -> {
+                        currentBallsHeld = "Collecting 4x Yellow Pollen (${config.alliance.name} Garden)"
                     }
                     AutoActivityKind.SCOOP_FLOWER_POLLEN -> {
                         currentBallsHeld = "Collecting 4x Yellow Pollen (${activeFlowerTarget?.name ?: "Flower"})"
@@ -539,11 +539,11 @@ object AutoSimulationEngine {
                 val isRedGardenSeat = config.alliance == AllianceColor.RED &&
                     rawPose.x() < 14.0 && rawPose.y() < 14.0 &&
                     (wallName == "X=0" || wallName == "Y=0") &&
-                    (currentActivity == AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN || currentStep.contains("GARDEN"))
+                    (currentActivity == AutoActivityKind.INTAKE_GARDEN_POLLEN || currentStep.contains("GARDEN"))
                 val isBlueGardenSeat = config.alliance == AllianceColor.BLUE &&
                     rawPose.x() > 130.0 && rawPose.y() > 130.0 &&
                     (wallName == "X=144" || wallName == "Y=144") &&
-                    (currentActivity == AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN || currentStep.contains("GARDEN"))
+                    (currentActivity == AutoActivityKind.INTAKE_GARDEN_POLLEN || currentStep.contains("GARDEN"))
                 val isFlowerScoopSeat = scooperDown &&
                     (currentActivity == AutoActivityKind.SCOOP_FLOWER_POLLEN || currentActivity == AutoActivityKind.SCOOP_RETRACT) &&
                     when (activeFlower) {

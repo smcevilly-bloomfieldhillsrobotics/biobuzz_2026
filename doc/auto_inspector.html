@@ -288,8 +288,8 @@
     <label for="presetSelect" style="font-size:12px;color:var(--muted);">Scenario Preset:</label>
     <select id="presetSelect">
       <option value="flagship3">Flagship 3-Cycle (Red Aud Angled → Garden → Flower 1 → Park)</option>
-      <option value="red4sweep">Red 4-Cycle 14-Ball Sweep (Preload + Garden + Flower 4 + Flower 1 + Park)</option>
-      <option value="blue4sweep">Blue 4-Cycle 14-Ball Sweep (Preload + Garden + Flower 2 + Flower 3 + Park)</option>
+      <option value="red4sweep">Red 4-Cycle 16-Pollen Sweep (4x Preload + Garden + Flower 4 + Flower 1 + Park)</option>
+      <option value="blue4sweep">Blue 4-Cycle 16-Pollen Sweep (4x Preload + Garden + Flower 2 + Flower 3 + Park)</option>
       <option value="blue3">Blue 3-Cycle (Blue Far Angled → Garden → Flower 2 → Park)</option>
       <option value="tipswap_red">Match-Reset Hive Tip-Swap (Red Far Start → Auto C1 Reroute!)</option>
       <option value="c2missing">Forced C2 Tag Missing → Opposite-Side Recovery</option>
@@ -331,18 +331,18 @@
       <input type="number" id="cfgStartDelay" min="0" max="15" step="1" value="0" />
     </div>
     <div class="form-group">
-      <label>C1 Preload Shoot</label>
+      <label>C1 Preload Shoot (4x Pollen)</label>
       <select id="cfgC1Shoot">
         <option value="ANGLED">ANGLED (Corner Pocket)</option>
         <option value="STRAIGHT">STRAIGHT (Center Tunnel)</option>
       </select>
     </div>
 
-    <div class="section-tag">Cycle 2 (Collect Balls + Score)</div>
+    <div class="section-tag">Cycle 2 (Collect 4x Pollen + Score)</div>
     <div class="form-group">
       <label>C2 Pickup Target</label>
       <select id="cfgC2Target">
-        <option value="GARDEN" selected>GARDEN (Nectar + Pollen)</option>
+        <option value="GARDEN" selected>GARDEN (4x Yellow Pollen)</option>
         <option value="RED_PARK_SIDE">RED_PARK_SIDE (Flower 1 Top)</option>
         <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
         <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
@@ -372,12 +372,12 @@
       </select>
     </div>
 
-    <div class="section-tag">Cycle 3 (Collect Balls + Score)</div>
+    <div class="section-tag">Cycle 3 (Collect 4x Pollen + Score)</div>
     <div class="form-group">
       <label>C3 Pickup Target</label>
       <select id="cfgC3Target">
         <option value="RED_PARK_SIDE" selected>RED_PARK_SIDE (Flower 1 Top)</option>
-        <option value="GARDEN">GARDEN (Nectar + Pollen)</option>
+        <option value="GARDEN">GARDEN (4x Yellow Pollen)</option>
         <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
         <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
         <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
@@ -412,7 +412,7 @@
       <select id="cfgC4Target">
         <option value="NONE" selected>NONE</option>
         <option value="RED_PARK_SIDE">RED_PARK_SIDE (Flower 1 Top)</option>
-        <option value="GARDEN">GARDEN (Nectar + Pollen)</option>
+        <option value="GARDEN">GARDEN (4x Yellow Pollen)</option>
         <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
         <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
         <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
@@ -663,7 +663,7 @@ const ACTIVITY_COLORS = {
   TRAVERSE: "#3b82f6",
   AIM_AND_SHOOT: "#ef4444",
   TAG_RECOVERY_TRAVERSE: "#f97316",
-  INTAKE_GARDEN_NECTAR_POLLEN: "#a855f7",
+  INTAKE_GARDEN_POLLEN: "#a855f7",
   SCOOP_LOWER: "#ca8a04",
   SCOOP_FLOWER_POLLEN: "#eab308",
   SCOOP_RETRACT: "#f59e0b",
@@ -1202,7 +1202,7 @@ function simulateAuto(rawCfg, tagScenario) {
   let scooperDown = false, intakeOn = false, servosOpen = false;
   let targetFw = 0, measuredFw = 0;
   let currentStep = "Initializing", currentActivity = "IDLE", activeFlower = null;
-  let currentBalls = `Preload (Pollen + ${cfg.alliance} Nectar)`;
+  let currentBalls = "Preload (4x Yellow Pollen)";
   let shotAttempts = 0, shotsCompleted = 0, launchLatch = false;
   const ballsScored = [];
   const collisions = [], pathTimeouts = [];
@@ -1211,7 +1211,7 @@ function simulateAuto(rawCfg, tagScenario) {
   const livePose = () => pose(plant.x, plant.y, radToDeg(plant.hRad));
   const setStep = (txt, act, fl = null) => {
     currentStep = txt; currentActivity = act; activeFlower = fl;
-    if (act === "INTAKE_GARDEN_NECTAR_POLLEN") currentBalls = `${cfg.alliance} Nectar + Yellow Pollen (Garden)`;
+    if (act === "INTAKE_GARDEN_POLLEN") currentBalls = `4x Yellow Pollen (${cfg.alliance} Garden)`;
     else if (act === "SCOOP_FLOWER_POLLEN") currentBalls = `4x Yellow Pollen (${fl})`;
     else if (act === "AIM_AND_SHOOT" && txt.includes("Spinning up")) shotAttempts++;
   };
@@ -1375,7 +1375,7 @@ function simulateAuto(rawCfg, tagScenario) {
       routine.push({
         start() {
           gt0 = nowMs;
-          setStep(`C${num}: Intaking ${cfg.alliance} Nectar + Yellow Pollen in Garden (flush wall seat)...`, "INTAKE_GARDEN_NECTAR_POLLEN");
+          setStep(`C${num}: Intaking 4x Yellow Pollen in ${cfg.alliance} Garden (flush wall seat)...`, "INTAKE_GARDEN_POLLEN");
           intakeOn = true;
         },
         execute() {
@@ -1531,9 +1531,9 @@ function simulateAuto(rawCfg, tagScenario) {
     const checkImpact = (wallName, impSpd) => {
       const startOk = elapsedMs <= 250 || currentActivity === "START_DELAY";
       const redGardenOk = cfg.alliance === "RED" && nx < 14 && ny < 14 && (wallName === "X=0" || wallName === "Y=0") &&
-        (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
+        (currentActivity === "INTAKE_GARDEN_POLLEN" || currentStep.includes("GARDEN"));
       const blueGardenOk = cfg.alliance === "BLUE" && nx > 130 && ny > 130 && (wallName === "X=144" || wallName === "Y=144") &&
-        (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
+        (currentActivity === "INTAKE_GARDEN_POLLEN" || currentStep.includes("GARDEN"));
       const flowerSeatOk = scooperDown &&
         (currentActivity === "SCOOP_FLOWER_POLLEN" || currentActivity === "SCOOP_RETRACT") &&
         ((activeFlower === "RED_PARK_SIDE" && wallName === "Y=144" && Math.abs(nx - 46.8) < 3.0) ||
@@ -1810,15 +1810,15 @@ function renderCurrentFrame() {
     ctx.restore();
   }
 
-  // Red & Blue Gardens (x=0..23, y=0..2 and x=121..144, y=142..144) + Balls against corner walls
+  // Red & Blue Gardens (x=0..23, y=0..2 and x=121..144, y=142..144) + 4x Yellow Pollen against corner walls
   ctx.fillStyle = "rgba(239,68,68,0.22)";
   ctx.fillRect(fx(0), fy(3.5), 23 * SCALE, 3.5 * SCALE);
   ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 1.6;
   ctx.strokeRect(fx(0), fy(3.5), 23 * SCALE, 3.5 * SCALE);
   ctx.fillStyle = "#fca5a5"; ctx.font = "bold 10px sans-serif";
   ctx.fillText("RED GARDEN (x=0,y=0)", fx(13.5), fy(5.2));
-  drawBall(2.2, 1.8, 1.35, "#ef4444"); drawBall(6.2, 1.8, 1.35, "#facc15");
-  drawBall(10.2, 1.8, 1.35, "#ef4444"); drawBall(14.2, 1.8, 1.35, "#facc15");
+  drawBall(2.2, 1.8, 1.35, "#facc15"); drawBall(6.2, 1.8, 1.35, "#facc15");
+  drawBall(10.2, 1.8, 1.35, "#facc15"); drawBall(14.2, 1.8, 1.35, "#facc15");
 
   ctx.fillStyle = "rgba(56,189,248,0.22)";
   ctx.fillRect(fx(121), fy(144), 23 * SCALE, 3.5 * SCALE);
@@ -1826,8 +1826,8 @@ function renderCurrentFrame() {
   ctx.strokeRect(fx(121), fy(144), 23 * SCALE, 3.5 * SCALE);
   ctx.fillStyle = "#7dd3fc";
   ctx.fillText("BLUE GARDEN (x=144,y=144)", fx(130.5), fy(138.2));
-  drawBall(141.8, 142.2, 1.35, "#38bdf8"); drawBall(137.8, 142.2, 1.35, "#facc15");
-  drawBall(133.8, 142.2, 1.35, "#38bdf8"); drawBall(129.8, 142.2, 1.35, "#facc15");
+  drawBall(141.8, 142.2, 1.35, "#facc15"); drawBall(137.8, 142.2, 1.35, "#facc15");
+  drawBall(133.8, 142.2, 1.35, "#facc15"); drawBall(129.8, 142.2, 1.35, "#facc15");
 
   // Park Zones (Half-Tile Horizontally: Red X=0..12, Y=96..120 | Blue X=132..144, Y=24..48)
   ctx.fillStyle = "rgba(239,68,68,0.14)";
@@ -1963,7 +1963,7 @@ function renderCurrentFrame() {
 
   // Center dot + carried ball indicator
   drawBall(f.x, f.y, f.balls.includes("Empty") ? 1.0 : 1.8,
-    f.balls.includes("Empty") ? "#475569" : (f.balls.includes("4x Yellow") ? "#facc15" : "#fb923c"));
+    f.balls.includes("Empty") ? "#475569" : "#facc15");
 
   // Outer Field Perimeter Wall
   ctx.strokeStyle = "#94a3b8";

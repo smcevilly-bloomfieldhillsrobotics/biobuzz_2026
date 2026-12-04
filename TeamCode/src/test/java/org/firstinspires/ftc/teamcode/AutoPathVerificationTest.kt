@@ -162,7 +162,7 @@ class AutoPathVerificationTest {
         }
 
         // -------------------------------------------------------------------------------------
-        // 4. Full 4-Cycle (14-Ball Field Sweep: Preload + Garden + Both Alliance Flowers + Park)
+        // 4. Full 4-Cycle (16-Pollen Field Sweep: 4x Preload + 4x Garden + Both Alliance Flowers + Park)
         //    Verifies that fast 4-cycle routes complete all 4 shots BEFORE the 26.50s cutoff,
         //    and that slower 4-cycle routes still respect the unchanged <= 26.50s park cutoff!
         // -------------------------------------------------------------------------------------
@@ -256,7 +256,7 @@ class AutoPathVerificationTest {
         // Blue: center (135.25, 135.50) -> perimeter hits x=144.00 and y=144.00
         val unseatedGardenRuns = allResults.filter { res ->
             val completedGardenSpans = res.activityTimeline.filter {
-                it.activity == AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN && (it.endSec - it.startSec) >= 1.5
+                it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN && (it.endSec - it.startSec) >= 1.5
             }
             completedGardenSpans.any { sp ->
                 if (res.config.alliance == AllianceColor.RED) {
@@ -300,7 +300,7 @@ class AutoPathVerificationTest {
         println(
             String.format(
                 Locale.US,
-                "4-Cycle (14-Ball) Sweep Matrix -> %d/%d fired all 4 shots (%d with full feed before <=26.5s cutoff; Finish range: %.2fs - %.2fs)",
+                "4-Cycle (16-Pollen) Sweep Matrix -> %d/%d fired all 4 shots (%d with full feed before <=26.5s cutoff; Finish range: %.2fs - %.2fs)",
                 fullFourShotRuns.size,
                 fourCycleResults.size,
                 nonPreemptedFourShotRuns.size,
@@ -376,7 +376,7 @@ class AutoPathVerificationTest {
         val projectRoot = if (File("doc").exists()) File(".") else File("..")
         val docDir = File(projectRoot, "doc").apply { mkdirs() }
 
-        // Flagship Red & Blue 4-Cycle (14-Ball) Full Field Sweep simulations
+        // Flagship Red & Blue 4-Cycle (16-Pollen) Full Field Sweep simulations
         val redSweepCfg = AutoConfig(
             alliance = AllianceColor.RED,
             startSide = StartSide.AUDIENCE,
@@ -414,7 +414,7 @@ class AutoPathVerificationTest {
             frameSampleEveryMs = 50L
         )
 
-        // 1. Export detailed 50ms pose-over-time + activity CSV for the flagship 4-Cycle 14-Ball Sweep!
+        // 1. Export detailed 50ms pose-over-time + activity CSV for the flagship 4-Cycle 16-Pollen Sweep!
         val detailed = redSweepSim
 
         val csvFile = File(docDir, "auto_pose_activity_trace.csv")
@@ -483,7 +483,7 @@ class AutoPathVerificationTest {
             out.write(
                 String.format(
                     Locale.US,
-                    "- **4-Cycle (14-Ball Sweep) + Park Finish Time Range**: `%.2fs` – `%.2fs` (avg `%.2fs`, `%d/%d` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)\n",
+                    "- **4-Cycle (16-Pollen Sweep) + Park Finish Time Range**: `%.2fs` – `%.2fs` (avg `%.2fs`, `%d/%d` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)\n",
                     fourCycleResults.minOfOrNull { it.completionTimeSec } ?: 0.0,
                     fourCycleResults.maxOfOrNull { it.completionTimeSec } ?: 0.0,
                     fourCycleResults.map { it.completionTimeSec }.average(),
@@ -506,7 +506,7 @@ class AutoPathVerificationTest {
                 )
             )
 
-            out.write("## Flagship 4-Cycle 14-Ball Sweep Timeline (`${detailed.configId}`)\n\n")
+            out.write("## Flagship 4-Cycle 16-Pollen Sweep Timeline (`${detailed.configId}`)\n\n")
             out.write("| Time Window | Activity | Start Pose `(X, Y, H°)` | End Pose `(X, Y, H°)` | Dist (`in`) | Min Clear (`in`) | Step Detail |\n")
             out.write("|---|---|---|---|---|---|---|\n")
             for (s in detailed.activityTimeline) {

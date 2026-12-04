@@ -7,18 +7,18 @@
 - **30.0s Match Completion & Clean Park Rate**: `100.0%` (`1368 / 1368`)
 - **2-Cycle + Park Finish Time Range**: `9.50s` – `18.40s` (avg `14.16s`)
 - **3-Cycle + Park Finish Time Range**: `20.24s` – `27.60s` (avg `24.70s`, `218/224` complete all 3 shots before 26.5s cutoff)
-- **4-Cycle (14-Ball Sweep) + Park Finish Time Range**: `27.36s` – `29.22s` (avg `28.32s`, `42/96` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)
+- **4-Cycle (16-Pollen Sweep) + Park Finish Time Range**: `27.36s` – `29.22s` (avg `28.32s`, `42/96` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)
 - **26.5s Emergency Cutoff Stress Runs**: `148` tested (all preempted cleanly and parked before `30.0s`)
 - **Half-Tile Park Zone (`12" x 24"`) Footprint**: Avg `6.87 sq in` (`2.4%` of park), `0` opposite-half intrusions, min `18"x18"` opposite-side partner clearance `2.46"`
 
-## Flagship 4-Cycle 14-Ball Sweep Timeline (`RED_AUDIENCE_C1_ANGLED__C2_GARDEN_CORRIDOR_AUDIENCE_ANGLED__C3_RED_GARDEN_SIDE_CORRIDOR_AUDIENCE_ANGLED__C4_RED_PARK_SIDE_CORRIDOR_FAR_SIDE_ANGLED__PK_TOP_HALF_CORRIDOR`)
+## Flagship 4-Cycle 16-Pollen Sweep Timeline (`RED_AUDIENCE_C1_ANGLED__C2_GARDEN_CORRIDOR_AUDIENCE_ANGLED__C3_RED_GARDEN_SIDE_CORRIDOR_AUDIENCE_ANGLED__C4_RED_PARK_SIDE_CORRIDOR_FAR_SIDE_ANGLED__PK_TOP_HALF_CORRIDOR`)
 
 | Time Window | Activity | Start Pose `(X, Y, H°)` | End Pose `(X, Y, H°)` | Dist (`in`) | Min Clear (`in`) | Step Detail |
 |---|---|---|---|---|---|---|
 | `0.00s - 1.22s` | `TRAVERSE` | `(32.8, 8.5, 90°)` | `(32.8, 23.9, 58°)` | `16.3"` | `0.09"` | C1: Moving off wall to ANGLED Shoot Pos... |
 | `1.22s - 2.23s` | `AIM_AND_SHOOT` | `(32.8, 23.9, 58°)` | `(32.8, 23.9, 57°)` | `0.0"` | `12.05"` | C1 (Preload): Spinning up & checking AprilTag... |
-| `2.23s - 4.81s` | `TRAVERSE` | `(32.8, 23.9, 57°)` | `(8.8, 8.6, 270°)` | `42.0"` | `0.00"` | C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))... |
-| `4.81s - 6.82s` | `INTAKE_GARDEN_NECTAR_POLLEN` | `(8.8, 8.6, 270°)` | `(8.8, 8.5, 270°)` | `0.1"` | `-0.00"` | C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)... |
+| `2.23s - 4.81s` | `TRAVERSE` | `(32.8, 23.9, 57°)` | `(8.8, 8.6, 270°)` | `42.0"` | `0.00"` | C2: Traversing via CORRIDOR to GARDEN (4x Yellow Pollen (RED Garden))... |
+| `4.81s - 6.82s` | `INTAKE_GARDEN_POLLEN` | `(8.8, 8.6, 270°)` | `(8.8, 8.5, 270°)` | `0.1"` | `-0.00"` | C2: Intaking 4x Yellow Pollen in RED Garden (flush wall seat)... |
 | `6.82s - 9.40s` | `TRAVERSE` | `(8.8, 8.5, 270°)` | `(32.7, 23.9, 53°)` | `42.2"` | `0.00"` | C2: Returning via CORRIDOR to AUDIENCE ANGLED Shoot... |
 | `9.40s - 10.66s` | `AIM_AND_SHOOT` | `(32.7, 23.9, 53°)` | `(32.7, 23.9, 54°)` | `0.0"` | `11.87"` | C2: Spinning up & checking AprilTag... |
 | `10.66s - 12.50s` | `TRAVERSE` | `(32.7, 23.9, 54°)` | `(26.6, 46.9, 177°)` | `30.5"` | `8.21"` | C3: Traversing via CORRIDOR to RED_GARDEN_SIDE (4x Yellow Pollen (Flower 4 Left))... |
@@ -39,7 +39,7 @@
 | `28.52s - 28.52s` | `PARKED` | `(18.7, 126.0, 90°)` | `(18.1, 126.0, 90°)` | `0.6"` | `9.28"` | Autonomous Complete & Parked (TOP_HALF)! |
 
 ### Scoring Events
-- Shot #1 @ 1.47s (AUDIENCE, 1448 RPM): Preload (Pollen + RED Nectar)
-- Shot #2 @ 9.65s (AUDIENCE, 1450 RPM): Collecting RED Nectar + Yellow Pollen (Garden)
+- Shot #1 @ 1.47s (AUDIENCE, 1448 RPM): Preload (4x Yellow Pollen)
+- Shot #2 @ 9.65s (AUDIENCE, 1450 RPM): Collecting 4x Yellow Pollen (RED Garden)
 - Shot #3 @ 17.03s (AUDIENCE, 1450 RPM): Collecting 4x Yellow Pollen (RED_GARDEN_SIDE)
 - Shot #4 @ 24.91s (FAR_SIDE, 1450 RPM): Collecting 4x Yellow Pollen (RED_PARK_SIDE)

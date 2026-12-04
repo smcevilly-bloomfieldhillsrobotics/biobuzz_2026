@@ -487,12 +487,18 @@ object AutoManualPdfGenerator {
         val farLbl = "FAR SIDE WALL (Y = 144\")"
         g.drawString(farLbl, boxX + (boxSize - wallFont.stringWidth(farLbl)) / 2, boxY + 23, wallFont, Rgb(251, 191, 36))
 
-        // Gardens: Red (0..24, 0..24) & Blue (120..144, 120..144)
+        // Gardens: Red (0..24, 0..24) & Blue (120..144, 120..144) — each holds 4x Yellow Pollen
         g.fillRect(fx(0.0), fy(24.0), fx(24.0) - fx(0.0), fy(0.0) - fy(24.0), C_RED.withAlpha(55))
         g.strokeRect(fx(0.0), fy(24.0), fx(24.0) - fx(0.0), fy(0.0) - fy(24.0), C_RED, 2.2)
+        for (bx in listOf(3.0, 7.5, 12.0, 16.5)) {
+            g.fillCircle(fx(bx), fy(2.5), 5.0, Rgb(250, 204, 21))
+        }
 
         g.fillRect(fx(120.0), fy(144.0), fx(144.0) - fx(120.0), fy(120.0) - fy(144.0), C_BLUE.withAlpha(55))
         g.strokeRect(fx(120.0), fy(144.0), fx(144.0) - fx(120.0), fy(120.0) - fy(144.0), C_BLUE, 2.2)
+        for (bx in listOf(127.5, 132.0, 136.5, 141.0)) {
+            g.fillCircle(fx(bx), fy(141.5), 5.0, Rgb(250, 204, 21))
+        }
 
         // Half-Tile Park Zones: Red [0..12, 96..120], Blue [132..144, 24..48]
         val rp = BioBuzzFieldGeometry.RED_PARK_ZONE
@@ -585,19 +591,19 @@ object AutoManualPdfGenerator {
         val g = newPageCanvas(
             1, 7,
             "BIOBUZZ UNIVERSAL AUTONOMOUS MANUAL",
-            "OpMode Selection • Auto-to-TeleOp Transition • 4-Cycle (14-Ball) Architecture • Pit Checklist"
+            "OpMode Selection • Auto-to-TeleOp Transition • 4-Cycle (16-Pollen) Architecture • Pit Checklist"
         )
         var y = 160
         val fullW = PAGE_W - 2 * MARGIN
 
         drawCard(g, MARGIN, y, fullW, 180, accent = C_GREEN, bg = Rgb(240, 253, 244))
-        g.drawString("Competition-Ready 1 to 4 Cycle Autonomous (14 Total Balls + Guaranteed Half-Tile Park)", MARGIN + 28, y + 40, fontSans(true, 25), C_NAVY)
+        g.drawString("Competition-Ready 1 to 4 Cycle Autonomous (16 Total Pollen + Guaranteed Half-Tile Park)", MARGIN + 28, y + 40, fontSans(true, 25), C_NAVY)
         val c4ShotDoneSec = fourCycle.redSweep.activityTimeline
             .lastOrNull { it.activity == AutoActivityKind.AIM_AND_SHOOT }?.endSec ?: 25.91
         drawWrappedText(
             g,
-            "Every alliance has 4 autonomous scoring loads on the field: C1 Preload (2 balls) + Alliance Garden (4 balls) + " +
-                "Alliance Flower A (4 Yellow Pollen) + Alliance Flower B (4 Yellow Pollen) = 14 balls. With flywheel pre-spin and fast " +
+            "Every alliance has 4 autonomous scoring loads on the field: C1 Preload (4x Yellow Pollen) + Alliance Garden (4x Yellow Pollen) + " +
+                "Alliance Flower A (4x Yellow Pollen) + Alliance Flower B (4x Yellow Pollen) = 16 Yellow Pollen. With flywheel pre-spin and fast " +
                 "+3.0\" wall-seated scooping, our 4-cycle sweep finishes all 4 shots at ${String.format(Locale.US, "%.2fs", c4ShotDoneSec)} " +
                 "(ahead of the unchanged <= 26.50s park cutoff!) and settles parked at ${String.format(Locale.US, "%.2fs", fourCycle.redSweep.completionTimeSec)}. " +
                 "Closed-loop physics verified across $totalVerifiedRuns trajectories with 0 collisions and 100% timely parking.",
@@ -652,8 +658,8 @@ object AutoManualPdfGenerator {
         g.drawString("30.0s Autonomous Execution Architecture", rx + 26, y + 38, fontSans(true, 22), C_NAVY)
         val phases = listOf(
             "0.0s – Delay" to "Optional 0–15s partner clearance delay (flywheels idle, brakes engaged).",
-            "Cycle 1 (Preload)" to "Pre-spins flywheels while pulling straight off wall; checks upright AprilTag & fires 2 preloads.",
-            "Cycles 2, 3 & 4" to "Each active cycle collects Garden (4) or Flower (4 Yellow Pollen), pre-spins on return, & shoots.",
+            "Cycle 1 (Preload)" to "Pre-spins flywheels while pulling straight off wall; checks upright AprilTag & fires 4x Yellow Pollen preloads.",
+            "Cycles 2, 3 & 4" to "Each active cycle collects Garden (4x Yellow Pollen) or Flower (4x Yellow Pollen), pre-spins on return, & shoots.",
             "<= 26.5s Park Cutoff" to "Unchanged dynamic cutoff min(26.5s, 30.0s - reserve) preempts late cycles & parks safely before 30.0s!"
         )
         var py = y + 74
@@ -668,7 +674,7 @@ object AutoManualPdfGenerator {
 
         val steps = listOf(
             "1. Battery & Pods: Verify fresh >= 13.0V battery; GoBILDA Pinpoint dead-wheel pods clean and sprung firmly on tiles.",
-            "2. Preload Balls: Load up to 2 Preload balls (1 Yellow Pollen + 1 Alliance Nectar); confirm front scooper is physically UP.",
+            "2. Preload Pollen: Load all 4 Yellow Pollen preloads; confirm front scooper is physically UP.",
             "3. Select Alliance OpMode: Choose Universal Auto - RED ALLIANCE or Universal Auto - BLUE ALLIANCE on the Driver Station.",
             "4. Press INIT & Configure Menu: Use Gamepad 1 D-Pad Up/Down & Left/Right to set Start Side, C1–C4, and Park Half (auto-saved).",
             "5. Align Robot Physically to Exact Seam: Place rear bumper FLUSH against starting wall (Y=0\" or Y=144\") and side bumper on the exact tile seam shown in Start Position: telemetry (Pages 3–4). Pinpoint zeroes continuously throughout INIT!",
@@ -990,7 +996,7 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, y, rightW, 402, accent = C_AMBER)
         g.drawString("Flush Wall-Seated Pickup Mechanics", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val mechText = listOf(
-            "• Corner Gardens (2.0s Dwell): Robot enters via 1.0\" off-wall alignment so side bumpers never scrape, then seats FLUSH against both corner walls (+0.16 fwd, -0.16 str) at (8.75, 8.50, 270°) (Red) or (135.25, 135.50, 90°) (Blue) to collect Nectar + Pollen.",
+            "• Corner Gardens (2.0s Dwell): Robot enters via 1.0\" off-wall alignment so side bumpers never scrape, then seats FLUSH against both corner walls (+0.16 fwd, -0.16 str) at (8.75, 8.50, 270°) (Red) or (135.25, 135.50, 90°) (Blue) to collect 4x Yellow Pollen.",
             "• Perimeter Flowers (+3.0\" Scoop): Robot stages on the highway (>12\" clearance), lowers the +3.0\" front scoop (200ms, 0.55× speed), advances 15.0\" straight to 11.50\" from the wall (132.50\"/11.50\") so the scoop reaches through the Flower's 3.57\" floor gap FLUSH (0.00\") against the wall (900ms dwell at +0.16 fwd), then backs out 15.0\" (0.70× speed) BEFORE raising!"
         )
         var my = y + 68
@@ -1016,10 +1022,10 @@ object AutoManualPdfGenerator {
         y += 32
 
         val targetRows = listOf(
-            listOf("GARDEN (Red)", "RED", "(26.5\", 26.5\", 270°)", "(8.75\", 8.50\", 270°)", "2x Red Nectar + 2x Yellow Pollen (Flush X=0, Y=0)"),
+            listOf("GARDEN (Red)", "RED", "(26.5\", 26.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Flush X=0, Y=0)"),
             listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(26.5\", 47.0\", 180°)", "(11.50\", 47.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+3.0\" scoop flush X=0)"),
             listOf("RED_PARK_SIDE (Flower 1)", "RED", "(46.8\", 117.5\", 90°)", "(46.8\", 132.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+3.0\" scoop flush Y=144)"),
-            listOf("GARDEN (Blue)", "BLUE", "(117.5\", 117.5\", 90°)", "(135.25\", 135.50\", 90°)", "2x Blue Nectar + 2x Yellow Pollen (Flush X=144, Y=144)"),
+            listOf("GARDEN (Blue)", "BLUE", "(117.5\", 117.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Flush X=144, Y=144)"),
             listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(117.5\", 94.8\", 0°)", "(132.50\", 94.8\", 0°)", "4x Yellow Pollen — Right Wall Flower (+3.0\" scoop flush X=144)"),
             listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(94.5\", 26.5\", 270°)", "(94.5\", 11.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+3.0\" scoop flush Y=0)")
         )
@@ -1029,7 +1035,7 @@ object AutoManualPdfGenerator {
             x = MARGIN,
             y = y,
             colWidths = intArrayOf(300, 95, 235, 245, 519),
-            headers = listOf("Menu Target Name", "Alliance", "Staging Pose", "Seated Pickup Pose", "Balls Collected & Wall Contact"),
+            headers = listOf("Menu Target Name", "Alliance", "Staging Pose", "Seated Pickup Pose", "Pollen Collected & Wall Contact"),
             rows = targetRows,
             rowHeight = 46,
             bodyFontSize = 15,
@@ -1150,7 +1156,7 @@ object AutoManualPdfGenerator {
     private fun renderPage7FourCyclePlaybook(fourCycle: FourCycleSummary): PdfCanvas {
         val g = newPageCanvas(
             7, 7,
-            "4-CYCLE (14-BALL) TIMING & MATCH PLAYBOOK",
+            "4-CYCLE (16-POLLEN) TIMING & MATCH PLAYBOOK",
             "Closed-Loop 4th Cycle Trajectory • Split Timings Under 26.50s Park Cutoff • Ready-to-Dial Match Presets"
         )
         var y = 158
@@ -1192,7 +1198,7 @@ object AutoManualPdfGenerator {
 
         val rx = MARGIN + mapSize + 26
         drawCard(g, rx, y, rightW, mapSize, accent = C_GREEN)
-        g.drawString("4-Cycle 14-Ball Timing Assessment", rx + 24, y + 38, fontSans(true, 22), C_NAVY)
+        g.drawString("4-Cycle 16-Pollen Timing Assessment", rx + 24, y + 38, fontSans(true, 22), C_NAVY)
 
         var ry = drawWrappedText(
             g,
@@ -1202,7 +1208,7 @@ object AutoManualPdfGenerator {
 
         ry = drawWrappedText(
             g,
-            "Flagship Red 4-Cycle Sweep Splits (${String.format(Locale.US, "%.2fs", redRes.completionTimeSec)} total, ${redRes.shotsCompleted}/4 shots):",
+            "Flagship Red 4-Cycle Sweep Splits (${String.format(Locale.US, "%.2fs", redRes.completionTimeSec)} total, ${redRes.shotsCompleted}/4 shots = 16 Pollen):",
             rx + 24, ry, rightW - 44, 24, fontSans(true, 17), C_NAVY
         ) + 6
 
@@ -1224,7 +1230,7 @@ object AutoManualPdfGenerator {
 
         val safetyNotes = listOf(
             "• Matrix Coverage: Verified ${fourCycle.totalFourCycleRuns} 4-cycle sweep variants (${fourCycle.fullFourShotCount}/${fourCycle.totalFourCycleRuns} fire all 4 shots before cutoff; ${String.format(Locale.US, "%.2fs–%.2fs", fourCycle.minFinishSec, fourCycle.maxFinishSec)} total time; 100% parked before 30.0s).",
-            "• Optimal 4-Cycle Order: Score C1 Preload -> C2 GARDEN -> C3 Near-Side Flower (RED_GARDEN_SIDE / BLUE_GARDEN_SIDE) -> C4 Far-Side Flower (RED_PARK_SIDE / BLUE_PARK_SIDE) -> Shoot on Park Side -> 1.7s slide into adjacent Half-Tile Park!",
+            "• Optimal 4-Cycle Order: Score C1 Preload (4x Pollen) -> C2 GARDEN (4x Pollen) -> C3 Near-Side Flower (4x Pollen) -> C4 Far-Side Flower (4x Pollen) -> Shoot on Park Side -> 1.7s slide into adjacent Half-Tile Park!",
             "• Built-In Safety Net: EMERGENCY_PARK_CUTOFF_MS = 26_500L and estimateSafeParkTimeMs remain 100% intact. If a start delay or opposite-side tag reroute pushes C4 past ~25–26.5s, the supervisor safely backs out of any flower and parks on time!"
         )
         for (sn in safetyNotes) {
@@ -1237,7 +1243,7 @@ object AutoManualPdfGenerator {
 
         val presetRows = listOf(
             listOf(
-                "RED 4-Cycle Full Sweep (14 Balls)",
+                "RED 4-Cycle Full Sweep (16 Pollen)",
                 "AUD • 0s • ANGLED",
                 "C2: GARDEN (CORR, AUD, ANG)",
                 "C3: RED_GDN_SIDE (CORR, AUD, ANG)",
@@ -1245,7 +1251,7 @@ object AutoManualPdfGenerator {
                 "TOP_HALF (CORR) • ~${String.format(Locale.US, "%.1fs", redRes.completionTimeSec)}"
             ),
             listOf(
-                "BLUE 4-Cycle Full Sweep (14 Balls)",
+                "BLUE 4-Cycle Full Sweep (16 Pollen)",
                 "FAR • 0s • ANGLED",
                 "C2: GARDEN (CORR, FAR, ANG)",
                 "C3: BLUE_GDN_SIDE (CORR, FAR, ANG)",
@@ -1253,7 +1259,7 @@ object AutoManualPdfGenerator {
                 "BOTTOM_HALF (CORR) • ~${String.format(Locale.US, "%.1fs", blueRes.completionTimeSec)}"
             ),
             listOf(
-                "Standard 3-Cycle Safe (10 Balls)",
+                "Standard 3-Cycle Safe (12 Pollen)",
                 "AUD/FAR • 0s • ANG",
                 "C2: GARDEN (CORR, Same, STR)",
                 "C3: PARK_SIDE Flw (CNTR, Opp, STR)",
@@ -1261,7 +1267,7 @@ object AutoManualPdfGenerator {
                 "BOTTOM/TOP • ~21.8s–24.2s"
             ),
             listOf(
-                "Outer-Lane Partner Safe (10 Balls)",
+                "Outer-Lane Partner Safe (12 Pollen)",
                 "AUD/FAR • 0s • ANG",
                 "C2: GARDEN (CORR, Same, ANG)",
                 "C3: GDN_SIDE Flw (CORR, Same, ANG)",
@@ -1269,7 +1275,7 @@ object AutoManualPdfGenerator {
                 "BOTTOM/TOP (CORR) • ~18.5s"
             ),
             listOf(
-                "Partner Delay 2-Cycle (6 Balls)",
+                "Partner Delay 2-Cycle (8 Pollen)",
                 "Any • 5–10s • STR",
                 "C2: GARDEN (CORR, Same, STR)",
                 "C3: NONE",

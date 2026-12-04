@@ -17,7 +17,7 @@ enum class AutoActivityKind {
     TRAVERSE,
     AIM_AND_SHOOT,
     TAG_RECOVERY_TRAVERSE,
-    INTAKE_GARDEN_NECTAR_POLLEN,
+    INTAKE_GARDEN_POLLEN,
     SCOOP_LOWER,
     SCOOP_FLOWER_POLLEN,
     SCOOP_RETRACT,
@@ -70,7 +70,7 @@ object UniversalAutoProgram {
 
     fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
         PickupTarget.NONE -> "None"
-        PickupTarget.GARDEN -> "${alliance.name} Nectar + Yellow Pollen (Garden)"
+        PickupTarget.GARDEN -> "4x Yellow Pollen (${alliance.name} Garden)"
         PickupTarget.RED_PARK_SIDE -> "4x Yellow Pollen (Flower 1 Top)"
         PickupTarget.BLUE_GARDEN_SIDE -> "4x Yellow Pollen (Flower 2 Right)"
         PickupTarget.BLUE_PARK_SIDE -> "4x Yellow Pollen (Flower 3 Bottom)"
@@ -222,7 +222,7 @@ object UniversalAutoProgram {
             routine.add(delay(config.startDelay * 1000L, clock))
         }
 
-        // 2. Cycle 1 (Preload: Pollen + Alliance Nectar) — pre-spin flywheels during off-wall move!
+        // 2. Cycle 1 (Preload: 4x Yellow Pollen) — pre-spin flywheels during off-wall move!
         routine.add(instant { hooks.preSpinFlywheels() })
         val c1Start = AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
         val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.c1Shoot, config.startSide)
@@ -263,7 +263,7 @@ object UniversalAutoProgram {
                 }
             )
 
-            // 3b. Ball Collection (Garden Nectar/Pollen flush against corner walls vs. Perimeter Flower Yellow Pollen)
+            // 3b. Ball Collection (Garden 4x Yellow Pollen flush against corner walls vs. Perimeter Flower 4x Yellow Pollen)
             if (cycleConfig.target == PickupTarget.GARDEN) {
                 val targetCornerHeadingRad = if (config.alliance == AllianceColor.BLUE) {
                     Math.toRadians(90.0)
@@ -276,8 +276,8 @@ object UniversalAutoProgram {
                     override fun start() {
                         intakeStartMs = clock()
                         hooks.setStep(
-                            "C$cycleNum: Intaking Nectar + Pollen in ${config.alliance.name} Garden (flush wall seat)...",
-                            AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN
+                            "C$cycleNum: Intaking 4x Yellow Pollen in ${config.alliance.name} Garden (flush wall seat)...",
+                            AutoActivityKind.INTAKE_GARDEN_POLLEN
                         )
                         hooks.setIntakeForward()
                     }
