@@ -55,11 +55,21 @@ object AutoRoutePlanner {
     val FLOWER_4_APPROACH: Pose = poseFactory.of(WEST_CORRIDOR_X, 47.0, 180.0)    // RED_GARDEN_SIDE (Left Wall X=0)
     val FLOWER_4_SCOOP: Pose = poseFactory.of(11.50, 47.0, 180.0)
 
-    // Park Poses (Tile 25 Left Wall for Red, Tile 12 Right Wall for Blue)
-    val RED_PARK_BOTTOM: Pose = poseFactory.of(14.75, 102.0, 90.0)
-    val RED_PARK_TOP: Pose = poseFactory.of(14.75, 114.0, 90.0)
-    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(129.25, 30.0, 270.0)
-    val BLUE_PARK_TOP: Pose = poseFactory.of(129.25, 42.0, 270.0)
+    const val RED_PARK_BYPASS_X = BioBuzzFieldGeometry.RED_PARK_BYPASS_X
+    const val BLUE_PARK_BYPASS_X = BioBuzzFieldGeometry.BLUE_PARK_BYPASS_X
+
+    // Park Poses:
+    // Red Park is ONLY the left horizontal half of Tile 25: X in [0.0, 12.0], Y in [96.0, 120.0].
+    // Blue Park is ONLY the right horizontal half of Tile 12: X in [132.0, 144.0], Y in [24.0, 48.0].
+    // With a 17.5" wide (half = 8.75") x 17.0" long (half = 8.50") chassis, each pose places ONLY a
+    // ~2.25"-2.60" (X) x 2.50" (Y) corner of the robot inside the chosen outer corner of the park zone:
+    // - Guarantees the robot always settles inside the park despite real-world odometry tolerance
+    // - Leaves 21.5" of the 24.0" park height (and ~9.4"-9.75" of its 12.0" width) completely untouched
+    //   so an alliance partner parked on the opposite side (TOP_HALF vs BOTTOM_HALF) is never contacted.
+    val RED_PARK_BOTTOM: Pose = poseFactory.of(18.50, 90.00, 90.0)    // X=[9.75..27.25], Y=[81.50..98.50] -> corner in [0..12, 96..120]
+    val RED_PARK_TOP: Pose = poseFactory.of(18.50, 126.00, 90.0)      // X=[9.75..27.25], Y=[117.50..134.50] -> corner in [0..12, 96..120]
+    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(125.50, 18.00, 270.0) // X=[116.75..134.25], Y=[9.50..26.50] -> corner in [132..144, 24..48]
+    val BLUE_PARK_TOP: Pose = poseFactory.of(125.50, 54.00, 270.0)    // X=[116.75..134.25], Y=[45.50..62.50] -> corner in [132..144, 24..48]
 
     fun getRouteX(alliance: AllianceColor, route: TraverseRoute): Double {
         if (route == TraverseRoute.CENTER) return CENTER_TUNNEL_X
@@ -252,9 +262,53 @@ object AutoRoutePlanner {
         return buildWaypointPaths(waypoints)
     }
 
+    private fun buildParkWaypoints(
+        fromPose: Pose,
+        alliance: AllianceColor,
+        parkTarget: ParkTarget,
+        parkRoute: TraverseRoute
+    ): List<Pose> {
+        if (parkTarget == ParkTarget.NONE) return emptyList()
+        val parkPose = getParkPose(alliance, parkTarget)
+        val parkBypassX = if (alliance == AllianceColor.BLUE) BLUE_PARK_BYPASS_X else RED_PARK_BYPASS_X
+        val parkOrthoDeg = normalizeDeg360(Math.toDegrees(parkPose.heading()))
+        val stagingY = parkPose.y().coerceIn(SOUTH_CROSSWALK_Y, NORTH_CROSSWALK_Y)
+        val parkStaging = poseFactory.of(parkBypassX, stagingY, parkOrthoDeg)
+
+        val waypoints = buildHighwayTransitWaypoints(
+            fromPose = fromPose,
+            destStaging = parkStaging,
+            alliance = alliance,
+            route = parkRoute,
+            corridorXOverride = parkBypassX
+        )
+
+        // Step vertically along the wide park-bypass lane (X=31.5 / X=112.5) to exact park Y first
+        // (merging into a single straightaway if already traveling collinearly along parkBypassX),
+        // then slide horizontally into the outer corner of the chosen park half!
+        if (abs(parkPose.y() - stagingY) > 0.25) {
+            val prev = if (waypoints.size >= 2) waypoints[waypoints.size - 2] else null
+            val last = waypoints.last()
+            val sameVerticalCollinear = prev != null &&
+                abs(prev.x() - parkBypassX) < 0.2 &&
+                abs(last.x() - parkBypassX) < 0.2 &&
+                (last.y() - prev.y()) * (parkPose.y() - last.y()) > 0.0 &&
+                abs(normalizeDegDelta(Math.toDegrees(last.heading()) - parkOrthoDeg)) < 0.5
+            if (sameVerticalCollinear) {
+                waypoints[waypoints.lastIndex] = poseFactory.of(parkBypassX, parkPose.y(), parkOrthoDeg)
+            } else {
+                waypoints.add(poseFactory.of(parkBypassX, parkPose.y(), parkOrthoDeg))
+            }
+        }
+        waypoints.add(parkPose)
+        return waypoints
+    }
+
     /**
      * Plans an obstacle-safe Endgame or 26.5s Emergency Preemption Park path from ANY live pose
      * on the 144" x 144" field (including mid-tunnel, mid-corridor, Garden corner, or Flower scoop).
+     * Bypasses any partner robot parked on the opposite half along X=31.5" (Red) / X=112.5" (Blue)
+     * before sliding horizontally into the outer corner of the selected half.
      */
     fun planSafePark(
         fromPose: Pose,
@@ -262,14 +316,7 @@ object AutoRoutePlanner {
         parkTarget: ParkTarget,
         parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
     ): List<Path> {
-        if (parkTarget == ParkTarget.NONE) return emptyList()
-        val parkPose = getParkPose(alliance, parkTarget)
-        val parkCorridorX = if (alliance == AllianceColor.BLUE) EAST_CORRIDOR_X else WEST_CORRIDOR_X
-        val parkOrthoDeg = Math.toDegrees(parkPose.heading())
-        val parkStaging = poseFactory.of(parkCorridorX, parkPose.y(), parkOrthoDeg)
-
-        val waypoints = buildHighwayTransitWaypoints(fromPose, parkStaging, alliance, parkRoute)
-        waypoints.add(parkPose)
+        val waypoints = buildParkWaypoints(fromPose, alliance, parkTarget, parkRoute)
         return buildWaypointPaths(waypoints)
     }
 
@@ -286,10 +333,7 @@ object AutoRoutePlanner {
         scooperDown: Boolean = false
     ): Long {
         if (parkTarget == ParkTarget.NONE) return 0L
-        val parkPose = getParkPose(alliance, parkTarget)
-        val parkCorridorX = if (alliance == AllianceColor.BLUE) EAST_CORRIDOR_X else WEST_CORRIDOR_X
-        val parkStaging = poseFactory.of(parkCorridorX, parkPose.y(), Math.toDegrees(parkPose.heading()))
-        val wps = buildHighwayTransitWaypoints(fromPose, parkStaging, alliance, parkRoute) + parkPose
+        val wps = buildParkWaypoints(fromPose, alliance, parkTarget, parkRoute)
 
         var dist = 0.0
         var segments = 0
@@ -301,7 +345,7 @@ object AutoRoutePlanner {
             }
         }
         val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 600L else 0L) + 450L
-        return travelMs.coerceIn(3_500L, if (scooperDown) 7_100L else 6_800L)
+        return travelMs.coerceIn(3_500L, if (scooperDown) 7_200L else 6_900L)
     }
 
     /**
@@ -310,7 +354,7 @@ object AutoRoutePlanner {
      * Guarantees:
      * 1. Retracts out of any tight wall/flower/garden pocket at CONSTANT current heading BEFORE turning.
      * 2. Rotates concurrently to [destStaging] heading along the longest spin-safe Highway/Crosswalk
-     *    segment (where minimum 360° circumcircle clearance to all walls, Flowers, and Hive legs is >= +8.30"),
+     *    segment (where minimum 360° circumcircle clearance to all walls, Flowers, and Hive legs is >= +3.30"),
      *    eliminating 2-second stationary spins.
      * 3. Never crosses Hive Legs (X=48 or X=96) while Y is in [35.5, 108.5].
      * 4. Uses requested [route] (CORRIDOR vs CENTER) for cross-field North/South travel.
@@ -319,7 +363,8 @@ object AutoRoutePlanner {
         fromPose: Pose,
         destStaging: Pose,
         alliance: AllianceColor,
-        route: TraverseRoute
+        route: TraverseRoute,
+        corridorXOverride: Double? = null
     ): MutableList<Pose> {
         val pts = mutableListOf<Pose>()
         pts.add(fromPose)
@@ -389,7 +434,11 @@ object AutoRoutePlanner {
             }
         }
 
-        val highwayX = getRouteX(alliance, route)
+        val highwayX = if (route == TraverseRoute.CENTER) {
+            CENTER_TUNNEL_X
+        } else {
+            corridorXOverride ?: getRouteX(alliance, route)
+        }
         val dx = destStaging.x()
         val dy = destStaging.y()
         val destDeg = normalizeDeg360(Math.toDegrees(destStaging.heading()))
@@ -404,8 +453,8 @@ object AutoRoutePlanner {
         }
 
         fun laneXFor(x: Double): Double = when {
-            x < 47.0 -> WEST_CORRIDOR_X
-            x > 97.0 -> EAST_CORRIDOR_X
+            x < 47.0 -> corridorXOverride?.takeIf { alliance == AllianceColor.RED } ?: WEST_CORRIDOR_X
+            x > 97.0 -> corridorXOverride?.takeIf { alliance == AllianceColor.BLUE } ?: EAST_CORRIDOR_X
             else -> CENTER_TUNNEL_X
         }
 

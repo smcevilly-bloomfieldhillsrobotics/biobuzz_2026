@@ -85,6 +85,9 @@ object AutoSimulationEngine {
         val preemptedBy265Cutoff: Boolean,
         val finishedBefore30Sec: Boolean,
         val parkedCleanly: Boolean,
+        val parkPlacement: BioBuzzFieldGeometry.ParkPlacementReport?,
+        val maxOppositeParkHalfOverlapIn: Double,
+        val minOppositePartnerClearanceDuringParkIn: Double,
         val shotsCompleted: Int,
         val ballsScoredSummary: List<String>,
         val activityTimeline: List<ActivitySpan>,
@@ -448,6 +451,30 @@ object AutoSimulationEngine {
         val maxSimMs = 30_000L
         var elapsedMs = 0L
         var completionMs: Long? = null
+        var maxOppositeParkHalfOverlap = 0.0
+        var minOppositePartnerClearanceDuringPark = Double.POSITIVE_INFINITY
+
+        val oppositePartnerPolygon: List<BioBuzzFieldGeometry.Point>? = when (config.parkTarget) {
+            ParkTarget.NONE -> null
+            ParkTarget.BOTTOM_HALF -> {
+                if (config.alliance == AllianceColor.RED) {
+                    // Partner parked in Red TOP_HALF (up to 18"x18" inside [0..18, 102..120])
+                    BioBuzzFieldGeometry.RectObstacle("PartnerRedTop", 0.0, 102.0, 18.0, 120.0, BioBuzzFieldGeometry.ObstacleKind.FLOWER).toPolygon()
+                } else {
+                    // Partner parked in Blue TOP_HALF (up to 18"x18" inside [126..144, 30..48])
+                    BioBuzzFieldGeometry.RectObstacle("PartnerBlueTop", 126.0, 30.0, 144.0, 48.0, BioBuzzFieldGeometry.ObstacleKind.FLOWER).toPolygon()
+                }
+            }
+            ParkTarget.TOP_HALF -> {
+                if (config.alliance == AllianceColor.RED) {
+                    // Partner parked in Red BOTTOM_HALF (up to 18"x18" inside [0..18, 96..114])
+                    BioBuzzFieldGeometry.RectObstacle("PartnerRedBottom", 0.0, 96.0, 18.0, 114.0, BioBuzzFieldGeometry.ObstacleKind.FLOWER).toPolygon()
+                } else {
+                    // Partner parked in Blue BOTTOM_HALF (up to 18"x18" inside [126..144, 24..42])
+                    BioBuzzFieldGeometry.RectObstacle("PartnerBlueBottom", 126.0, 24.0, 144.0, 42.0, BioBuzzFieldGeometry.ObstacleKind.FLOWER).toPolygon()
+                }
+            }
+        }
 
         while (elapsedMs <= maxSimMs) {
             val tSec = elapsedMs / 1000.0
@@ -564,6 +591,30 @@ object AutoSimulationEngine {
             minFlower = min(minFlower, clr.flowerClearanceInches)
             spanMinClear = min(spanMinClear, clr.minClearanceInches)
 
+            if (config.parkTarget != ParkTarget.NONE) {
+                val livePark = BioBuzzFieldGeometry.evaluateParkPlacement(
+                    x = pose.x(),
+                    y = pose.y(),
+                    headingRad = pose.heading(),
+                    alliance = config.alliance,
+                    parkTarget = config.parkTarget
+                )
+                if (livePark.oppositeHalfOverlapYInches > maxOppositeParkHalfOverlap) {
+                    maxOppositeParkHalfOverlap = livePark.oppositeHalfOverlapYInches
+                }
+                if (oppositePartnerPolygon != null &&
+                    (currentActivity == AutoActivityKind.PARK_TRAVERSE ||
+                        currentActivity == AutoActivityKind.EMERGENCY_PARK_TRAVERSE ||
+                        currentActivity == AutoActivityKind.PARKED)
+                ) {
+                    val chassisPoly = BioBuzzFieldGeometry.getChassisCorners(pose.x(), pose.y(), pose.heading())
+                    val dPartner = BioBuzzFieldGeometry.polygonDistance(chassisPoly, oppositePartnerPolygon)
+                    if (dPartner < minOppositePartnerClearanceDuringPark) {
+                        minOppositePartnerClearanceDuringPark = dPartner
+                    }
+                }
+            }
+
             if (clr.hasCollision) {
                 for (desc in clr.collisionDescriptions) {
                     val msg = String.format(
@@ -634,11 +685,28 @@ object AutoSimulationEngine {
         }
 
         val finishedInTime = completionMs != null && completionMs <= 30_000L
+        val parkPlacement = if (config.parkTarget == ParkTarget.NONE) {
+            null
+        } else {
+            BioBuzzFieldGeometry.evaluateParkPlacement(
+                x = finalPose.x(),
+                y = finalPose.y(),
+                headingRad = finalPose.heading(),
+                alliance = config.alliance,
+                parkTarget = config.parkTarget
+            )
+        }
         val parkedCleanly = if (config.parkTarget == ParkTarget.NONE) {
             true
         } else {
             val expectedPark = AutoRoutePlanner.getParkPose(config.alliance, config.parkTarget)
-            hypot(finalPose.x() - expectedPark.x(), finalPose.y() - expectedPark.y()) <= 2.5
+            val atPose = hypot(finalPose.x() - expectedPark.x(), finalPose.y() - expectedPark.y()) <= 2.5
+            atPose &&
+                parkPlacement != null &&
+                parkPlacement.isInsidePark &&
+                parkPlacement.avoidsOppositeHalf &&
+                parkPlacement.overlapAreaSqInches <= 18.0 &&
+                maxOppositeParkHalfOverlap <= 0.0
         }
 
         val configId = buildConfigId(config, tagScenario)
@@ -657,6 +725,9 @@ object AutoSimulationEngine {
             preemptedBy265Cutoff = preempted265,
             finishedBefore30Sec = finishedInTime,
             parkedCleanly = parkedCleanly,
+            parkPlacement = parkPlacement,
+            maxOppositeParkHalfOverlapIn = maxOppositeParkHalfOverlap,
+            minOppositePartnerClearanceDuringParkIn = minOppositePartnerClearanceDuringPark,
             shotsCompleted = shotsCompleted,
             ballsScoredSummary = ballsScoredLog,
             activityTimeline = spans,

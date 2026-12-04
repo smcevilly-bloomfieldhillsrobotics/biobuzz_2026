@@ -34,6 +34,46 @@ object BioBuzzFieldGeometry {
     const val SOUTH_CROSSWALK_Y = 26.5 // Midpoint between Bottom Flower (Y=5.0) and Hive Legs (Y=48.0)
     const val NORTH_CROSSWALK_Y = 117.5 // Midpoint between Hive Legs (Y=96.0) and Top Flower (Y=139.0)
 
+    // Wide Park-Bypass Corridor Coordinates: keeps chassis 12.25" outside the 12" park boundary
+    // (and +6.25" clear of an 18" partner robot overhanging the opposite park half) while staying
+    // +5.25" clear of the Hive Legs at X=47 / X=97.
+    const val RED_PARK_BYPASS_X = 33.0
+    const val BLUE_PARK_BYPASS_X = 111.0
+
+    data class ParkZone(
+        val alliance: AllianceColor,
+        val minX: Double,
+        val minY: Double,
+        val maxX: Double,
+        val maxY: Double
+    ) {
+        val midY: Double get() = 0.5 * (minY + maxY)
+        val widthInches: Double get() = maxX - minX
+        val heightInches: Double get() = maxY - minY
+        val areaSqInches: Double get() = widthInches * heightInches
+    }
+
+    // Park Zones are half of a 24" tile horizontally (12" wide against the outer perimeter wall)
+    // by 1 full tile vertically (24" tall):
+    // - Red Park (Tile 25 Left Half): X in [0.0, 12.0], Y in [96.0, 120.0] (midline Y = 108.0)
+    // - Blue Park (Tile 12 Right Half): X in [132.0, 144.0], Y in [24.0, 48.0] (midline Y = 36.0)
+    val RED_PARK_ZONE = ParkZone(AllianceColor.RED, minX = 0.0, minY = 96.0, maxX = 12.0, maxY = 120.0)
+    val BLUE_PARK_ZONE = ParkZone(AllianceColor.BLUE, minX = 132.0, minY = 24.0, maxX = 144.0, maxY = 48.0)
+
+    fun getParkZone(alliance: AllianceColor): ParkZone =
+        if (alliance == AllianceColor.BLUE) BLUE_PARK_ZONE else RED_PARK_ZONE
+
+    data class ParkPlacementReport(
+        val overlapXInches: Double,
+        val overlapYInches: Double,
+        val overlapAreaSqInches: Double,
+        val oppositeHalfOverlapYInches: Double,
+        val oppositePartnerClearanceYInches: Double
+    ) {
+        val isInsidePark: Boolean get() = overlapXInches >= 1.25 && overlapYInches >= 1.25
+        val avoidsOppositeHalf: Boolean get() = oppositeHalfOverlapYInches <= 0.0
+    }
+
     data class Point(val x: Double, val y: Double)
 
     data class RectObstacle(
@@ -232,6 +272,52 @@ object BioBuzzFieldGeometry {
         PickupTarget.BLUE_PARK_SIDE -> RectObstacle(flower.name, flower.minX, 0.0, flower.maxX, 1.5, ObstacleKind.FLOWER).toPolygon()
         PickupTarget.RED_GARDEN_SIDE -> RectObstacle(flower.name, 0.0, flower.minY, 1.5, flower.maxY, ObstacleKind.FLOWER).toPolygon()
         else -> flower.toPolygon()
+    }
+
+    /**
+     * Evaluates how much of the robot chassis enters the alliance's 12" x 24" Park Zone
+     * and verifies separation from the opposite half where an alliance partner may be parked.
+     */
+    fun evaluateParkPlacement(
+        x: Double,
+        y: Double,
+        headingRad: Double,
+        alliance: AllianceColor,
+        parkTarget: ParkTarget
+    ): ParkPlacementReport {
+        val zone = getParkZone(alliance)
+        val corners = getChassisCorners(x, y, headingRad)
+        val cMinX = corners.minOf { it.x }
+        val cMaxX = corners.maxOf { it.x }
+        val cMinY = corners.minOf { it.y }
+        val cMaxY = corners.maxOf { it.y }
+
+        val overlapX = (minOf(cMaxX, zone.maxX) - maxOf(cMinX, zone.minX)).coerceAtLeast(0.0)
+        val overlapY = (minOf(cMaxY, zone.maxY) - maxOf(cMinY, zone.minY)).coerceAtLeast(0.0)
+
+        val oppMinY = if (parkTarget == ParkTarget.BOTTOM_HALF) zone.midY else zone.minY
+        val oppMaxY = if (parkTarget == ParkTarget.BOTTOM_HALF) zone.maxY else zone.midY
+        val oppOverlapY = if (overlapX > 0.0) {
+            (minOf(cMaxY, oppMaxY) - maxOf(cMinY, oppMinY)).coerceAtLeast(0.0)
+        } else {
+            0.0
+        }
+
+        // Clearance in Y to an 18" partner robot seated inside the opposite end of the 24" park
+        // (e.g. [maxY - 18, maxY] when we choose BOTTOM_HALF, or [minY, minY + 18] when we choose TOP_HALF)
+        val partnerSeparationY = when (parkTarget) {
+            ParkTarget.BOTTOM_HALF -> (zone.maxY - 18.0) - cMaxY
+            ParkTarget.TOP_HALF -> cMinY - (zone.minY + 18.0)
+            ParkTarget.NONE -> Double.POSITIVE_INFINITY
+        }
+
+        return ParkPlacementReport(
+            overlapXInches = overlapX,
+            overlapYInches = overlapY,
+            overlapAreaSqInches = overlapX * overlapY,
+            oppositeHalfOverlapYInches = oppOverlapY,
+            oppositePartnerClearanceYInches = partnerSeparationY
+        )
     }
 
     /**

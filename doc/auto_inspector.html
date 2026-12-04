@@ -577,6 +577,37 @@ const CENTER_TUNNEL_X = 72.0;
 const EAST_CORRIDOR_X = 117.5;
 const SOUTH_CROSSWALK_Y = 26.5;
 const NORTH_CROSSWALK_Y = 117.5;
+const RED_PARK_BYPASS_X = 33.0;
+const BLUE_PARK_BYPASS_X = 111.0;
+
+// Park Zones: half of a 24" tile horizontally (12" wide against wall) x 24" tall vertically
+const RED_PARK_ZONE = { minX: 0.0, minY: 96.0, maxX: 12.0, maxY: 120.0, midY: 108.0 };
+const BLUE_PARK_ZONE = { minX: 132.0, minY: 24.0, maxX: 144.0, maxY: 48.0, midY: 36.0 };
+
+function evaluateParkPlacement(x, y, hRad, alliance, parkTarget) {
+  const zone = alliance === "BLUE" ? BLUE_PARK_ZONE : RED_PARK_ZONE;
+  const corners = chassisCorners(x, y, hRad);
+  let cMinX = Infinity, cMaxX = -Infinity, cMinY = Infinity, cMaxY = -Infinity;
+  for (const [px, py] of corners) {
+    if (px < cMinX) cMinX = px;
+    if (px > cMaxX) cMaxX = px;
+    if (py < cMinY) cMinY = py;
+    if (py > cMaxY) cMaxY = py;
+  }
+  const overlapX = Math.max(0.0, Math.min(cMaxX, zone.maxX) - Math.max(cMinX, zone.minX));
+  const overlapY = Math.max(0.0, Math.min(cMaxY, zone.maxY) - Math.max(cMinY, zone.minY));
+  const oppMinY = parkTarget === "BOTTOM_HALF" ? zone.midY : zone.minY;
+  const oppMaxY = parkTarget === "BOTTOM_HALF" ? zone.maxY : zone.midY;
+  const oppOverlapY = overlapX > 0.0 ? Math.max(0.0, Math.min(cMaxY, oppMaxY) - Math.max(cMinY, oppMinY)) : 0.0;
+  return {
+    overlapX,
+    overlapY,
+    overlapArea: overlapX * overlapY,
+    oppOverlapY,
+    isInsidePark: overlapX >= 1.25 && overlapY >= 1.25,
+    avoidsOppositeHalf: oppOverlapY <= 0.0
+  };
+}
 
 const HIVE_LEGS = [
   { name: "Left Hive Leg", minX: 47.0, minY: 48.0, maxX: 49.0, maxY: 96.0 },
@@ -817,10 +848,10 @@ const RoutePlanner = {
   },
   getParkPose(alliance, parkTarget) {
     const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
-    if (isBlue) return top ? pose(129.25, 42.0, 270.0) : pose(129.25, 30.0, 270.0);
-    return top ? pose(14.75, 114.0, 90.0) : pose(14.75, 102.0, 90.0);
+    if (isBlue) return top ? pose(125.50, 54.00, 270.0) : pose(125.50, 18.00, 270.0);
+    return top ? pose(18.50, 126.00, 90.0) : pose(18.50, 90.00, 90.0);
   },
-  buildHighwayTransitWaypoints(fromPose, destStaging, alliance, route) {
+  buildHighwayTransitWaypoints(fromPose, destStaging, alliance, route, corridorXOverride = null) {
     const pts = [fromPose];
     let cx = fromPose.x, cy = fromPose.y, chDeg = normDeg360(fromPose.deg);
     const addConst = (nx, ny) => {
@@ -857,14 +888,20 @@ const RoutePlanner = {
       }
     };
 
-    const highwayX = this.getRouteX(alliance, route);
+    const highwayX = route === "CENTER"
+      ? CENTER_TUNNEL_X
+      : (corridorXOverride !== null ? corridorXOverride : this.getRouteX(alliance, route));
     const dx = destStaging.x, dy = destStaging.y, destDeg = normDeg360(destStaging.deg);
     const crossesHive = (x1, x2, y) => {
       if (y < 35.5 || y > 108.5) return false;
       const lo = Math.min(x1, x2) - 9.75, hi = Math.max(x1, x2) + 9.75;
       return (lo <= 49.0 && hi >= 47.0) || (lo <= 97.0 && hi >= 95.0);
     };
-    const laneXFor = x => x < 47.0 ? WEST_CORRIDOR_X : (x > 97.0 ? EAST_CORRIDOR_X : CENTER_TUNNEL_X);
+    const laneXFor = x => {
+      if (x < 47.0) return (corridorXOverride !== null && alliance === "RED") ? corridorXOverride : WEST_CORRIDOR_X;
+      if (x > 97.0) return (corridorXOverride !== null && alliance === "BLUE") ? corridorXOverride : EAST_CORRIDOR_X;
+      return CENTER_TUNNEL_X;
+    };
     const bestCrosswalk = (currY, destY) => {
       const n = Math.abs(currY - NORTH_CROSSWALK_Y) + Math.abs(NORTH_CROSSWALK_Y - destY);
       const s = Math.abs(currY - SOUTH_CROSSWALK_Y) + Math.abs(SOUTH_CROSSWALK_Y - destY);
@@ -971,29 +1008,43 @@ const RoutePlanner = {
     if (Math.abs(normDegDelta(shootP.deg - orthoDeg)) > 0.5) wps.push(shootP);
     return this.buildSegments(wps);
   },
-  planSafePark(fromP, alliance, parkTarget, parkRoute) {
+  buildParkWaypoints(fromP, alliance, parkTarget, parkRoute) {
     if (parkTarget === "NONE") return [];
     const parkP = this.getParkPose(alliance, parkTarget);
-    const corrX = alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
-    const staging = pose(corrX, parkP.y, parkP.deg);
-    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute);
+    const bypassX = alliance === "BLUE" ? BLUE_PARK_BYPASS_X : RED_PARK_BYPASS_X;
+    const stagingY = Math.max(SOUTH_CROSSWALK_Y, Math.min(NORTH_CROSSWALK_Y, parkP.y));
+    const staging = pose(bypassX, stagingY, parkP.deg);
+    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute, bypassX);
+    if (Math.abs(parkP.y - stagingY) > 0.25) {
+      const prev = wps.length >= 2 ? wps[wps.length - 2] : null;
+      const last = wps[wps.length - 1];
+      const sameV = prev &&
+        Math.abs(prev.x - bypassX) < 0.2 &&
+        Math.abs(last.x - bypassX) < 0.2 &&
+        (last.y - prev.y) * (parkP.y - last.y) > 0 &&
+        Math.abs(normDegDelta(last.deg - parkP.deg)) < 0.5;
+      if (sameV) {
+        wps[wps.length - 1] = pose(bypassX, parkP.y, parkP.deg);
+      } else {
+        wps.push(pose(bypassX, parkP.y, parkP.deg));
+      }
+    }
     wps.push(parkP);
-    return this.buildSegments(wps);
+    return wps;
+  },
+  planSafePark(fromP, alliance, parkTarget, parkRoute) {
+    return this.buildSegments(this.buildParkWaypoints(fromP, alliance, parkTarget, parkRoute));
   },
   estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute, scooperDown = false) {
     if (parkTarget === "NONE") return 0;
-    const parkP = this.getParkPose(alliance, parkTarget);
-    const corrX = alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
-    const staging = pose(corrX, parkP.y, parkP.deg);
-    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute);
-    wps.push(parkP);
+    const wps = this.buildParkWaypoints(fromP, alliance, parkTarget, parkRoute);
     let dist = 0, segs = 0;
     for (let i = 1; i < wps.length; i++) {
       const d = Math.hypot(wps[i].x - wps[i - 1].x, wps[i].y - wps[i - 1].y);
       if (d > 0.2) { dist += d; segs++; }
     }
     const ms = Math.floor(dist * 24.0) + segs * 460 + (scooperDown ? 600 : 0) + 450;
-    return Math.max(3500, Math.min(scooperDown ? 7100 : 6800, ms));
+    return Math.max(3500, Math.min(scooperDown ? 7200 : 6900, ms));
   }
 };
 
@@ -1495,7 +1546,9 @@ function simulateAuto(rawCfg, tagScenario) {
   let parkedCleanly = true;
   if (cfg.parkTarget !== "NONE") {
     const exp = RoutePlanner.getParkPose(cfg.alliance, cfg.parkTarget);
-    parkedCleanly = Math.hypot(lastF.x - exp.x, lastF.y - exp.y) <= 2.5;
+    const plc = evaluateParkPlacement(lastF.x, lastF.y, lastF.hRad, cfg.alliance, cfg.parkTarget);
+    parkedCleanly = Math.hypot(lastF.x - exp.x, lastF.y - exp.y) <= 2.5 &&
+      plc.isInsidePark && plc.avoidsOppositeHalf && plc.overlapArea <= 18.0;
   }
 
   return {
@@ -1717,21 +1770,26 @@ function renderCurrentFrame() {
   drawBall(141.8, 142.2, 1.35, "#38bdf8"); drawBall(137.8, 142.2, 1.35, "#facc15");
   drawBall(133.8, 142.2, 1.35, "#38bdf8"); drawBall(129.8, 142.2, 1.35, "#facc15");
 
-  // Park Zones (Red Tile 25: X=0..24, Y=96..120 | Blue Tile 12: X=120..144, Y=24..48)
-  ctx.fillStyle = "rgba(239,68,68,0.11)";
-  ctx.fillRect(fx(0), fy(120), 24 * SCALE, 24 * SCALE);
-  ctx.strokeStyle = "rgba(239,68,68,0.55)"; ctx.setLineDash([4, 3]);
-  ctx.strokeRect(fx(0), fy(120), 24 * SCALE, 24 * SCALE);
-  ctx.fillStyle = "rgba(252,165,165,0.75)";
-  ctx.fillText("RED PARK", fx(12), fy(108));
+  // Park Zones (Half-Tile Horizontally: Red X=0..12, Y=96..120 | Blue X=132..144, Y=24..48)
+  ctx.fillStyle = "rgba(239,68,68,0.14)";
+  ctx.fillRect(fx(0), fy(120), 12 * SCALE, 24 * SCALE);
+  ctx.strokeStyle = "rgba(239,68,68,0.70)"; ctx.setLineDash([4, 3]);
+  ctx.strokeRect(fx(0), fy(120), 12 * SCALE, 24 * SCALE);
+  ctx.beginPath(); ctx.moveTo(fx(0), fy(108)); ctx.lineTo(fx(12), fy(108)); ctx.stroke();
+  ctx.fillStyle = "rgba(252,165,165,0.85)"; ctx.font = "bold 9px sans-serif";
+  ctx.fillText("RED", fx(6), fy(115));
+  ctx.fillText("PARK", fx(6), fy(101));
 
-  ctx.fillStyle = "rgba(56,189,248,0.11)";
-  ctx.fillRect(fx(120), fy(48), 24 * SCALE, 24 * SCALE);
-  ctx.strokeStyle = "rgba(56,189,248,0.55)";
-  ctx.strokeRect(fx(120), fy(48), 24 * SCALE, 24 * SCALE);
-  ctx.fillStyle = "rgba(125,211,252,0.75)";
-  ctx.fillText("BLUE PARK", fx(132), fy(36));
+  ctx.fillStyle = "rgba(56,189,248,0.14)";
+  ctx.fillRect(fx(132), fy(48), 12 * SCALE, 24 * SCALE);
+  ctx.strokeStyle = "rgba(56,189,248,0.70)";
+  ctx.strokeRect(fx(132), fy(48), 12 * SCALE, 24 * SCALE);
+  ctx.beginPath(); ctx.moveTo(fx(132), fy(36)); ctx.lineTo(fx(144), fy(36)); ctx.stroke();
+  ctx.fillStyle = "rgba(125,211,252,0.85)";
+  ctx.fillText("BLUE", fx(138), fy(43));
+  ctx.fillText("PARK", fx(138), fy(29));
   ctx.setLineDash([]);
+  ctx.font = "bold 10px sans-serif";
 
   // Highways & Crosswalks Overlay
   if (document.getElementById("chkHighways").checked) {

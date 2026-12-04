@@ -5,9 +5,10 @@
 - **Hard/Soft Collisions (Walls, Hive Legs, Flowers)**: `0`
 - **Path Follower 6s Stalls / Timeouts**: `0`
 - **30.0s Match Completion & Clean Park Rate**: `100.0%` (`1272 / 1272`)
-- **2-Cycle + Park Finish Time Range**: `10.30s` – `19.44s` (avg `14.83s`)
-- **3-Cycle + Park Finish Time Range**: `22.18s` – `28.18s` (avg `25.41s`, `212/224` complete all 3 shots before 26.5s cutoff)
-- **26.5s Emergency Cutoff Stress Runs**: `71` tested (all preempted cleanly and parked before `30.0s`)
+- **2-Cycle + Park Finish Time Range**: `10.30s` – `19.70s` (avg `14.81s`)
+- **3-Cycle + Park Finish Time Range**: `21.70s` – `28.22s` (avg `25.38s`, `212/224` complete all 3 shots before 26.5s cutoff)
+- **26.5s Emergency Cutoff Stress Runs**: `74` tested (all preempted cleanly and parked before `30.0s`)
+- **Half-Tile Park Zone (`12" x 24"`) Footprint**: Avg `6.85 sq in` (`2.4%` of park), `0` opposite-half intrusions, min `18"x18"` opposite-side partner clearance `2.78"`
 
 ## Sample 3-Cycle Flagship Timeline (`RED_AUDIENCE_C1_ANGLED__C2_GARDEN_CORRIDOR_AUDIENCE_STRAIGHT__C3_RED_PARK_SIDE_CENTER_FAR_SIDE_STRAIGHT__PK_BOTTOM_HALF_CORRIDOR`)
 
@@ -26,8 +27,8 @@
 | `17.20s - 17.26s` | `TRAVERSE` | `(46.8, 117.8, 90°)` | `(46.8, 117.5, 90°)` | `0.3"` | `12.81"` | C3: Raising scooper & stowing intake... |
 | `17.26s - 19.53s` | `TRAVERSE` | `(46.8, 117.5, 90°)` | `(69.0, 129.9, 271°)` | `35.5"` | `5.48"` | C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot... |
 | `19.53s - 20.78s` | `AIM_AND_SHOOT` | `(69.0, 129.9, 271°)` | `(69.0, 130.7, 271°)` | `0.8"` | `4.68"` | C3: Spinning up & checking AprilTag... |
-| `20.78s - 23.85s` | `PARK_TRAVERSE` | `(69.0, 130.7, 271°)` | `(14.9, 102.0, 90°)` | `84.5"` | `4.77"` | Cycles complete! Parking (BOTTOM_HALF via CORRIDOR)... |
-| `23.85s - 23.85s` | `PARKED` | `(14.9, 102.0, 90°)` | `(14.3, 102.0, 90°)` | `0.6"` | `5.55"` | Autonomous Complete & Parked (BOTTOM_HALF)! |
+| `20.78s - 24.08s` | `PARK_TRAVERSE` | `(69.0, 130.7, 271°)` | `(18.7, 90.0, 90°)` | `92.7"` | `4.77"` | Cycles complete! Parking (BOTTOM_HALF via CORRIDOR)... |
+| `24.08s - 24.08s` | `PARKED` | `(18.7, 90.0, 90°)` | `(18.1, 90.0, 90°)` | `0.6"` | `9.30"` | Autonomous Complete & Parked (BOTTOM_HALF)! |
 
 ### Scoring Events
 - Shot #1 @ 1.47s (AUDIENCE, 1448 RPM): Preload (Pollen + RED Nectar)

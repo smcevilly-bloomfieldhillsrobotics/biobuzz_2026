@@ -29,23 +29,17 @@ class PedroPaths {
     val aprilTagIntermediatePose: Pose = poseFactory.of(36.0, 130.0, 270.0)
     val aprilTagFinalPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
 
-    // Red Park in Tile 25 (Left Wall, Far Side):
-    // Left Half = X: 0->12 (Center 6.0") | Right Half = X: 12->24 (Center 18.0")
-    // Bottom Half (of tile) = Y: 96->108 (Center 102.0")
-    // Top Half (of tile) = Y: 108->120 (Center 114.0")
-    // We park on the LEFT half (6 inches from wall) -> X = 6 + 8.75" (Robot Center) = 14.75"
-    val redParkBottomHalfPose: Pose = poseFactory.of(14.75, 102.0, 90.0)
-    val redParkTopHalfPose: Pose = poseFactory.of(14.75, 114.0, 90.0)
+    // Red Park in Tile 25 (Left Half ONLY: X in [0.0, 12.0], Y in [96.0, 120.0]):
+    // Corner-straddling poses place a 2.75" (X) x 3.00" (Y) corner inside the chosen end of Red Park,
+    // guaranteeing park entry while leaving 21.0" of vertical space for an alliance partner on the opposite side.
+    val redParkBottomHalfPose: Pose = AutoRoutePlanner.RED_PARK_BOTTOM
+    val redParkTopHalfPose: Pose = AutoRoutePlanner.RED_PARK_TOP
     val parkEndPose: Pose get() = redParkBottomHalfPose
     val redOppositeParkEndPose: Pose get() = redParkTopHalfPose
 
-    // Blue Park in Tile 12 (Right Wall, Audience Side):
-    // Left Half = X: 120->132 (Center 126.0") | Right Half = X: 132->144 (Center 138.0")
-    // Bottom Half (of tile) = Y: 24->36 (Center 30.0")
-    // Top Half (of tile) = Y: 36->48 (Center 42.0")
-    // We park on the RIGHT half (6 inches from wall) -> X = 138 - 8.75" (Robot Center) = 129.25"
-    val blueParkBottomHalfPose: Pose = poseFactory.of(129.25, 30.0, 270.0)
-    val blueParkTopHalfPose: Pose = poseFactory.of(129.25, 42.0, 270.0)
+    // Blue Park in Tile 12 (Right Half ONLY: X in [132.0, 144.0], Y in [24.0, 48.0]):
+    val blueParkBottomHalfPose: Pose = AutoRoutePlanner.BLUE_PARK_BOTTOM
+    val blueParkTopHalfPose: Pose = AutoRoutePlanner.BLUE_PARK_TOP
     val blueParkEndPose: Pose get() = blueParkTopHalfPose
     val blueOppositeParkEndPose: Pose get() = blueParkBottomHalfPose
 
@@ -244,7 +238,7 @@ class PedroPaths {
     val blueSimpleStartPose: Pose = poseFactory.of(120.0, 8.5, 90.0)
 
     fun blueSimpleParkPaths(): List<Path> {
-        val p1 = poseFactory.of(108.0, blueOppositeParkEndPose.y(), 90.0)
+        val p1 = poseFactory.of(AutoRoutePlanner.BLUE_PARK_BYPASS_X, blueOppositeParkEndPose.y(), 90.0)
         return listOf(
             Paths.line(blueSimpleStartPose, p1).constant(Math.toRadians(90.0)),
             Paths.line(p1, blueOppositeParkEndPose).linear(Math.toRadians(90.0), Math.toRadians(270.0))
@@ -311,7 +305,7 @@ class PedroPaths {
     // =========================================================================
     val parkStartPose: Pose = poseFactory.of(63.0, 8.5, 90.0)
     val parkPose1: Pose = poseFactory.of(36.0, 14.0, 90.0)
-    val parkPose2: Pose = poseFactory.of(36.0, 102.0, 90.0)
+    val parkPose2: Pose = poseFactory.of(36.0, redParkBottomHalfPose.y(), 90.0)
 
     val parkPathSegment1: Path get() = Paths.line(parkStartPose, parkPose1).constant(Math.toRadians(90.0))
     val parkPathSegment2: Path get() = Paths.line(parkPose1, parkPose2).constant(Math.toRadians(90.0))
