@@ -996,7 +996,7 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, y, rightW, 402, accent = C_AMBER)
         g.drawString("Flush Wall-Seated Pickup Mechanics", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val mechText = listOf(
-            "• Corner Gardens (2.0s Dwell): Robot enters via 1.0\" off-wall alignment so side bumpers never scrape, then seats FLUSH against both corner walls (+0.16 fwd, -0.16 str) at (8.75, 8.50, 270°) (Red) or (135.25, 135.50, 90°) (Blue) to collect 4x Yellow Pollen.",
+            "• Corner Gardens (Pre-Running Intake + 1.1s Dwell): Intake turns ON immediately during transit to GARDEN (with feeder servos closed), glides in via 1.0\" off-wall alignment so side bumpers never scrape, and seats FLUSH against both corner walls (+0.16 fwd, -0.16 str) for 1.1s at (8.75, 8.50, 270°) (Red) or (135.25, 135.50, 90°) (Blue) to collect 4x Yellow Pollen.",
             "• Perimeter Flowers (+3.0\" Scoop): Robot stages on the highway (>12\" clearance), lowers the +3.0\" front scoop (200ms, 0.55× speed), advances 15.0\" straight to 11.50\" from the wall (132.50\"/11.50\") so the scoop reaches through the Flower's 3.57\" floor gap FLUSH (0.00\") against the wall (900ms dwell at +0.16 fwd), then backs out 15.0\" (0.70× speed) BEFORE raising!"
         )
         var my = y + 68
@@ -1060,13 +1060,13 @@ object AutoManualPdfGenerator {
         val rightW = fullW - mapSize - 26
 
         drawFieldBase(g, MARGIN, y, mapSize, showTileNumbers = false, showHighways = false) { fx, fy ->
-            g.drawLine(fx(33.0), fy(26.5), fx(33.0), fy(126.0), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
-            g.drawLine(fx(33.0), fy(90.0), fx(18.5), fy(90.0), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
-            g.drawLine(fx(33.0), fy(126.0), fx(18.5), fy(126.0), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(33.0), fy(26.5), fx(33.0), fy(123.5), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(33.0), fy(92.5), fx(13.75), fy(92.5), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(33.0), fy(123.5), fx(13.75), fy(123.5), C_RED.withAlpha(190), 2.4, 8.0 to 6.0)
 
-            g.drawLine(fx(111.0), fy(18.0), fx(111.0), fy(117.5), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
-            g.drawLine(fx(111.0), fy(18.0), fx(125.5), fy(18.0), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
-            g.drawLine(fx(111.0), fy(54.0), fx(125.5), fy(54.0), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(111.0), fy(20.5), fx(111.0), fy(117.5), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(111.0), fy(20.5), fx(130.25), fy(20.5), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
+            g.drawLine(fx(111.0), fy(51.5), fx(130.25), fy(51.5), C_BLUE.withAlpha(190), 2.4, 8.0 to 6.0)
 
             drawRobotFootprint(g, fx, fy, AutoRoutePlanner.RED_PARK_TOP, C_RED.withAlpha(175), Rgb(127, 29, 29), "PK TOP")
             drawRobotFootprint(g, fx, fy, AutoRoutePlanner.RED_PARK_BOTTOM, C_RED.withAlpha(175), Rgb(127, 29, 29), "PK BOT")
@@ -1108,9 +1108,9 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, pCardY, rightW, mapSize - 422, accent = C_BLUE)
         g.drawString("12\"×24\" Half-Tile Park & Partner Bypass", rx + 24, pCardY + 36, fontSans(true, 21), C_NAVY)
         val parkPts = listOf(
-            "• Half-Tile Park Geometry: Red Park is ONLY X = 0..12\", Y = 96..120\" (left half of Tile 25). Blue Park is ONLY X = 132..144\", Y = 24..48\" (right half of Tile 12).",
-            "• Minimal Corner Touch (2.4%): Each park pose places just a 2.25\" × 2.50\" (~6.8 sq in) corner of our bumper inside the outer corner of the park, leaving 21.5\" of vertical park space untouched for a partner!",
-            "• Wide Partner-Bypass Approach: Approaches along X = 33.0\" (Red) / X = 111.0\" (Blue) before sliding horizontally into our corner — maintaining >= 2.78\" clearance to an 18\"×18\" partner parked on the opposite half! Cutoff stays locked at <= 26.50s."
+            "• Half-Tile Park Geometry: Red Park is ONLY X = 0..12\", Y = 96..120\" (left half of Tile 25, midline Y = 108\"). Blue Park is ONLY X = 132..144\", Y = 24..48\" (right half of Tile 12, midline Y = 36\").",
+            "• Reliable 7.0\" × 5.0\" Coverage (35 sq in): Seats 7.0\" deep in X (5.0\" off outer wall) and 5.0\" deep in Y so drift never misses the zone — while stopping 7.0\" short of the opposite-half midline!",
+            "• Wide Partner-Bypass Approach: Approaches along X = 33.0\" (Red) / X = 111.0\" (Blue) before sliding horizontally into our corner — completely avoiding the opposite half and clearing an 18\"×18\" partner! Cutoff stays <= 26.50s."
         )
         var pky = pCardY + 68
         for (pp in parkPts) {
@@ -1126,8 +1126,8 @@ object AutoManualPdfGenerator {
             listOf("RED Shoot — FAR_SIDE", "ANGLED: (32.75\", 120.0\", 304.5°)", "STRAIGHT: (63.25\", 130.0\", 270.0°)", "Tags 30–37 (Upright after Hive tip)"),
             listOf("BLUE Shoot — FAR_SIDE", "ANGLED: (111.25\", 120.0\", 235.5°)", "STRAIGHT: (87.0\", 130.0\", 270.0°)", "Tags 38–45 (Upright @ Match Start)"),
             listOf("BLUE Shoot — AUDIENCE", "ANGLED: (111.25\", 24.0\", 124.5°)", "STRAIGHT: (80.75\", 14.0\", 90.0°)", "Tags 38–45 (Upright after Hive tip)"),
-            listOf("RED Park ([0..12, 96..120])", "BOTTOM_HALF: (18.50\", 90.0\", 90°)", "TOP_HALF: (18.50\", 126.0\", 90°)", "Bypass X=33.0\"; pick opposite of partner"),
-            listOf("BLUE Park ([132..144, 24..48])", "BOTTOM_HALF: (125.50\", 18.0\", 270°)", "TOP_HALF: (125.50\", 54.0\", 270°)", "Bypass X=111.0\"; pick opposite of partner")
+            listOf("RED Park ([0..12, 96..120])", "BOTTOM_HALF: (13.75\", 92.5\", 90°)", "TOP_HALF: (13.75\", 123.5\", 90°)", "7\"×5\" in park; 7\" from Y=108\" midline"),
+            listOf("BLUE Park ([132..144, 24..48])", "BOTTOM_HALF: (130.25\", 20.5\", 270°)", "TOP_HALF: (130.25\", 51.5\", 270°)", "7\"×5\" in park; 7\" from Y=36\" midline")
         )
 
         drawTable(

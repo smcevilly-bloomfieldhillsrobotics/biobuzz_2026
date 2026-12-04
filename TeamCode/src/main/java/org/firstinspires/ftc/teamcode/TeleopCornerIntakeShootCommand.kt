@@ -57,23 +57,25 @@ object TeleopCornerIntakeShootCommand {
                 onStart = { onStatusUpdate?.invoke("Spinning up flywheels...") }
             ),
 
-            // 2. Drive through Tile 7 to (0, 0) corner @ 270°
+            // 2. Drive through Tile 7 to (0, 0) corner @ 270° with intake already running (servos closed)
             instant {
-                onStatusUpdate?.invoke("TeleOp Auto: Driving through Tile 7 to (0, 0) corner @ 270°...")
-                robot.intake?.power = 0.0
-                robot.intake2?.power = 0.0
+                onStatusUpdate?.invoke("TeleOp Auto: Driving to Garden corner with intake active...")
+                robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+                robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                robot.intake?.power = -1.0
+                robot.intake2?.power = 1.0
                 robot.launcherMotor?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
             },
             *toOriginPaths.toTypedArray(),
 
-            // 3. Intake at (0, 0) Corner for 3 seconds
+            // 3. Finish intaking at (0, 0) Corner
             instant {
-                onStatusUpdate?.invoke("TeleOp Auto: Collecting elements at (0, 0) corner...")
+                onStatusUpdate?.invoke("TeleOp Auto: Collecting 4x Yellow Pollen in Garden...")
                 robot.intake?.power = -1.0
                 robot.intake2?.power = 1.0
             },
-            delay(3000L),
+            delay(1200L),
             instant {
                 onStatusUpdate?.invoke("TeleOp Auto: Intake done! Returning to shoot position...")
                 robot.intake?.power = 0.0

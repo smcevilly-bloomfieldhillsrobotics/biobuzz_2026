@@ -60,7 +60,7 @@ object UniversalAutoProgram {
 
     const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
     const val MATCH_DURATION_MS = 30_000L
-    const val GARDEN_INTAKE_MS = 2_000L
+    const val GARDEN_INTAKE_MS = 1_100L
     const val SCOOP_LOWER_MS = 200L
     const val FLOWER_SCOOP_DWELL_MS = 900L
     const val POST_RETRACT_SETTLE_MS = 50L
@@ -252,8 +252,15 @@ object UniversalAutoProgram {
             if (cycleConfig.target == PickupTarget.NONE) return
             val ballDesc = describeTargetBalls(cycleConfig.target, config.alliance)
 
-            // 3a. Traverse dynamically from live pose to Garden or Flower staging
-            routine.add(instant { hooks.stopFlywheelsAndServos() })
+            // 3a. Traverse dynamically from live pose to Garden or Flower staging.
+            //     For GARDEN pickups, start the intake immediately (while feeder servos remain closed)
+            //     so rollers are at full speed as the robot glides into the corner over the 4x Pollen!
+            routine.add(instant {
+                hooks.stopFlywheelsAndServos()
+                if (cycleConfig.target == PickupTarget.GARDEN) {
+                    hooks.setIntakeForward()
+                }
+            })
             routine.add(
                 followPathsDynamic(
                     "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)...",

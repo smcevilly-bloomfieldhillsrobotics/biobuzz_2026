@@ -705,7 +705,7 @@ object AutoSimulationEngine {
                 parkPlacement != null &&
                 parkPlacement.isInsidePark &&
                 parkPlacement.avoidsOppositeHalf &&
-                parkPlacement.overlapAreaSqInches <= 18.0 &&
+                parkPlacement.overlapAreaSqInches in 20.0..52.0 &&
                 maxOppositeParkHalfOverlap <= 0.0
         }
 

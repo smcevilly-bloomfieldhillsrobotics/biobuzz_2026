@@ -635,13 +635,15 @@ function evaluateParkPlacement(x, y, hRad, alliance, parkTarget) {
   const oppMinY = parkTarget === "BOTTOM_HALF" ? zone.midY : zone.minY;
   const oppMaxY = parkTarget === "BOTTOM_HALF" ? zone.maxY : zone.midY;
   const oppOverlapY = overlapX > 0.0 ? Math.max(0.0, Math.min(cMaxY, oppMaxY) - Math.max(cMinY, oppMinY)) : 0.0;
+  const oppMarginY = parkTarget === "BOTTOM_HALF" ? (zone.midY - cMaxY) : (cMinY - zone.midY);
   return {
     overlapX,
     overlapY,
     overlapArea: overlapX * overlapY,
     oppOverlapY,
-    isInsidePark: overlapX >= 1.25 && overlapY >= 1.25,
-    avoidsOppositeHalf: oppOverlapY <= 0.0
+    oppMarginY,
+    isInsidePark: overlapX >= 4.0 && overlapY >= 3.0,
+    avoidsOppositeHalf: oppOverlapY <= 0.0 && oppMarginY >= 5.0
   };
 }
 
@@ -884,8 +886,8 @@ const RoutePlanner = {
   },
   getParkPose(alliance, parkTarget) {
     const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
-    if (isBlue) return top ? pose(125.50, 54.00, 270.0) : pose(125.50, 18.00, 270.0);
-    return top ? pose(18.50, 126.00, 90.0) : pose(18.50, 90.00, 90.0);
+    if (isBlue) return top ? pose(130.25, 51.50, 270.0) : pose(130.25, 20.50, 270.0);
+    return top ? pose(13.75, 123.50, 90.0) : pose(13.75, 92.50, 90.0);
   },
   buildHighwayTransitWaypoints(fromPose, destStaging, alliance, route, corridorXOverride = null) {
     const pts = [fromPose];
@@ -1366,7 +1368,11 @@ function simulateAuto(rawCfg, tagScenario) {
 
   const addCycle = (num, cc) => {
     if (cc.target === "NONE") return;
-    routine.push(instant(() => { targetFw = 0; servosOpen = false; }));
+    routine.push(instant(() => {
+      targetFw = 0;
+      servosOpen = false;
+      if (cc.target === "GARDEN") intakeOn = true;
+    }));
     routine.push(followDynamic(`C${num}: Traversing via ${cc.route} to ${cc.target}...`, "TRAVERSE", null,
       from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route)));
     if (cc.target === "GARDEN") {
@@ -1384,7 +1390,7 @@ function simulateAuto(rawCfg, tagScenario) {
           while (hErr < -Math.PI) hErr += 2 * Math.PI;
           gardenSeatCmd = { fwd: 0.16, str: -0.16, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
         },
-        isFinished: () => nowMs - gt0 >= 2000,
+        isFinished: () => nowMs - gt0 >= 1100,
         end() { gardenSeatCmd = null; intakeOn = false; }
       });
     } else {
@@ -1596,7 +1602,7 @@ function simulateAuto(rawCfg, tagScenario) {
     const exp = RoutePlanner.getParkPose(cfg.alliance, cfg.parkTarget);
     const plc = evaluateParkPlacement(lastF.x, lastF.y, lastF.hRad, cfg.alliance, cfg.parkTarget);
     parkedCleanly = Math.hypot(lastF.x - exp.x, lastF.y - exp.y) <= 2.5 &&
-      plc.isInsidePark && plc.avoidsOppositeHalf && plc.overlapArea <= 18.0;
+      plc.isInsidePark && plc.avoidsOppositeHalf && plc.overlapArea >= 20.0 && plc.overlapArea <= 52.0;
   }
 
   return {

@@ -256,7 +256,7 @@ class AutoPathVerificationTest {
         // Blue: center (135.25, 135.50) -> perimeter hits x=144.00 and y=144.00
         val unseatedGardenRuns = allResults.filter { res ->
             val completedGardenSpans = res.activityTimeline.filter {
-                it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN && (it.endSec - it.startSec) >= 1.5
+                it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN && (it.endSec - it.startSec) >= 1.0
             }
             completedGardenSpans.any { sp ->
                 if (res.config.alliance == AllianceColor.RED) {
@@ -314,28 +314,33 @@ class AutoPathVerificationTest {
         val oppositeHalfIntrusions = parkedResults.filter {
             it.maxOppositeParkHalfOverlapIn > 0.0 || it.parkPlacement?.avoidsOppositeHalf != true
         }
+        val insufficientOppositeHalfMarginRuns = parkedResults.filter {
+            (it.parkPlacement?.oppositeHalfMarginYInches ?: 0.0) < 5.5
+        }
         val partnerCollisionRuns = parkedResults.filter {
-            !it.preemptedBy265Cutoff && it.minOppositePartnerClearanceDuringParkIn < 2.0
+            !it.preemptedBy265Cutoff && it.minOppositePartnerClearanceDuringParkIn < 0.45
         }
         val partnerActualOverlapRuns = parkedResults.filter {
             it.minOppositePartnerClearanceDuringParkIn <= 0.01 && !it.preemptedBy265Cutoff
         }
-        val excessiveParkTouchRuns = parkedResults.filter {
-            (it.parkPlacement?.overlapAreaSqInches ?: 999.0) > 12.0
+        val outOfBoundsParkCoverageRuns = parkedResults.filter {
+            val area = it.parkPlacement?.overlapAreaSqInches ?: 0.0
+            area < 20.0 || area > 52.0
         }
 
         val minPartnerClear = parkedResults.filter { !it.preemptedBy265Cutoff }.minOf { it.minOppositePartnerClearanceDuringParkIn }
+        val minOppHalfMargin = parkedResults.minOf { it.parkPlacement?.oppositeHalfMarginYInches ?: 0.0 }
         val avgParkArea = parkedResults.mapNotNull { it.parkPlacement?.overlapAreaSqInches }.average()
         val fullParkArea = BioBuzzFieldGeometry.RED_PARK_ZONE.areaSqInches
         println(
             String.format(
                 Locale.US,
-                "Half-Tile Park (12\"x24\" = %.0f sq in) -> Avg Touch: %.2f sq in (%.1f%%), Min 18\" Partner Clearance: %.2f\"",
-                fullParkArea, avgParkArea, (avgParkArea / fullParkArea) * 100.0, minPartnerClear
+                "Half-Tile Park (12\"x24\" = %.0f sq in) -> Avg Coverage: %.2f sq in (%.1f%%), Min Opp-Half Buffer: %.2f\", Min 18\" Partner Clearance: %.2f\"",
+                fullParkArea, avgParkArea, (avgParkArea / fullParkArea) * 100.0, minOppHalfMargin, minPartnerClear
             )
         )
         if (partnerCollisionRuns.isNotEmpty()) {
-            println("--- SAMPLE PARTNER CLEARANCE < 2.0\" (${partnerCollisionRuns.size}) ---")
+            println("--- SAMPLE PARTNER CLEARANCE < 0.45\" (${partnerCollisionRuns.size}) ---")
             partnerCollisionRuns.take(5).forEach { r ->
                 println("  ${r.configId}: minPartnerClr=${r.minOppositePartnerClearanceDuringParkIn}, finalArea=${r.parkPlacement?.overlapAreaSqInches}")
             }
@@ -347,11 +352,12 @@ class AutoPathVerificationTest {
         assertEquals("Expected ZERO physical collisions across all ${allResults.size} runs!", 0, failingCollisions.size)
         assertEquals("Expected ZERO 6-second path stalls across all ${allResults.size} runs!", 0, failingTimeouts.size)
         assertEquals("Expected ALL ${allResults.size} runs to complete & park before 30.0s!", 0, failingUnparked.size)
-        assertEquals("Expected ALL parked runs to enter the 12\"x24\" half-tile park!", 0, outsideHalfTileParkRuns.size)
+        assertEquals("Expected ALL parked runs to achieve >= 4.0\"x3.0\" coverage inside the 12\"x24\" half-tile park!", 0, outsideHalfTileParkRuns.size)
         assertEquals("Expected ZERO intrusions into the opposite half of the 12\"x24\" park!", 0, oppositeHalfIntrusions.size)
+        assertEquals("Expected >= 5.5\" Y buffer before the opposite-half midline across all parked runs!", 0, insufficientOppositeHalfMarginRuns.size)
         assertEquals("Expected ZERO contact with an 18\"x18\" partner robot in the opposite park half!", 0, partnerActualOverlapRuns.size)
-        assertEquals("Expected >= 2.0\" clearance to an 18\"x18\" partner robot in the opposite park half!", 0, partnerCollisionRuns.size)
-        assertEquals("Expected minimal park overlap (<= 12 sq in out of 288 sq in)!", 0, excessiveParkTouchRuns.size)
+        assertEquals("Expected positive clearance (>= 0.45\") even to an 18\"x18\" partner protruding 6\" across midline!", 0, partnerCollisionRuns.size)
+        assertEquals("Expected Option B park coverage within [20..52] sq in (~35 sq in nominal)!", 0, outOfBoundsParkCoverageRuns.size)
         assertEquals("Expected ALL Garden pickups to seat perimeter flush against x=0,y=0 (Red) or x=144,y=144 (Blue)!", 0, unseatedGardenRuns.size)
         assertEquals("Expected ALL Flower scoops (+3.0\" scoop = 11.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
         assertEquals("Expected ZERO cross-alliance flower selections!", 0, crossAllianceFlowerRuns.size)
@@ -480,28 +486,32 @@ class AutoPathVerificationTest {
                     threeCycle.size
                 )
             )
+            val c4ShotEnd = detailed.activityTimeline.lastOrNull { it.activity == AutoActivityKind.AIM_AND_SHOOT }?.endSec ?: 25.0
             out.write(
                 String.format(
                     Locale.US,
-                    "- **4-Cycle (16-Pollen Sweep) + Park Finish Time Range**: `%.2fs` – `%.2fs` (avg `%.2fs`, `%d/%d` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `25.91s` before unchanged `<=26.50s` cutoff)\n",
+                    "- **4-Cycle (16-Pollen Sweep) + Park Finish Time Range**: `%.2fs` – `%.2fs` (avg `%.2fs`, `%d/%d` fire all 4 shots; optimal Red/Blue sweeps finish 4th shot feed @ `%.2fs` before unchanged `<=26.50s` cutoff)\n",
                     fourCycleResults.minOfOrNull { it.completionTimeSec } ?: 0.0,
                     fourCycleResults.maxOfOrNull { it.completionTimeSec } ?: 0.0,
                     fourCycleResults.map { it.completionTimeSec }.average(),
                     fourCycleResults.count { it.shotsCompleted == 4 },
-                    fourCycleResults.size
+                    fourCycleResults.size,
+                    c4ShotEnd
                 )
             )
             val parkedRuns = allResults.filter { it.config.parkTarget != ParkTarget.NONE }
             val avgParkSqIn = parkedRuns.mapNotNull { it.parkPlacement?.overlapAreaSqInches }.average()
+            val minOppMargin = parkedRuns.minOfOrNull { it.parkPlacement?.oppositeHalfMarginYInches ?: 0.0 } ?: 0.0
             val minPartnerClr = parkedRuns.filter { !it.preemptedBy265Cutoff }
                 .minOfOrNull { it.minOppositePartnerClearanceDuringParkIn } ?: 0.0
             out.write("- **26.5s Emergency Cutoff Stress Runs**: `${preempted.size}` tested (all preempted cleanly and parked before `30.0s`)\n")
             out.write(
                 String.format(
                     Locale.US,
-                    "- **Half-Tile Park Zone (`12\" x 24\"`) Footprint**: Avg `%.2f sq in` (`%.1f%%` of park), `0` opposite-half intrusions, min `18\"x18\"` opposite-side partner clearance `%.2f\"`\n\n",
+                    "- **Half-Tile Park Zone (`12\" x 24\"`) Footprint**: Avg `%.2f sq in` (`%.1f%%` of park, `7.0\" x 5.0\"` nominal), `0` opposite-half intrusions (`>= %.2f\"` buffer to midline), min `18\"x18\"` opposite-end partner clearance `%.2f\"`\n\n",
                     avgParkSqIn,
                     (avgParkSqIn / BioBuzzFieldGeometry.RED_PARK_ZONE.areaSqInches) * 100.0,
+                    minOppMargin,
                     minPartnerClr
                 )
             )

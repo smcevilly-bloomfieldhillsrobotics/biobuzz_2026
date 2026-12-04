@@ -58,18 +58,17 @@ object AutoRoutePlanner {
     const val RED_PARK_BYPASS_X = BioBuzzFieldGeometry.RED_PARK_BYPASS_X
     const val BLUE_PARK_BYPASS_X = BioBuzzFieldGeometry.BLUE_PARK_BYPASS_X
 
-    // Park Poses:
-    // Red Park is ONLY the left horizontal half of Tile 25: X in [0.0, 12.0], Y in [96.0, 120.0].
-    // Blue Park is ONLY the right horizontal half of Tile 12: X in [132.0, 144.0], Y in [24.0, 48.0].
-    // With a 17.5" wide (half = 8.75") x 17.0" long (half = 8.50") chassis, each pose places ONLY a
-    // ~2.25"-2.60" (X) x 2.50" (Y) corner of the robot inside the chosen outer corner of the park zone:
-    // - Guarantees the robot always settles inside the park despite real-world odometry tolerance
-    // - Leaves 21.5" of the 24.0" park height (and ~9.4"-9.75" of its 12.0" width) completely untouched
-    //   so an alliance partner parked on the opposite side (TOP_HALF vs BOTTOM_HALF) is never contacted.
-    val RED_PARK_BOTTOM: Pose = poseFactory.of(18.50, 90.00, 90.0)    // X=[9.75..27.25], Y=[81.50..98.50] -> corner in [0..12, 96..120]
-    val RED_PARK_TOP: Pose = poseFactory.of(18.50, 126.00, 90.0)      // X=[9.75..27.25], Y=[117.50..134.50] -> corner in [0..12, 96..120]
-    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(125.50, 18.00, 270.0) // X=[116.75..134.25], Y=[9.50..26.50] -> corner in [132..144, 24..48]
-    val BLUE_PARK_TOP: Pose = poseFactory.of(125.50, 54.00, 270.0)    // X=[116.75..134.25], Y=[45.50..62.50] -> corner in [132..144, 24..48]
+    // Park Poses (Option B — 7.0" X x 5.0" Y = 35.0 sq in coverage, 7.0" buffer from opposite half):
+    // Red Park is ONLY the left horizontal half of Tile 25: X in [0.0, 12.0], Y in [96.0, 120.0] (midline Y=108.0).
+    // Blue Park is ONLY the right horizontal half of Tile 12: X in [132.0, 144.0], Y in [24.0, 48.0] (midline Y=36.0).
+    // With a 17.5" wide (half = 8.75") x 17.0" long (half = 8.50") chassis:
+    // - Places a solid 7.00" (X) x 5.00" (Y) = 35.0 sq in footprint over our outer park corner (5.00" off outer wall)
+    //   so real-world wheel slip or odometry drift never misses the park zone.
+    // - Stops 7.00" short of the opposite-half midline (and clears even a full 18" partner tucked inside the opposite end).
+    val RED_PARK_BOTTOM: Pose = poseFactory.of(13.75, 92.50, 90.0)    // X=[5.00..22.50], Y=[84.00..101.00] -> 7"x5" in [0..12, 96..108]
+    val RED_PARK_TOP: Pose = poseFactory.of(13.75, 123.50, 90.0)      // X=[5.00..22.50], Y=[115.00..132.00] -> 7"x5" in [0..12, 108..120]
+    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(130.25, 20.50, 270.0) // X=[121.50..139.00], Y=[12.00..29.00] -> 7"x5" in [132..144, 24..36]
+    val BLUE_PARK_TOP: Pose = poseFactory.of(130.25, 51.50, 270.0)    // X=[121.50..139.00], Y=[43.00..60.00] -> 7"x5" in [132..144, 36..48]
 
     fun getRouteX(alliance: AllianceColor, route: TraverseRoute): Double {
         if (route == TraverseRoute.CENTER) return CENTER_TUNNEL_X

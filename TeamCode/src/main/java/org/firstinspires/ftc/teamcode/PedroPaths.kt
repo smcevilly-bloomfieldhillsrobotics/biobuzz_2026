@@ -30,8 +30,8 @@ class PedroPaths {
     val aprilTagFinalPose: Pose = poseFactory.of(63.25, 130.0, 270.0)
 
     // Red Park in Tile 25 (Left Half ONLY: X in [0.0, 12.0], Y in [96.0, 120.0]):
-    // Corner-straddling poses place a 2.75" (X) x 3.00" (Y) corner inside the chosen end of Red Park,
-    // guaranteeing park entry while leaving 21.0" of vertical space for an alliance partner on the opposite side.
+    // Option B poses place a 7.00" (X) x 5.00" (Y) = 35.0 sq in footprint over the outer corner of Red Park,
+    // guaranteeing reliable park entry while staying 7.00" clear of the opposite half (Y=108.0").
     val redParkBottomHalfPose: Pose = AutoRoutePlanner.RED_PARK_BOTTOM
     val redParkTopHalfPose: Pose = AutoRoutePlanner.RED_PARK_TOP
     val parkEndPose: Pose get() = redParkBottomHalfPose

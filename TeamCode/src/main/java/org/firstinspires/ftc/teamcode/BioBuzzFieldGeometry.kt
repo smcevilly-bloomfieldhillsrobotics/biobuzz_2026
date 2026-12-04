@@ -68,10 +68,11 @@ object BioBuzzFieldGeometry {
         val overlapYInches: Double,
         val overlapAreaSqInches: Double,
         val oppositeHalfOverlapYInches: Double,
+        val oppositeHalfMarginYInches: Double,
         val oppositePartnerClearanceYInches: Double
     ) {
-        val isInsidePark: Boolean get() = overlapXInches >= 1.25 && overlapYInches >= 1.25
-        val avoidsOppositeHalf: Boolean get() = oppositeHalfOverlapYInches <= 0.0
+        val isInsidePark: Boolean get() = overlapXInches >= 4.0 && overlapYInches >= 3.0
+        val avoidsOppositeHalf: Boolean get() = oppositeHalfOverlapYInches <= 0.0 && oppositeHalfMarginYInches >= 5.0
     }
 
     data class Point(val x: Double, val y: Double)
@@ -303,6 +304,13 @@ object BioBuzzFieldGeometry {
             0.0
         }
 
+        // Positive Y buffer before reaching the midline of the opposite half (Y=108.0 Red / Y=36.0 Blue)
+        val oppositeHalfMarginY = when (parkTarget) {
+            ParkTarget.BOTTOM_HALF -> zone.midY - cMaxY
+            ParkTarget.TOP_HALF -> cMinY - zone.midY
+            ParkTarget.NONE -> Double.POSITIVE_INFINITY
+        }
+
         // Clearance in Y to an 18" partner robot seated inside the opposite end of the 24" park
         // (e.g. [maxY - 18, maxY] when we choose BOTTOM_HALF, or [minY, minY + 18] when we choose TOP_HALF)
         val partnerSeparationY = when (parkTarget) {
@@ -316,6 +324,7 @@ object BioBuzzFieldGeometry {
             overlapYInches = overlapY,
             overlapAreaSqInches = overlapX * overlapY,
             oppositeHalfOverlapYInches = oppOverlapY,
+            oppositeHalfMarginYInches = oppositeHalfMarginY,
             oppositePartnerClearanceYInches = partnerSeparationY
         )
     }
