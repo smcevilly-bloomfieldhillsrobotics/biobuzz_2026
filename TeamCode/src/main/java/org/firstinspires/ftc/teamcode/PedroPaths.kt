@@ -53,8 +53,8 @@ class PedroPaths {
     val redTopStdStartPose: Pose = poseFactory.of(63.0, 135.5, 270.0)
     val redOppositeShootPose: Pose = poseFactory.of(63.0, 130.0, 270.0)
 
-    // Destination at (0, 0) corner: robot 18x18, center at X=10.5, Y=10.5 gives 1.5" wall buffer
-    val originCornerPose: Pose = poseFactory.of(10.5, 10.5, 270.0)
+    // Destination at (0, 0) Red Garden corner: flush with x=0 and y=0 walls (8.75, 8.50, 270°)
+    val originCornerPose: Pose = AutoRoutePlanner.RED_GARDEN_POSE
 
     fun redOppositeBypassPaths(): List<Path> {
         val p1 = poseFactory.of(63.0, 128.0, 270.0)
@@ -112,250 +112,68 @@ class PedroPaths {
         return pathList
     }
 
-    /**
-     * Re-routed Garden trajectory logic:
-     * Navigates to the garden using the requested TraverseRoute (CORRIDOR or CENTER).
-     */
-    fun shootToOriginCornerPaths(fromPose: Pose, route: TraverseRoute): List<Path> {
-        val isBlue = fromPose.x() > 72.0
-        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 117.5 else 26.5)
-
-        val startHeadingDeg = Math.toDegrees(fromPose.heading())
-        val snappedDeg = Math.round(startHeadingDeg / 90.0) * 90.0
-        val snappedRad = Math.toRadians(snappedDeg)
-
-        val points = mutableListOf<Pose>()
-        val headings = mutableListOf<Double>()
-        points.add(fromPose)
-        headings.add(fromPose.heading())
-
-        if (!isBlue) {
-            // RED: transit through safe route, then enters corner
-            points.add(poseFactory.of(fromPose.x(), 24.0, snappedDeg))
-            headings.add(snappedRad)
-            
-            // Move to safe corridor X
-            points.add(poseFactory.of(rx, 24.0, snappedDeg))
-            headings.add(snappedRad)
-            
-            // Turn to 270 while up at Y=24 to safely avoid spinning corners into the X=0 wall
-            points.add(poseFactory.of(rx, 24.0, 270.0))
-            headings.add(Math.toRadians(270.0))
-            
-            // Back straight down the safe corridor to a Y=24 position above the garden
-            points.add(poseFactory.of(8.5, 24.0, 270.0))
-            headings.add(Math.toRadians(270.0))
-            
-            // Strafe into the final corner vertically
-            val adjustedCornerPose = poseFactory.of(8.5, originCornerPose.y(), 270.0)
-            points.add(adjustedCornerPose)
-            headings.add(Math.toRadians(270.0))
-        } else {
-            // BLUE: transit through safe route, then enters corner
-            val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            
-            points.add(poseFactory.of(fromPose.x(), 120.0, snappedDeg))
-            headings.add(snappedRad)
-            
-            // Move to safe corridor X
-            points.add(poseFactory.of(rx, 120.0, snappedDeg))
-            headings.add(snappedRad)
-            
-            // Turn to 90 while up at Y=120 to safely avoid spinning corners into the X=144 wall
-            points.add(poseFactory.of(rx, 120.0, 90.0))
-            headings.add(Math.toRadians(90.0))
-            
-            // Back straight up the safe corridor to a Y=120 position above the garden
-            points.add(poseFactory.of(135.5, 120.0, 90.0))
-            headings.add(Math.toRadians(90.0))
-            
-            // Strafe into the final corner vertically
-            val adjustedBlueCorner = poseFactory.of(135.5, blueCorner.y(), 90.0)
-            points.add(adjustedBlueCorner)
-            headings.add(Math.toRadians(90.0))
-        }
-
-        return buildSafePaths(points, headings)
-    }
+    fun shootToOriginCornerPaths(
+        fromPose: Pose,
+        route: TraverseRoute,
+        alliance: AllianceColor = if (fromPose.x() > 72.0) AllianceColor.BLUE else AllianceColor.RED
+    ): List<Path> = AutoRoutePlanner.planToPickup(fromPose, alliance, PickupTarget.GARDEN, route)
 
     // =========================================================================
     // Flower 1..4 Geometry & Paths (1=Top, 2=Right, 3=Bottom, 4=Left)
-    // Robot 18x18 (half=9"): Facing forward directly at the flower.
-    // 12" approach pose: robot center sits 12" back from flower contact.
-    // Scoop pose: robot moves right up to flower.
     // =========================================================================
+    val flower1ApproachPose: Pose = AutoRoutePlanner.FLOWER_1_APPROACH
+    val flower1ScoopPose: Pose = AutoRoutePlanner.FLOWER_1_SCOOP
 
-    // Flower 1 (Top Wall): center at (46.8, 140.5). Wall at Y=144. Heading = 90° (Facing North)
-    val flower1ApproachPose: Pose = poseFactory.of(46.8, 111.0, 90.0) // ~24" total away from center, facing it
-    val flower1ScoopPose: Pose = poseFactory.of(46.8, 136.0, 90.0)
+    val flower2ApproachPose: Pose = AutoRoutePlanner.FLOWER_2_APPROACH
+    val flower2ScoopPose: Pose = AutoRoutePlanner.FLOWER_2_SCOOP
 
-    // Flower 2 (Right Wall): center at (140.5, 94.8). Wall at X=144. Heading = 0° (Facing East)
-    val flower2ApproachPose: Pose = poseFactory.of(111.0, 94.8, 0.0) // ~24" total away from center, facing it
-    val flower2ScoopPose: Pose = poseFactory.of(136.0, 94.8, 0.0)
+    val flower3ApproachPose: Pose = AutoRoutePlanner.FLOWER_3_APPROACH
+    val flower3ScoopPose: Pose = AutoRoutePlanner.FLOWER_3_SCOOP
 
-    // Flower 3 (Bottom Wall): center at (94.5, 3.5). Wall at Y=0. Heading = 270° (Facing South)
-    val flower3ApproachPose: Pose = poseFactory.of(94.5, 33.0, 270.0) // ~24" total away from center, facing it
-    val flower3ScoopPose: Pose = poseFactory.of(94.5, 8.0, 270.0)
+    val flower4ApproachPose: Pose = AutoRoutePlanner.FLOWER_4_APPROACH
+    val flower4ScoopPose: Pose = AutoRoutePlanner.FLOWER_4_SCOOP
 
-    // Flower 4 (Left Wall): center at (3.5, 47.0). Wall at X=0. Heading = 180° (Facing West)
-    val flower4ApproachPose: Pose = poseFactory.of(33.0, 47.0, 180.0) // ~24" total away from center, facing it
-    val flower4ScoopPose: Pose = poseFactory.of(8.0, 47.0, 180.0)
+    fun getFlowerApproachPose(flowerNum: Int): Pose = AutoRoutePlanner.getFlowerApproachPose(flowerNum)
 
-    fun getFlowerApproachPose(flowerNum: Int): Pose {
-        return when (flowerNum) {
-            1 -> flower1ApproachPose
-            2 -> flower2ApproachPose
-            3 -> flower3ApproachPose
-            4 -> flower4ApproachPose
-            else -> flower1ApproachPose
-        }
-    }
+    fun getFlowerScoopPose(flowerNum: Int): Pose = AutoRoutePlanner.getFlowerScoopPose(flowerNum)
 
-    fun getFlowerScoopPose(flowerNum: Int): Pose {
-        return when (flowerNum) {
-            1 -> flower1ScoopPose
-            2 -> flower2ScoopPose
-            3 -> flower3ScoopPose
-            4 -> flower4ScoopPose
-            else -> flower1ScoopPose
-        }
-    }
-
-    /**
-     * Transit from shooting position to Flower Approach (12" away, facing forward toward flower)
-     */
     fun shootToFlowerApproachPaths(fromPose: Pose, flowerNum: Int): List<Path> {
-        val approach = getFlowerApproachPose(flowerNum)
-        // Transit through safe corridor
-        // Ensure distance from left/right walls is at least 10" (accounting for 8.75" robot half-width)
-        val corridorX = if (fromPose.x() < 72.0) 42.75 else 101.25
-        
-        val points = listOf(
-            fromPose,
-            poseFactory.of(corridorX, fromPose.y(), Math.toDegrees(fromPose.heading())),
-            poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading())),
-            approach
-        )
-        val headings = listOf(
-            fromPose.heading(),
-            fromPose.heading(),
-            approach.heading(),
-            approach.heading()
-        )
-        return buildSafePaths(points, headings)
+        val alliance = if (fromPose.x() > 72.0) AllianceColor.BLUE else AllianceColor.RED
+        val target = when (flowerNum) {
+            1 -> PickupTarget.RED_PARK_SIDE
+            2 -> PickupTarget.BLUE_GARDEN_SIDE
+            3 -> PickupTarget.BLUE_PARK_SIDE
+            4 -> PickupTarget.RED_GARDEN_SIDE
+            else -> PickupTarget.RED_PARK_SIDE
+        }
+        return AutoRoutePlanner.planToPickup(fromPose, alliance, target, TraverseRoute.CORRIDOR)
     }
 
-    /**
-     * Drive from 12" back directly into the flower with scooper down
-     */
     fun flowerApproachToScoopPath(flowerNum: Int): Path {
         val approach = getFlowerApproachPose(flowerNum)
         val scoop = getFlowerScoopPose(flowerNum)
         return Paths.line(approach, scoop).constant(approach.heading())
     }
 
-    /**
-     * Reverse 12" back away from the flower after scooping
-     */
     fun flowerScoopToReversePath(flowerNum: Int): Path {
         val scoop = getFlowerScoopPose(flowerNum)
         val approach = getFlowerApproachPose(flowerNum)
         return Paths.line(scoop, approach).constant(scoop.heading())
     }
 
-    /**
-     * Transit from Flower Approach back to the opposite shooting position
-     */
     fun flowerApproachToOppositeShootPaths(flowerNum: Int, oppositeShootPose: Pose): List<Path> {
         val approach = getFlowerApproachPose(flowerNum)
-        // Return through safe corridor (26.5 for Red, 117.5 for Blue)
-        val isBlue = oppositeShootPose.x() > 72.0
-        val corridorX = if (isBlue) 117.5 else 26.5
-        
-        // Ensure that once we are in the safe corridor, we snap to the correct shooting heading
-        val targetHeadingRad = oppositeShootPose.heading()
-        val targetHeading = Math.toDegrees(targetHeadingRad)
-        
-        val points = listOf(
-            approach,
-            poseFactory.of(corridorX, approach.y(), Math.toDegrees(approach.heading())),
-            poseFactory.of(corridorX, oppositeShootPose.y(), targetHeading),
-            poseFactory.of(oppositeShootPose.x(), oppositeShootPose.y(), targetHeading),
-            oppositeShootPose
-        )
-        val headings = listOf(
-            approach.heading(),
-            approach.heading(),
-            targetHeadingRad,
-            targetHeadingRad,
-            targetHeadingRad
-        )
-        return buildSafePaths(points, headings)
+        val alliance = if (oppositeShootPose.x() > 72.0) AllianceColor.BLUE else AllianceColor.RED
+        return AutoRoutePlanner.planToShoot(approach, alliance, TraverseRoute.CORRIDOR, oppositeShootPose)
     }
 
-    fun originCornerToShootPaths(targetShootPose: Pose, route: TraverseRoute): List<Path> {
-        val isBlue = targetShootPose.x() > 72.0
-
-        // Safe boundaries for pulling out horizontally (Dog-Leg) to avoid Flower 1/3 clipping
-        val safeY = if (targetShootPose.y() < 30.0) 30.0 else if (targetShootPose.y() > 114.0) 114.0 else targetShootPose.y()
-        val rx = if (route == TraverseRoute.CENTER) 72.0 else (if (isBlue) 117.5 else 26.5)
-        
-        // Target heading is defined by the destination shoot pose
-        val targetHeadingRad = targetShootPose.heading()
-
-        val points = mutableListOf<Pose>()
-        val headings = mutableListOf<Double>()
-
-        if (!isBlue) {
-            // RED: pull out to safe corridor/center, drive to target Y, then strafe West to target
-            points.add(originCornerPose)
-            headings.add(Math.toRadians(270.0))
-            
-            // First, back vertically out of the corner to Y=24 to clear the wall safely
-            points.add(poseFactory.of(originCornerPose.x(), 24.0, 270.0))
-            headings.add(Math.toRadians(270.0))
-            
-            // Strafe horizontally out to safe corridor X
-            points.add(poseFactory.of(rx, 24.0, 270.0))
-            headings.add(Math.toRadians(270.0))
-            
-            // Snap to final shoot heading while traversing the safe corridor
-            points.add(poseFactory.of(rx, safeY, Math.toDegrees(targetHeadingRad)))
-            headings.add(targetHeadingRad)
-            
-            points.add(poseFactory.of(targetShootPose.x(), safeY, Math.toDegrees(targetHeadingRad)))
-            headings.add(targetHeadingRad)
-            
-            points.add(targetShootPose)
-            headings.add(targetHeadingRad)
-        } else {
-            // BLUE: pull out to safe corridor/center, drive to safe target Y, then strafe East
-            val blueCorner = poseFactory.of(133.5, 133.5, 90.0)
-            val startCornerHeading = 90.0 // Starting facing up
-            
-            points.add(blueCorner)
-            headings.add(Math.toRadians(startCornerHeading))
-            
-            // First, back vertically out of the corner to Y=120 to clear the wall safely
-            points.add(poseFactory.of(blueCorner.x(), 120.0, startCornerHeading))
-            headings.add(Math.toRadians(startCornerHeading))
-            
-            // Strafe horizontally out to safe corridor X
-            points.add(poseFactory.of(rx, 120.0, startCornerHeading))
-            headings.add(Math.toRadians(startCornerHeading))
-            
-            // Snap to final shoot heading while traversing the safe corridor
-            points.add(poseFactory.of(rx, safeY, Math.toDegrees(targetHeadingRad)))
-            headings.add(targetHeadingRad)
-            
-            points.add(poseFactory.of(targetShootPose.x(), safeY, Math.toDegrees(targetHeadingRad)))
-            headings.add(targetHeadingRad)
-            
-            points.add(targetShootPose)
-            headings.add(targetHeadingRad)
-        }
-
-        return buildSafePaths(points, headings)
+    fun originCornerToShootPaths(
+        targetShootPose: Pose,
+        route: TraverseRoute,
+        alliance: AllianceColor = if (targetShootPose.x() > 72.0) AllianceColor.BLUE else AllianceColor.RED
+    ): List<Path> {
+        val corner = AutoRoutePlanner.getGardenCornerPose(alliance)
+        return AutoRoutePlanner.planToShoot(corner, alliance, route, targetShootPose)
     }
 
     fun aprilTagIntermediatePaths(): List<Path> {
@@ -509,49 +327,11 @@ class PedroPaths {
     fun createOrthogonalParkPath(
         fromPose: Pose,
         isBlueAlliance: Boolean = false,
-        useTopHalf: Boolean = false
+        useTopHalf: Boolean = false,
+        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
     ): List<Path> {
-        val startHeadingRad = fromPose.heading()
-        
-        // We now preserve the heading from the previous cycle so the robot simply strafes to park!
-        val targetHeadingRad = startHeadingRad
-        
-        val parkPose = if (isBlueAlliance) {
-            if (useTopHalf) blueParkTopHalfPose else blueParkBottomHalfPose
-        } else {
-            if (useTopHalf) redParkTopHalfPose else redParkBottomHalfPose
-        }
-
-        val corridorX = if (isBlueAlliance) 117.5 else 26.5
-        val targetParkY = parkPose.y()
-
-        // Dog-leg safety to clear Flower 1 & Flower 3 when departing a shoot position
-        val safeFromY = if (fromPose.y() < 30.0) 30.0 else if (fromPose.y() > 114.0) 114.0 else fromPose.y()
-
-        val points = mutableListOf<Pose>()
-        val headings = mutableListOf<Double>()
-        
-        points.add(fromPose)
-        headings.add(startHeadingRad)
-
-        // Step 0: Move vertically to safe Y depth first if deep in a pocket
-        if (Math.abs(fromPose.y() - safeFromY) > 1.0) {
-            points.add(poseFactory.of(fromPose.x(), safeFromY, Math.toDegrees(startHeadingRad)))
-            headings.add(startHeadingRad)
-        }
-
-        // Step 1: Strafe to safe corridor X while maintaining initial heading
-        points.add(poseFactory.of(corridorX, safeFromY, Math.toDegrees(startHeadingRad)))
-        headings.add(startHeadingRad)
-
-        // Step 2: Drive vertically along corridor to target park Y
-        points.add(poseFactory.of(corridorX, targetParkY, Math.toDegrees(startHeadingRad)))
-        headings.add(startHeadingRad)
-
-        // Step 3 & 4: Slide horizontally into final park tile and rotate to final heading
-        points.add(poseFactory.of(parkPose.x(), parkPose.y(), Math.toDegrees(targetHeadingRad)))
-        headings.add(targetHeadingRad)
-        
-        return buildSafePaths(points, headings)
+        val alliance = if (isBlueAlliance) AllianceColor.BLUE else AllianceColor.RED
+        val target = if (useTopHalf) ParkTarget.TOP_HALF else ParkTarget.BOTTOM_HALF
+        return AutoRoutePlanner.planSafePark(fromPose, alliance, target, parkRoute)
     }
 }

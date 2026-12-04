@@ -11,7 +11,7 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.EncoderDirection
 object PedroConstants {
 
     // --- Robot Dimensions & Chassis Geometry ---
-    @JvmField var ROBOT_WIDTH_INCHES = 18.0  // Lateral width: 17.5" (half-width = 8.75")
+    @JvmField var ROBOT_WIDTH_INCHES = 17.5  // Lateral width: 17.5" (half-width = 8.75")
     @JvmField var ROBOT_LENGTH_INCHES = 17.0  // Longitudinal length: 17.0" (half-length = 8.5")
     @JvmField var TRACK_WIDTH_INCHES = 16.0
     @JvmField var WHEEL_BASE_INCHES = 12.283

@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BIOBUZZ 144×144 Closed-Loop Autonomous Inspector &amp; Troubleshooter</title>
+<style>
+  :root {
+    --bg: #0f141d;
+    --panel: #161d29;
+    --panel-alt: #1d2636;
+    --border: #2a364d;
+    --text: #e6edf7;
+    --muted: #93a3bc;
+    --accent: #3b82f6;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --pollen: #facc15;
+    --red-nectar: #ef4444;
+    --blue-nectar: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    background: #111824;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+  .badge-ok { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
+  .badge-warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+  .badge-err { background: rgba(239,68,68,0.18); color: #f87171; border-color: rgba(239,68,68,0.45); }
+  .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button, select, input[type="number"] {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #263248; border-color: #3f5275; }
+  button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  button.primary:hover { background: #1d4ed8; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 330px minmax(520px, 640px) 1fr;
+    gap: 12px;
+    padding: 12px;
+    flex: 1;
+    align-items: start;
+  }
+  @media (max-width: 1380px) {
+    .workspace { grid-template-columns: 320px 1fr; }
+    .right-col { grid-column: 1 / -1; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .card h2 {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .form-group {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .form-group label { color: var(--muted); }
+  .section-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: #93c5fd;
+    margin: 10px 0 6px 0;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+  }
+  .canvas-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  canvas#fieldCanvas {
+    width: 100%;
+    max-width: 616px;
+    aspect-ratio: 1 / 1;
+    background: #1a202c;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    cursor: crosshair;
+  }
+  .playback-bar {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .playback-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .scrubber-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .time-readout {
+    font-family: 'Consolas', 'SFMono-Regular', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    min-width: 110px;
+    text-align: right;
+  }
+  .gantt-bar {
+    width: 100%;
+    height: 22px;
+    background: #0c1017;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+  }
+  .gantt-seg {
+    height: 100%;
+    cursor: pointer;
+    border-right: 1px solid rgba(0,0,0,0.35);
+    transition: filter 0.1s;
+  }
+  .gantt-seg:hover { filter: brightness(1.25); }
+  .gantt-cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ffffff;
+    pointer-events: none;
+    box-shadow: 0 0 6px #fff;
+  }
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .metric {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 9px;
+  }
+  .metric .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .metric .v {
+    font-family: 'Consolas', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .step-banner {
+    background: #101723;
+    border-left: 4px solid var(--accent);
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+  .table-scroll {
+    max-height: 310px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+  th, td {
+    padding: 5px 7px;
+    border-bottom: 1px solid #222d40;
+    text-align: left;
+  }
+  th {
+    position: sticky;
+    top: 0;
+    background: #131a26;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  tr.span-row { cursor: pointer; }
+  tr.span-row:hover { background: rgba(59,130,246,0.12); }
+  tr.span-row.active { background: rgba(59,130,246,0.24); }
+  .mono { font-family: 'Consolas', monospace; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .checkbox-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .checkbox-row label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .audit-box {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: #101722;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 12px;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    <span>BIOBUZZ 144"×144" Closed-Loop Autonomous Inspector</span>
+    <span id="healthBadge" class="badge badge-ok">HEALTHY</span>
+  </h1>
+  <div class="header-actions">
+    <label for="presetSelect" style="font-size:12px;color:var(--muted);">Scenario Preset:</label>
+    <select id="presetSelect">
+      <option value="flagship3">Flagship 3-Cycle (Red Aud Angled → Garden → Flower 1 → Park)</option>
+      <option value="blue3">Blue 3-Cycle (Blue Far Angled → Garden → Flower 2 → Park)</option>
+      <option value="tipswap_red">Match-Reset Hive Tip-Swap (Red Far Start → Auto C1 Reroute!)</option>
+      <option value="c2missing">Forced C2 Tag Missing → Opposite-Side Recovery</option>
+      <option value="delay10">10s Partner Delay → Dynamic Cutoff Preemption Park</option>
+      <option value="dualflower">Dual Flower Sweep (Flower 4 + Flower 1 Yellow Pollen)</option>
+    </select>
+    <button id="btnBatchAudit" title="Run hundreds of closed-loop trajectories right in your browser">Run Batch Audit</button>
+    <button id="btnImportJson">Import JSON</button>
+    <input type="file" id="fileImportJson" accept=".json" style="display:none" />
+    <button id="btnExportJson" class="primary">Export auto_config.json</button>
+    <button id="btnExportCsv">Export Pose CSV</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- LEFT COLUMN: DRIVER HUB CONFIGURATION & SCENARIO CONTROLS -->
+  <div class="card">
+    <h2>
+      <span>OpMode &amp; Physics Config</span>
+      <span class="mono" style="font-size:11px;color:#60a5fa;">17.5"W × 17.0"L (+3.25" Scoop)</span>
+    </h2>
+
+    <div class="form-group">
+      <label>Alliance</label>
+      <select id="cfgAlliance">
+        <option value="RED">RED Alliance</option>
+        <option value="BLUE">BLUE Alliance</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Start Side</label>
+      <select id="cfgStartSide">
+        <option value="AUDIENCE">AUDIENCE (Bottom Y=8.5")</option>
+        <option value="FAR_SIDE">FAR_SIDE (Top Y=135.5")</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Start Delay (s)</label>
+      <input type="number" id="cfgStartDelay" min="0" max="15" step="1" value="0" />
+    </div>
+    <div class="form-group">
+      <label>C1 Preload Shoot</label>
+      <select id="cfgC1Shoot">
+        <option value="ANGLED">ANGLED (Corner Pocket)</option>
+        <option value="STRAIGHT">STRAIGHT (Center Tunnel)</option>
+      </select>
+    </div>
+
+    <div class="section-tag">Cycle 2 (Collect Balls + Score)</div>
+    <div class="form-group">
+      <label>C2 Pickup Target</label>
+      <select id="cfgC2Target">
+        <option value="GARDEN" selected>GARDEN (Nectar + Pollen)</option>
+        <option value="RED_PARK_SIDE">RED_PARK_SIDE (Flower 1 Top)</option>
+        <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
+        <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
+        <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
+        <option value="NONE">NONE (Skip C2 &amp; C3)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C2 Route</label>
+      <select id="cfgC2Route">
+        <option value="CORRIDOR">CORRIDOR (Outer X=26.5/117.5)</option>
+        <option value="CENTER">CENTER Tunnel (X=72.0)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C2 Return Side</label>
+      <select id="cfgC2Side">
+        <option value="AUDIENCE">AUDIENCE</option>
+        <option value="FAR_SIDE">FAR_SIDE</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C2 Shoot Pos</label>
+      <select id="cfgC2Shoot">
+        <option value="STRAIGHT">STRAIGHT</option>
+        <option value="ANGLED">ANGLED</option>
+      </select>
+    </div>
+
+    <div class="section-tag">Cycle 3 (Collect Balls + Score)</div>
+    <div class="form-group">
+      <label>C3 Pickup Target</label>
+      <select id="cfgC3Target">
+        <option value="RED_PARK_SIDE" selected>RED_PARK_SIDE (Flower 1 Top)</option>
+        <option value="GARDEN">GARDEN (Nectar + Pollen)</option>
+        <option value="BLUE_GARDEN_SIDE">BLUE_GARDEN_SIDE (Flower 2 Right)</option>
+        <option value="BLUE_PARK_SIDE">BLUE_PARK_SIDE (Flower 3 Bottom)</option>
+        <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
+        <option value="NONE">NONE</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C3 Route</label>
+      <select id="cfgC3Route">
+        <option value="CENTER" selected>CENTER Tunnel (X=72.0)</option>
+        <option value="CORRIDOR">CORRIDOR (Outer X=26.5/117.5)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C3 Return Side</label>
+      <select id="cfgC3Side">
+        <option value="FAR_SIDE" selected>FAR_SIDE</option>
+        <option value="AUDIENCE">AUDIENCE</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C3 Shoot Pos</label>
+      <select id="cfgC3Shoot">
+        <option value="STRAIGHT">STRAIGHT</option>
+        <option value="ANGLED">ANGLED</option>
+      </select>
+    </div>
+
+    <div class="section-tag">AprilTag Vision &amp; Endgame Park</div>
+    <div class="form-group">
+      <label>Strict AprilTag</label>
+      <select id="cfgStrictTag">
+        <option value="true" selected>TRUE (Verify Upright Cell)</option>
+        <option value="false">FALSE (Blind Shoot)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Tag Life Mode</label>
+      <select id="cfgTagScenario">
+        <option value="ALWAYS_VISIBLE" selected>Nominal (Tags Visible)</option>
+        <option value="MATCH_RESET_TIP_SWAP">Match Reset + Hive Tip-Swap</option>
+        <option value="FORCE_C1_TAG_MISSING">Force C1 Tag Missing</option>
+        <option value="FORCE_C2_TAG_MISSING">Force C2 Tag Missing</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Park Target</label>
+      <select id="cfgParkTarget">
+        <option value="BOTTOM_HALF" selected>BOTTOM_HALF</option>
+        <option value="TOP_HALF">TOP_HALF</option>
+        <option value="NONE">NONE</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Park Route</label>
+      <select id="cfgParkRoute">
+        <option value="CORRIDOR" selected>CORRIDOR</option>
+        <option value="CENTER">CENTER</option>
+      </select>
+    </div>
+
+    <div class="section-tag">Visual Overlays</div>
+    <div class="checkbox-row">
+      <label><input type="checkbox" id="chkSwept" checked /> Swept Chassis Envelope</label>
+      <label><input type="checkbox" id="chkHighways" checked /> Highways/Crosswalks</label>
+      <label><input type="checkbox" id="chkSightline" checked /> Limelight FOV</label>
+    </div>
+
+    <div id="auditBox" class="audit-box"></div>
+  </div>
+
+  <!-- CENTER COLUMN: 144x144 FIELD CANVAS & TIMELINE SCRUBBER -->
+  <div class="card canvas-wrap">
+    <canvas id="fieldCanvas" width="720" height="720"></canvas>
+
+    <div class="playback-bar">
+      <div class="scrubber-row">
+        <button id="btnPlay" class="primary" style="min-width:68px;">▶ Play</button>
+        <button id="btnStepBack" title="Step -0.02s">◀</button>
+        <button id="btnStepFwd" title="Step +0.02s">▶|</button>
+        <select id="selSpeed" title="Playback Speed">
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="2">2.0×</option>
+        </select>
+        <input type="range" id="timeSlider" min="0" max="1500" value="0" />
+        <div id="timeReadout" class="time-readout">0.00s / 27.1s</div>
+      </div>
+
+      <div id="ganttBar" class="gantt-bar" title="Click any activity segment to jump to that timestamp">
+        <div id="ganttCursor" class="gantt-cursor" style="left:0%"></div>
+      </div>
+
+      <div class="legend">
+        <span><i class="swatch" style="background:#3b82f6"></i>Traverse</span>
+        <span><i class="swatch" style="background:#ef4444"></i>Aim &amp; Shoot</span>
+        <span><i class="swatch" style="background:#f97316"></i>Tag Reroute</span>
+        <span><i class="swatch" style="background:#a855f7"></i>Garden Intake</span>
+        <span><i class="swatch" style="background:#eab308"></i>Flower Scoop</span>
+        <span><i class="swatch" style="background:#10b981"></i>Park</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: LIVE POSE, ACTUATORS, CLEARANCES & ACTIVITY LOG -->
+  <div class="card right-col">
+    <h2>
+      <span>Live Pose, Subsystems &amp; Clearances</span>
+      <span id="cursorCoord" class="mono" style="font-size:11px;color:var(--muted);">Field: (—, —)</span>
+    </h2>
+
+    <div id="stepBanner" class="step-banner">Initializing...</div>
+
+    <div class="telemetry-grid">
+      <div class="metric">
+        <div class="k">Robot Pose (X, Y, θ)</div>
+        <div id="valPose" class="v">(0.0", 0.0", 0.0°)</div>
+      </div>
+      <div class="metric">
+        <div class="k">Chassis Velocity</div>
+        <div id="valSpeed" class="v">0.0 in/s | 0°/s</div>
+      </div>
+      <div class="metric">
+        <div class="k">Flywheel &amp; Feeder</div>
+        <div id="valFlywheel" class="v">0 / 0 | CLOSED</div>
+      </div>
+      <div class="metric">
+        <div class="k">Intake &amp; Scooper</div>
+        <div id="valIntakeScoop" class="v">OFF | UP (1.0×)</div>
+      </div>
+      <div class="metric">
+        <div class="k">Balls / Hopper State</div>
+        <div id="valBalls" class="v" style="font-size:11.5px;">Preload</div>
+      </div>
+      <div class="metric">
+        <div class="k">Wall / Hive / Flower Clr</div>
+        <div id="valClearance" class="v">+0.0" / +0.0" / +0.0"</div>
+      </div>
+    </div>
+
+    <h2>
+      <span>Run Summary &amp; Scored Balls</span>
+      <span id="summaryStats" class="mono" style="font-size:11px;color:#34d399;"></span>
+    </h2>
+    <div id="scoredList" style="font-size:12px;color:#cbd5e1;margin-bottom:10px;line-height:1.5;"></div>
+
+    <h2>
+      <span>Activity &amp; Pose-Over-Time Breakdown (Click Row to Inspect)</span>
+    </h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Time (s)</th>
+            <th>Activity</th>
+            <th>Start Pose</th>
+            <th>End Pose</th>
+            <th>Dist</th>
+            <th>Min Clr</th>
+            <th>Step Detail</th>
+          </tr>
+        </thead>
+        <tbody id="spanTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1:1 CLOSED-LOOP MIRROR OF PRODUCTION KOTLIN AUTONOMOUS STACK:
+ *   - BioBuzzFieldGeometry.kt (144x144 field, 17.5"x17.0" chassis + 3.25" scoop, SAT clearance)
+ *   - AutoRoutePlanner.kt (Highway + Crosswalk + Pocket + concurrent holonomic rotation)
+ *   - PedroAlgorithm.kt (0.08 XY lookahead, 0.40 heading lookahead, 1.0" turn deadband)
+ *   - LaunchRoutineCommand.kt + UniversalAutoProgram.kt (AprilTag recovery + dynamic park cutoff)
+ *   - AutoSimulationEngine.kt (50Hz Mecanum tau=0.065s + Flywheel tau=0.22s physics)
+ * ============================================================================
+ */
+const FIELD_SIZE = 144.0;
+const ROBOT_WIDTH = 17.5;   // lateral (Y_robot), halfWidth = 8.75"
+const ROBOT_LENGTH = 17.0;  // longitudinal (X_robot), halfLength = 8.5"
+const HALF_W = 8.75;
+const HALF_L = 8.5;
+const SCOOP_EXT = 3.25;     // reaches X_robot = +11.75"
+const SCOOP_HALF_W = 3.0;
+
+const MAX_FWD_VEL = 75.0;
+const MAX_STR_VEL = 65.0;
+const MAX_ANG_VEL = 3.14;
+const MAX_AUTO_POWER = 0.85;
+const HEADING_P = 0.70;
+const BASE_TARGET_VEL = 1400.0;
+const MIN_VEL_TOL = 50.0;
+
+const WEST_CORRIDOR_X = 26.5;
+const CENTER_TUNNEL_X = 72.0;
+const EAST_CORRIDOR_X = 117.5;
+const SOUTH_CROSSWALK_Y = 26.5;
+const NORTH_CROSSWALK_Y = 117.5;
+
+const HIVE_LEGS = [
+  { name: "Left Hive Leg", minX: 47.0, minY: 48.0, maxX: 49.0, maxY: 96.0 },
+  { name: "Right Hive Leg", minX: 95.0, minY: 48.0, maxX: 97.0, maxY: 96.0 }
+];
+
+const FLOWERS = [
+  { num: 1, target: "RED_PARK_SIDE", label: "F1 Top", minX: 43.8, minY: 139.0, maxX: 49.8, maxY: 144.0 },
+  { num: 2, target: "BLUE_GARDEN_SIDE", label: "F2 Right", minX: 139.0, minY: 91.8, maxX: 144.0, maxY: 97.8 },
+  { num: 3, target: "BLUE_PARK_SIDE", label: "F3 Bottom", minX: 91.5, minY: 0.0, maxX: 97.5, maxY: 5.0 },
+  { num: 4, target: "RED_GARDEN_SIDE", label: "F4 Left", minX: 0.0, minY: 44.0, maxX: 5.0, maxY: 50.0 }
+];
+
+const ACTIVITY_COLORS = {
+  IDLE: "#64748b",
+  START_DELAY: "#475569",
+  TRAVERSE: "#3b82f6",
+  AIM_AND_SHOOT: "#ef4444",
+  TAG_RECOVERY_TRAVERSE: "#f97316",
+  INTAKE_GARDEN_NECTAR_POLLEN: "#a855f7",
+  SCOOP_LOWER: "#ca8a04",
+  SCOOP_FLOWER_POLLEN: "#eab308",
+  SCOOP_RETRACT: "#f59e0b",
+  PARK_TRAVERSE: "#10b981",
+  EMERGENCY_PARK_TRAVERSE: "#14b8a6",
+  PARKED: "#059669"
+};
+
+const degToRad = d => d * Math.PI / 180.0;
+const radToDeg = r => r * 180.0 / Math.PI;
+function normDeg360(d) { const m = d % 360.0; return m < 0 ? m + 360.0 : m; }
+function normDegDelta(d) {
+  let x = d % 360.0;
+  if (x > 180.0) x -= 360.0;
+  if (x < -180.0) x += 360.0;
+  return x;
+}
+function unwrapRad(fromR, toR) {
+  let diff = (toR - fromR) % (2.0 * Math.PI);
+  if (diff > Math.PI) diff -= 2.0 * Math.PI;
+  if (diff < -Math.PI) diff += 2.0 * Math.PI;
+  return fromR + diff;
+}
+
+// --- Exact SAT Convex Polygon & Segment Clearance Evaluator ---
+function chassisCorners(x, y, hRad) {
+  const c = Math.cos(hRad), s = Math.sin(hRad);
+  const local = [[HALF_L, HALF_W], [HALF_L, -HALF_W], [-HALF_L, -HALF_W], [-HALF_L, HALF_W]];
+  return local.map(([lx, ly]) => [x + lx * c - ly * s, y + lx * s + ly * c]);
+}
+function scooperCorners(x, y, hRad) {
+  const c = Math.cos(hRad), s = Math.sin(hRad);
+  const f = HALF_L + SCOOP_EXT;
+  const local = [[f, SCOOP_HALF_W], [f, -SCOOP_HALF_W], [HALF_L, -SCOOP_HALF_W], [HALF_L, SCOOP_HALF_W]];
+  return local.map(([lx, ly]) => [x + lx * c - ly * s, y + lx * s + ly * c]);
+}
+function rectCorners(r) {
+  return [[r.minX, r.minY], [r.maxX, r.minY], [r.maxX, r.maxY], [r.minX, r.maxY]];
+}
+function projectPoly(pts, ax, ay) {
+  let mn = Infinity, mx = -Infinity;
+  for (const [px, py] of pts) {
+    const p = px * ax + py * ay;
+    if (p < mn) mn = p;
+    if (p > mx) mx = p;
+  }
+  return [mn, mx];
+}
+function polygonsOverlap(polyA, polyB) {
+  for (const poly of [polyA, polyB]) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+      let nx = -(y2 - y1), ny = x2 - x1;
+      const len = Math.hypot(nx, ny);
+      if (len < 1e-9) continue;
+      nx /= len; ny /= len;
+      const [minA, maxA] = projectPoly(polyA, nx, ny);
+      const [minB, maxB] = projectPoly(polyB, nx, ny);
+      if (maxA <= minB || maxB <= minA) return false;
+    }
+  }
+  return true;
+}
+function ptSegDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-12) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+function orient(ax, ay, bx, by, cx, cy) { return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); }
+function onSeg(ax, ay, bx, by, px, py) {
+  return px >= Math.min(ax, bx) - 1e-9 && px <= Math.max(ax, bx) + 1e-9 &&
+         py >= Math.min(ay, by) - 1e-9 && py <= Math.max(ay, by) + 1e-9;
+}
+function segIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+  const o1 = orient(x1, y1, x2, y2, x3, y3), o2 = orient(x1, y1, x2, y2, x4, y4);
+  const o3 = orient(x3, y3, x4, y4, x1, y1), o4 = orient(x3, y3, x4, y4, x2, y2);
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true;
+  if (Math.abs(o1) < 1e-9 && onSeg(x1, y1, x2, y2, x3, y3)) return true;
+  if (Math.abs(o2) < 1e-9 && onSeg(x1, y1, x2, y2, x4, y4)) return true;
+  if (Math.abs(o3) < 1e-9 && onSeg(x3, y3, x4, y4, x1, y1)) return true;
+  if (Math.abs(o4) < 1e-9 && onSeg(x3, y3, x4, y4, x2, y2)) return true;
+  return false;
+}
+function segToSegDist(x1, y1, x2, y2, x3, y3, x4, y4) {
+  if (segIntersect(x1, y1, x2, y2, x3, y3, x4, y4)) return 0.0;
+  return Math.min(
+    ptSegDist(x1, y1, x3, y3, x4, y4), ptSegDist(x2, y2, x3, y3, x4, y4),
+    ptSegDist(x3, y3, x1, y1, x2, y2), ptSegDist(x4, y4, x1, y1, x2, y2)
+  );
+}
+function signedPolyBoxClearance(poly, box) {
+  const bPoly = rectCorners(box);
+  if (polygonsOverlap(poly, bPoly)) {
+    let minPen = Infinity;
+    for (const p of [poly, bPoly]) {
+      for (let i = 0; i < p.length; i++) {
+        const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length];
+        let nx = -(y2 - y1), ny = x2 - x1;
+        const len = Math.hypot(nx, ny);
+        if (len < 1e-9) continue;
+        nx /= len; ny /= len;
+        const [minA, maxA] = projectPoly(poly, nx, ny);
+        const [minB, maxB] = projectPoly(bPoly, nx, ny);
+        const ov = Math.min(maxA, maxB) - Math.max(minA, minB);
+        if (ov < minPen) minPen = ov;
+      }
+    }
+    return -minPen;
+  }
+  let minDist = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax1, ay1] = poly[i], [ax2, ay2] = poly[(i + 1) % poly.length];
+    for (let j = 0; j < bPoly.length; j++) {
+      const [bx1, by1] = bPoly[j], [bx2, by2] = bPoly[(j + 1) % bPoly.length];
+      minDist = Math.min(minDist, segToSegDist(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2));
+    }
+  }
+  return minDist;
+}
+function evaluateClearance(x, y, hRad, scooperDown, activeFlowerTarget, wallTol) {
+  const ch = chassisCorners(x, y, hRad);
+  const sc = scooperDown ? scooperCorners(x, y, hRad) : [];
+  const all = ch.concat(sc);
+  let minWall = Infinity;
+  for (const [px, py] of all) {
+    minWall = Math.min(minWall, px, FIELD_SIZE - px, py, FIELD_SIZE - py);
+  }
+  const collisions = [];
+  if (minWall < -wallTol) collisions.push(`Perimeter Wall (${minWall.toFixed(2)}")`);
+
+  let minHive = Infinity;
+  for (const leg of HIVE_LEGS) {
+    let d = signedPolyBoxClearance(ch, leg);
+    if (sc.length) d = Math.min(d, signedPolyBoxClearance(sc, leg));
+    if (d < -0.02) collisions.push(`${leg.name} (${d.toFixed(2)}")`);
+    minHive = Math.min(minHive, d);
+  }
+
+  let minFlower = Infinity;
+  for (const fl of FLOWERS) {
+    const chClr = signedPolyBoxClearance(ch, fl);
+    if (chClr < -0.05) collisions.push(`${fl.label} chassis hit (${chClr.toFixed(2)}")`);
+    let eff = chClr;
+    if (sc.length && activeFlowerTarget !== fl.target) {
+      const scClr = signedPolyBoxClearance(sc, fl);
+      if (scClr < -0.05) collisions.push(`${fl.label} scooper hit (${scClr.toFixed(2)}")`);
+      eff = Math.min(eff, scClr);
+    }
+    minFlower = Math.min(minFlower, eff);
+  }
+  return { wall: minWall, hive: minHive, flower: minFlower, collisions };
+}
+
+// --- Exact AutoRoutePlanner Mirror ---
+function pose(x, y, deg) { return { x, y, deg: normDeg360(deg), rad: degToRad(normDeg360(deg)) }; }
+
+const RoutePlanner = {
+  getRouteX(alliance, route) {
+    if (route === "CENTER") return CENTER_TUNNEL_X;
+    return alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
+  },
+  getStartPose(alliance, startSide, c1Shoot) {
+    const isBlue = alliance === "BLUE", isAud = startSide === "AUDIENCE";
+    if (!isBlue) {
+      return isAud ? pose(c1Shoot === "STRAIGHT" ? 57.0 : 32.75, 8.5, 90.0)
+                   : pose(c1Shoot === "STRAIGHT" ? 69.0 : 32.75, 135.5, 270.0);
+    } else {
+      return isAud ? pose(c1Shoot === "STRAIGHT" ? 75.0 : 111.25, 8.5, 90.0)
+                   : pose(c1Shoot === "STRAIGHT" ? 87.0 : 111.25, 135.5, 270.0);
+    }
+  },
+  getShootPose(alliance, shootType, side) {
+    const isBlue = alliance === "BLUE", isAud = side === "AUDIENCE";
+    if (!isBlue) {
+      if (isAud) return shootType === "STRAIGHT" ? pose(57.0, 14.0, 90.0) : pose(32.75, 24.0, 55.5);
+      return shootType === "STRAIGHT" ? pose(69.0, 130.0, 270.0) : pose(32.75, 120.0, 304.5);
+    } else {
+      if (isAud) return shootType === "STRAIGHT" ? pose(75.0, 14.0, 90.0) : pose(111.25, 24.0, 124.5);
+      return shootType === "STRAIGHT" ? pose(87.0, 130.0, 270.0) : pose(111.25, 120.0, 235.5);
+    }
+  },
+  getFlowerApproach(target) {
+    switch (target) {
+      case "RED_PARK_SIDE": return pose(46.8, NORTH_CROSSWALK_Y, 90.0);
+      case "BLUE_GARDEN_SIDE": return pose(EAST_CORRIDOR_X, 94.8, 0.0);
+      case "BLUE_PARK_SIDE": return pose(94.5, SOUTH_CROSSWALK_Y, 270.0);
+      case "RED_GARDEN_SIDE": return pose(WEST_CORRIDOR_X, 47.0, 180.0);
+      default: return pose(46.8, NORTH_CROSSWALK_Y, 90.0);
+    }
+  },
+  getFlowerScoop(target) {
+    switch (target) {
+      case "RED_PARK_SIDE": return pose(46.8, 130.0, 90.0);
+      case "BLUE_GARDEN_SIDE": return pose(130.0, 94.8, 0.0);
+      case "BLUE_PARK_SIDE": return pose(94.5, 14.0, 270.0);
+      case "RED_GARDEN_SIDE": return pose(14.0, 47.0, 180.0);
+      default: return pose(46.8, 130.0, 90.0);
+    }
+  },
+  getPickupStaging(alliance, target) {
+    if (target === "GARDEN") {
+      return alliance === "BLUE" ? pose(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y, 90.0)
+                                 : pose(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y, 270.0);
+    }
+    return this.getFlowerApproach(target);
+  },
+  getGardenCorner(alliance) {
+    return alliance === "BLUE" ? pose(135.25, 135.50, 90.0) : pose(8.75, 8.50, 270.0);
+  },
+  getParkPose(alliance, parkTarget) {
+    const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
+    if (isBlue) return top ? pose(129.25, 42.0, 270.0) : pose(129.25, 30.0, 270.0);
+    return top ? pose(14.75, 114.0, 90.0) : pose(14.75, 102.0, 90.0);
+  },
+  buildHighwayTransitWaypoints(fromPose, destStaging, alliance, route) {
+    const pts = [fromPose];
+    let cx = fromPose.x, cy = fromPose.y, chDeg = normDeg360(fromPose.deg);
+    const addConst = (nx, ny) => {
+      if (Math.hypot(nx - cx, ny - cy) > 0.25) {
+        cx = nx; cy = ny;
+        pts.push(pose(cx, cy, chDeg));
+      }
+    };
+    if (cx < 20.0 && cy < 20.0) {
+      addConst(Math.max(cx, 9.75), SOUTH_CROSSWALK_Y); addConst(WEST_CORRIDOR_X, SOUTH_CROSSWALK_Y);
+    } else if (cx > 124.0 && cy > 124.0) {
+      addConst(Math.min(cx, 134.25), NORTH_CROSSWALK_Y); addConst(EAST_CORRIDOR_X, NORTH_CROSSWALK_Y);
+    } else {
+      if (cy < SOUTH_CROSSWALK_Y - 0.5) addConst(cx, SOUTH_CROSSWALK_Y);
+      else if (cy > NORTH_CROSSWALK_Y + 0.5) addConst(cx, NORTH_CROSSWALK_Y);
+      if (cx < WEST_CORRIDOR_X - 0.5) addConst(WEST_CORRIDOR_X, cy);
+      else if (cx > EAST_CORRIDOR_X + 0.5) addConst(EAST_CORRIDOR_X, cy);
+    }
+    if (cy >= 34.0 && cy <= 110.0 && (Math.abs(cx - 48.0) < 13.5 || Math.abs(cx - 96.0) < 13.5)) {
+      addConst(cx, cy >= 72.0 ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y);
+    }
+
+    const safeXY = [];
+    const addSafeXY = (nx, ny) => {
+      if (Math.hypot(nx - cx, ny - cy) > 0.4) {
+        if (safeXY.length > 0) {
+          const prevX = safeXY.length >= 2 ? safeXY[safeXY.length - 2][0] : pts[pts.length - 1].x;
+          const prevY = safeXY.length >= 2 ? safeXY[safeXY.length - 2][1] : pts[pts.length - 1].y;
+          const sameV = Math.abs(prevX - cx) < 0.2 && Math.abs(cx - nx) < 0.2 && (cy - prevY) * (ny - cy) >= 0;
+          const sameH = Math.abs(prevY - cy) < 0.2 && Math.abs(cy - ny) < 0.2 && (cx - prevX) * (nx - cx) >= 0;
+          if (sameV || sameH) { safeXY[safeXY.length - 1] = [nx, ny]; cx = nx; cy = ny; return; }
+        }
+        cx = nx; cy = ny; safeXY.push([cx, cy]);
+      }
+    };
+
+    const highwayX = this.getRouteX(alliance, route);
+    const dx = destStaging.x, dy = destStaging.y, destDeg = normDeg360(destStaging.deg);
+    const crossesHive = (x1, x2, y) => {
+      if (y < 35.5 || y > 108.5) return false;
+      const lo = Math.min(x1, x2) - 9.75, hi = Math.max(x1, x2) + 9.75;
+      return (lo <= 49.0 && hi >= 47.0) || (lo <= 97.0 && hi >= 95.0);
+    };
+    const laneXFor = x => x < 47.0 ? WEST_CORRIDOR_X : (x > 97.0 ? EAST_CORRIDOR_X : CENTER_TUNNEL_X);
+    const bestCrosswalk = (currY, destY) => {
+      const n = Math.abs(currY - NORTH_CROSSWALK_Y) + Math.abs(NORTH_CROSSWALK_Y - destY);
+      const s = Math.abs(currY - SOUTH_CROSSWALK_Y) + Math.abs(SOUTH_CROSSWALK_Y - destY);
+      return n <= s ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y;
+    };
+
+    if (Math.abs(cy - dy) > 1.0 || crossesHive(cx, dx, cy)) {
+      if (crossesHive(cx, highwayX, cy)) {
+        const sLane = laneXFor(cx);
+        if (Math.abs(cx - sLane) > 0.5) addSafeXY(sLane, cy);
+        addSafeXY(cx, bestCrosswalk(cy, dy));
+      }
+      if ((Math.abs(cy - dy) > 0.5 || crossesHive(cx, dx, cy)) && Math.abs(cx - highwayX) > 0.5) {
+        addSafeXY(highwayX, cy);
+      }
+      if (Math.abs(cy - dy) > 0.5 || crossesHive(cx, dx, dy)) {
+        if (crossesHive(cx, dx, dy)) {
+          const exY = dy >= 72.0 ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y;
+          if (Math.abs(cy - exY) > 0.5) addSafeXY(cx, exY);
+          const dLane = laneXFor(dx);
+          if (Math.abs(cx - dLane) > 0.5) addSafeXY(dLane, cy);
+          if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
+        } else if (Math.abs(cy - dy) > 0.5) {
+          addSafeXY(cx, dy);
+        }
+      }
+    }
+    if (Math.abs(cx - dx) > 0.5) addSafeXY(dx, cy);
+    if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
+
+    let longestIdx = -1, longestLen = 0.0;
+    let px = pts[pts.length - 1].x, py = pts[pts.length - 1].y;
+    for (let i = 0; i < safeXY.length; i++) {
+      const len = Math.hypot(safeXY[i][0] - px, safeXY[i][1] - py);
+      if (len > longestLen) { longestLen = len; longestIdx = i; }
+      px = safeXY[i][0]; py = safeXY[i][1];
+    }
+    for (let i = 0; i < safeXY.length; i++) {
+      if (i === longestIdx && longestLen >= 8.0) chDeg = destDeg;
+      pts.push(pose(safeXY[i][0], safeXY[i][1], chDeg));
+    }
+    if (Math.abs(normDegDelta(destDeg - chDeg)) > 0.5) {
+      pts.push(pose(dx, dy, destDeg));
+    }
+    return pts;
+  },
+  buildSegments(waypoints, forceConst = false) {
+    const segs = [];
+    if (waypoints.length < 2) return segs;
+    let last = waypoints[0], curH = last.rad;
+    for (let i = 1; i < waypoints.length; i++) {
+      const nxt = waypoints[i];
+      const dist = Math.hypot(nxt.x - last.x, nxt.y - last.y);
+      const targetH = unwrapRad(curH, nxt.rad);
+      const dH = Math.abs(targetH - curH);
+      if (dist > 0.15) {
+        const endH = forceConst || dH < 1e-3 ? curH : targetH;
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: nxt.x, y1: nxt.y, h1: endH });
+        last = pose(nxt.x, nxt.y, radToDeg(endH));
+        curH = last.rad;
+      } else if (!forceConst && dH > degToRad(0.5)) {
+        const mx = last.x + 0.05 * Math.cos(targetH), my = last.y + 0.05 * Math.sin(targetH);
+        const mp = pose(mx, my, radToDeg(targetH));
+        const mh = unwrapRad(curH, mp.rad);
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: mx, y1: my, h1: mh });
+        last = mp; curH = mp.rad;
+      }
+    }
+    return segs;
+  },
+  planStartToFirstShoot(startP, shootP) {
+    const wps = [startP];
+    if (Math.hypot(shootP.x - startP.x, shootP.y - startP.y) > 0.2) wps.push(pose(shootP.x, shootP.y, startP.deg));
+    if (Math.abs(normDegDelta(shootP.deg - startP.deg)) > 0.5) wps.push(shootP);
+    return this.buildSegments(wps);
+  },
+  planToPickup(fromP, alliance, target, route) {
+    if (target === "NONE") return [];
+    const staging = this.getPickupStaging(alliance, target);
+    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
+    if (target === "GARDEN") {
+      const c = this.getGardenCorner(alliance);
+      const preWallX = alliance === "BLUE" ? c.x - 1.0 : c.x + 1.0;
+      wps.push(pose(preWallX, staging.y, c.deg));
+      wps.push(c);
+    }
+    return this.buildSegments(wps);
+  },
+  planFlowerScoopIn(fromP, target) {
+    const sc = this.getFlowerScoop(target);
+    return this.buildSegments([fromP, sc], true);
+  },
+  planFlowerBackOut(fromP, target) {
+    const ap = this.getFlowerApproach(target);
+    return this.buildSegments([fromP, ap], true);
+  },
+  planToShoot(fromP, alliance, route, shootP) {
+    const isAud = shootP.y < 72.0;
+    const orthoDeg = isAud ? 90.0 : 270.0;
+    const cwY = isAud ? SOUTH_CROSSWALK_Y : NORTH_CROSSWALK_Y;
+    const staging = pose(shootP.x, cwY, orthoDeg);
+    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
+    wps.push(pose(shootP.x, shootP.y, orthoDeg));
+    if (Math.abs(normDegDelta(shootP.deg - orthoDeg)) > 0.5) wps.push(shootP);
+    return this.buildSegments(wps);
+  },
+  planSafePark(fromP, alliance, parkTarget, parkRoute) {
+    if (parkTarget === "NONE") return [];
+    const parkP = this.getParkPose(alliance, parkTarget);
+    const corrX = alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
+    const staging = pose(corrX, parkP.y, parkP.deg);
+    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute);
+    wps.push(parkP);
+    return this.buildSegments(wps);
+  },
+  estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute) {
+    if (parkTarget === "NONE") return 0;
+    const parkP = this.getParkPose(alliance, parkTarget);
+    const corrX = alliance === "BLUE" ? EAST_CORRIDOR_X : WEST_CORRIDOR_X;
+    const staging = pose(corrX, parkP.y, parkP.deg);
+    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute);
+    wps.push(parkP);
+    let dist = 0, segs = 0;
+    for (let i = 1; i < wps.length; i++) {
+      const d = Math.hypot(wps[i].x - wps[i - 1].x, wps[i].y - wps[i - 1].y);
+      if (d > 0.2) { dist += d; segs++; }
+    }
+    const ms = Math.floor(dist * 24.0) + segs * 460 + 450;
+    return Math.max(3500, Math.min(6800, ms));
+  }
+};
+
+// --- Closed-Loop Simulation Engine (50Hz Mecanum + Flywheel + Command Runner) ---
+function simulateAuto(cfg, tagScenario) {
+  const dtMs = 20, dtSec = 0.02;
+  let nowMs = 1000;
+  const startP = RoutePlanner.getStartPose(cfg.alliance, cfg.startSide, cfg.c1Shoot);
+
+  const plant = {
+    x: startP.x, y: startP.y, hRad: startP.rad,
+    fwdVel: 0, strVel: 0, omega: 0,
+    cmdFwd: 0, cmdStr: 0, cmdTurn: 0
+  };
+
+  let activeSeg = null;
+  let segBusy = false;
+  let gardenSeatCmd = null;
+  function followSeg(seg) { activeSeg = seg; segBusy = true; }
+  function stepPedro() {
+    if (!activeSeg || !segBusy) {
+      if (gardenSeatCmd) {
+        plant.cmdFwd = gardenSeatCmd.fwd; plant.cmdStr = gardenSeatCmd.str; plant.cmdTurn = gardenSeatCmd.turn;
+      } else {
+        plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0;
+      }
+      return;
+    }
+    const distToEnd = Math.hypot(activeSeg.x1 - plant.x, activeSeg.y1 - plant.y);
+    let finalHErr = activeSeg.h1 - plant.hRad;
+    while (finalHErr > Math.PI) finalHErr -= 2 * Math.PI;
+    while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
+    if (distToEnd < 0.50 && Math.abs(radToDeg(finalHErr)) < 3.0) {
+      segBusy = false; plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; return;
+    }
+    const vx = activeSeg.x1 - activeSeg.x0, vy = activeSeg.y1 - activeSeg.y0;
+    const l2 = vx * vx + vy * vy;
+    const closestT = (distToEnd >= 2.0 && l2 > 1e-9)
+      ? Math.max(0, Math.min(1, ((plant.x - activeSeg.x0) * vx + (plant.y - activeSeg.y0) * vy) / l2))
+      : 1.0;
+    let tx, ty, th;
+    if (distToEnd >= 2.0) {
+      const lt = Math.min(1.0, closestT + 0.08);
+      const ht = Math.min(1.0, closestT + 0.40);
+      tx = activeSeg.x0 + lt * vx; ty = activeSeg.y0 + lt * vy;
+      th = activeSeg.h0 + ht * (activeSeg.h1 - activeSeg.h0);
+    } else {
+      tx = activeSeg.x1; ty = activeSeg.y1; th = activeSeg.h1;
+    }
+    const dx = tx - plant.x, dy = ty - plant.y;
+    let hErr = th - plant.hRad;
+    while (hErr > Math.PI) hErr -= 2 * Math.PI;
+    while (hErr < -Math.PI) hErr += 2 * Math.PI;
+    const errDist = Math.hypot(dx, dy);
+    const dirX = errDist > 1e-4 ? dx / errDist : 0, dirY = errDist > 1e-4 ? dy / errDist : 0;
+    const scale = scooperDown ? 0.5 : 1.0;
+    const maxP = MAX_AUTO_POWER * scale, midCrawl = 0.22 * scale, fineCrawl = 0.10 * scale;
+    let speedFactor;
+    if (distToEnd < 0.20) speedFactor = 0.0;
+    else if (distToEnd < 2.0) speedFactor = fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80);
+    else if (distToEnd > 10.0) speedFactor = maxP;
+    else speedFactor = midCrawl + (maxP - midCrawl) * ((distToEnd - 2.0) / 8.0);
+    const wVx = dirX * speedFactor, wVy = dirY * speedFactor;
+    const c = Math.cos(plant.hRad), s = Math.sin(plant.hRad);
+    const fwd = wVx * c + wVy * s, str = -wVx * s + wVy * c;
+    const maxTurn = 0.75 * scale, minTurn = 0.15 * scale;
+    const rawTurn = hErr * HEADING_P;
+    const turn = (Math.abs(radToDeg(hErr)) >= 3.5 && Math.abs(rawTurn) < minTurn) ? (hErr >= 0 ? minTurn : -minTurn) : rawTurn;
+    plant.cmdFwd = Math.max(-maxP, Math.min(maxP, fwd));
+    plant.cmdStr = Math.max(-maxP, Math.min(maxP, str));
+    plant.cmdTurn = Math.max(-maxTurn, Math.min(maxTurn, turn));
+  }
+
+  let scooperDown = false, intakeOn = false, servosOpen = false;
+  let targetFw = 0, measuredFw = 0;
+  let currentStep = "Initializing", currentActivity = "IDLE", activeFlower = null;
+  let currentBalls = `Preload (Pollen + ${cfg.alliance} Nectar)`;
+  let shotAttempts = 0, shotsCompleted = 0, launchLatch = false;
+  const ballsScored = [];
+  const collisions = [], pathTimeouts = [];
+  let uprightSide = cfg.alliance === "RED" ? "AUDIENCE" : "FAR_SIDE";
+
+  const livePose = () => pose(plant.x, plant.y, radToDeg(plant.hRad));
+  const setStep = (txt, act, fl = null) => {
+    currentStep = txt; currentActivity = act; activeFlower = fl;
+    if (act === "INTAKE_GARDEN_NECTAR_POLLEN") currentBalls = `${cfg.alliance} Nectar + Yellow Pollen (Garden)`;
+    else if (act === "SCOOP_FLOWER_POLLEN") currentBalls = `4x Yellow Pollen (${fl})`;
+    else if (act === "AIM_AND_SHOOT" && txt.includes("Spinning up")) shotAttempts++;
+  };
+  const isTagVisible = () => {
+    const angToHive = Math.atan2(72.0 - plant.y, 72.0 - plant.x);
+    let d = angToHive - plant.hRad;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    if (Math.abs(radToDeg(d)) > 42.0) return false;
+    const side = plant.y < 72.0 ? "AUDIENCE" : "FAR_SIDE";
+    if (tagScenario === "ALWAYS_VISIBLE") return true;
+    if (tagScenario === "MATCH_RESET_TIP_SWAP") return side === uprightSide;
+    if (tagScenario === "FORCE_C1_TAG_MISSING") return !(shotAttempts === 1 && side === cfg.startSide);
+    if (tagScenario === "FORCE_C2_TAG_MISSING") return !(shotAttempts === 2 && side === cfg.cycle2.side);
+    return true;
+  };
+  const getScaledVel = () => {
+    if (!isTagVisible()) return BASE_TARGET_VEL;
+    const dist = Math.max(24.0, Math.hypot(72.0 - plant.x, 72.0 - plant.y));
+    const scale = 1.0 + Math.max(-0.20, Math.min(0.35, (dist - 36.0) * 0.0045));
+    return BASE_TARGET_VEL * scale;
+  };
+
+  // Command primitives
+  const instant = fn => ({ start() { fn(); }, execute() {}, isFinished: () => true, end() {} });
+  const delayCmd = ms => {
+    let t0 = 0;
+    return { start() { t0 = nowMs; }, execute() {}, isFinished: () => nowMs - t0 >= ms, end() {} };
+  };
+  const series = cmds => {
+    let idx = 0;
+    return {
+      start() { idx = 0; if (cmds.length) cmds[0].start(); },
+      execute() {
+        while (idx < cmds.length) {
+          cmds[idx].execute();
+          if (cmds[idx].isFinished()) { cmds[idx].end(false); idx++; if (idx < cmds.length) cmds[idx].start(); }
+          else break;
+        }
+      },
+      isFinished: () => idx >= cmds.length,
+      end(interrupted) { if (idx < cmds.length) cmds[idx].end(interrupted); }
+    };
+  };
+  const followDynamic = (label, act, fl, supplier) => {
+    let inner = null;
+    return {
+      start() {
+        setStep(label, act, fl);
+        const segs = supplier(livePose());
+        inner = series(segs.map(seg => {
+          let t0 = 0;
+          return {
+            start() { t0 = nowMs; followSeg(seg); },
+            execute() {},
+            isFinished() {
+              const timedOut = nowMs - t0 >= 6000;
+              if (timedOut && segBusy) pathTimeouts.push(`Timeout @ ${((nowMs - 1000) / 1000).toFixed(2)}s: ${label}`);
+              return !segBusy || timedOut;
+            },
+            end(interrupted) { if (interrupted) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; } }
+          };
+        }));
+        inner.start();
+      },
+      execute() { if (inner) inner.execute(); },
+      isFinished: () => !inner || inner.isFinished(),
+      end(i) { if (inner) inner.end(i); }
+    };
+  };
+
+  const makeLaunch = (prefix, waitMs, strict) => {
+    let t0 = 0, feedT0 = 0, phase = 0, abortedNoTag = false;
+    const setActuators = (vel, inOn, open) => {
+      targetFw = vel; intakeOn = inOn;
+      if (open && !launchLatch) {
+        launchLatch = true; shotsCompleted++;
+        const sideStr = plant.y < 72.0 ? "AUDIENCE" : "FAR_SIDE";
+        ballsScored.push(`Shot #${shotsCompleted} @ ${((nowMs - 1000) / 1000).toFixed(2)}s (${sideStr}, ${Math.round(measuredFw)} tps): ${currentBalls}`);
+        currentBalls = "Empty Hopper";
+        if (tagScenario === "MATCH_RESET_TIP_SWAP") uprightSide = uprightSide === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
+      } else if (!open) launchLatch = false;
+      servosOpen = open;
+    };
+    return {
+      get abortedNoTag() { return abortedNoTag; },
+      start() { t0 = nowMs; phase = 0; abortedNoTag = false; setStep(`${prefix}: Spinning up & checking AprilTag...`, "AIM_AND_SHOOT"); setActuators(getScaledVel(), true, false); },
+      execute() {
+        const el = nowMs - t0;
+        const tv = getScaledVel();
+        const minV = tv - MIN_VEL_TOL;
+        if (phase === 0) {
+          setActuators(tv, true, false);
+          const tagOk = strict ? isTagVisible() : true;
+          const upToSpeed = measuredFw >= minV && el >= 650;
+          if (strict && !tagOk && el >= waitMs) {
+            abortedNoTag = true; phase = 2; setActuators(tv, false, false);
+            setStep(`${prefix}: Upright AprilTag NOT detected within ${waitMs}ms!`, "AIM_AND_SHOOT");
+          } else if ((upToSpeed && tagOk) || (!strict && el >= waitMs)) {
+            phase = 1; feedT0 = nowMs; setActuators(tv, true, true);
+            setStep(`${prefix}: Firing balls into Hive! (${Math.round(measuredFw)}/${Math.round(tv)} tps)`, "AIM_AND_SHOOT");
+          }
+        } else if (phase === 1) {
+          setActuators(tv, true, true);
+          if (nowMs - feedT0 >= 1400) { phase = 2; setActuators(tv, false, false); }
+        }
+      },
+      isFinished: () => phase === 2 || (nowMs - t0 >= waitMs + 2400),
+      end() { intakeOn = false; servosOpen = false; launchLatch = false; }
+    };
+  };
+
+  const launchWithRecovery = (label, side, shootType, recRoute, waitMs) => {
+    let prim = null, rec = null;
+    return {
+      start() { rec = null; prim = makeLaunch(label, waitMs, cfg.strictAprilTag); prim.start(); },
+      execute() { if (rec) rec.execute(); else prim.execute(); },
+      isFinished() {
+        if (rec) return rec.isFinished();
+        if (!prim.isFinished()) return false;
+        prim.end(false);
+        if (prim.abortedNoTag && cfg.strictAprilTag) {
+          const opp = side === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
+          const oppPose = RoutePlanner.getShootPose(cfg.alliance, shootType, opp);
+          rec = series([
+            followDynamic(`${label}: No tag on ${side}! Rerouting via ${recRoute} to ${opp}...`, "TAG_RECOVERY_TRAVERSE", null,
+              from => RoutePlanner.planToShoot(from, cfg.alliance, recRoute, oppPose)),
+            makeLaunch(`${label} (Opposite Recovery)`, 25000, true)
+          ]);
+          rec.start();
+          return false;
+        }
+        return true;
+      },
+      end(i) { if (rec) rec.end(i); else if (prim) prim.end(i); }
+    };
+  };
+
+  const routine = [];
+  let autoStartMs = 1000;
+  routine.push(instant(() => { autoStartMs = nowMs; }));
+  if (cfg.startDelay > 0) {
+    routine.push(instant(() => setStep(`Waiting for start delay (${cfg.startDelay}s)...`, "START_DELAY")));
+    routine.push(delayCmd(cfg.startDelay * 1000));
+  }
+  const c1ShootP = RoutePlanner.getShootPose(cfg.alliance, cfg.c1Shoot, cfg.startSide);
+  routine.push(followDynamic(`C1: Moving off wall to ${cfg.c1Shoot} Shoot Pos...`, "TRAVERSE", null,
+    from => RoutePlanner.planStartToFirstShoot(from, c1ShootP)));
+  routine.push(launchWithRecovery("C1 (Preload)", cfg.startSide, cfg.c1Shoot, cfg.cycle2.route, 2500));
+
+  const addCycle = (num, cc) => {
+    if (cc.target === "NONE") return;
+    routine.push(instant(() => { targetFw = 0; servosOpen = false; }));
+    routine.push(followDynamic(`C${num}: Traversing via ${cc.route} to ${cc.target}...`, "TRAVERSE", null,
+      from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route)));
+    if (cc.target === "GARDEN") {
+      const targetCornerRad = degToRad(cfg.alliance === "BLUE" ? 90.0 : 270.0);
+      let gt0 = 0;
+      routine.push({
+        start() {
+          gt0 = nowMs;
+          setStep(`C${num}: Intaking ${cfg.alliance} Nectar + Yellow Pollen in Garden (flush wall seat)...`, "INTAKE_GARDEN_NECTAR_POLLEN");
+          intakeOn = true;
+        },
+        execute() {
+          let hErr = targetCornerRad - plant.hRad;
+          while (hErr > Math.PI) hErr -= 2 * Math.PI;
+          while (hErr < -Math.PI) hErr += 2 * Math.PI;
+          gardenSeatCmd = { fwd: 0.16, str: -0.16, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
+        },
+        isFinished: () => nowMs - gt0 >= 2000,
+        end() { gardenSeatCmd = null; intakeOn = false; }
+      });
+    } else {
+      routine.push(instant(() => { setStep(`C${num}: Lowering scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target); scooperDown = true; }));
+      routine.push(delayCmd(400));
+      routine.push(instant(() => { intakeOn = true; }));
+      routine.push(followDynamic(`C${num}: Advancing scooper into ${cc.target} (4x Yellow Pollen)...`, "SCOOP_FLOWER_POLLEN", cc.target,
+        from => RoutePlanner.planFlowerScoopIn(from, cc.target)));
+      routine.push(instant(() => setStep(`C${num}: Extracting 4x Yellow Pollen from ${cc.target}...`, "SCOOP_FLOWER_POLLEN", cc.target)));
+      routine.push(delayCmd(1500));
+      routine.push(followDynamic(`C${num}: Backing 12.5" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
+        from => RoutePlanner.planFlowerBackOut(from, cc.target)));
+      routine.push(instant(() => { setStep(`C${num}: Raising scooper & stowing intake...`, "TRAVERSE"); scooperDown = false; intakeOn = false; }));
+      routine.push(delayCmd(150));
+    }
+    const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
+    routine.push(followDynamic(`C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`, "TRAVERSE", null,
+      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose)));
+    routine.push(launchWithRecovery(`C${num}`, cc.side, cc.shootPos, cc.route, 2500));
+  };
+
+  addCycle(2, cfg.cycle2);
+  if (cfg.cycle2.target !== "NONE") addCycle(3, cfg.cycle3);
+
+  let activeSeq = series(routine);
+  let isParking = false, preempted = false;
+  const buildPark = emergency => {
+    const pCmds = [instant(() => { gardenSeatCmd = null; intakeOn = false; targetFw = 0; servosOpen = false; scooperDown = false; })];
+    if (cfg.parkTarget !== "NONE") {
+      pCmds.push(followDynamic(
+        emergency ? `Dynamic Cutoff! Preempting cycle → Safe Park (${cfg.parkTarget} via ${cfg.parkRoute})...`
+                  : `Cycles complete! Parking (${cfg.parkTarget} via ${cfg.parkRoute})...`,
+        emergency ? "EMERGENCY_PARK_TRAVERSE" : "PARK_TRAVERSE", null,
+        from => RoutePlanner.planSafePark(from, cfg.alliance, cfg.parkTarget, cfg.parkRoute)
+      ));
+      pCmds.push(instant(() => setStep(`Autonomous Complete & Parked (${cfg.parkTarget})!`, "PARKED")));
+    } else {
+      pCmds.push(instant(() => setStep("Autonomous Complete!", "IDLE")));
+    }
+    return series(pCmds);
+  };
+
+  activeSeq.start();
+  const frames = [], spans = [];
+  let minWall = Infinity, minHive = Infinity, minFlower = Infinity, totalDist = 0;
+  let prevX = plant.x, prevY = plant.y;
+  let spStart = 0, spAct = currentActivity, spStep = currentStep, spX = prevX, spY = prevY, spH = startP.deg, spDist = 0, spClr = Infinity;
+  let completionMs = null;
+
+  for (let elapsedMs = 0; elapsedMs <= 30000; elapsedMs += dtMs) {
+    const tSec = elapsedMs / 1000.0;
+    const preX = plant.x, preY = plant.y, preH = normDeg360(radToDeg(plant.hRad));
+    if (completionMs === null) {
+      if (!isParking && cfg.parkTarget !== "NONE") {
+        const reserve = RoutePlanner.estimateSafeParkTimeMs(livePose(), cfg.alliance, cfg.parkTarget, cfg.parkRoute);
+        const cutoff = Math.min(26500, 30000 - reserve);
+        if (elapsedMs >= cutoff) {
+          activeSeq.end(true); isParking = true; preempted = true;
+          activeSeq = buildPark(true); activeSeq.start();
+        }
+      }
+      activeSeq.execute();
+      if (activeSeq.isFinished()) {
+        activeSeq.end(false);
+        if (!isParking && cfg.parkTarget !== "NONE") {
+          isParking = true; activeSeq = buildPark(false); activeSeq.start(); activeSeq.execute();
+          if (activeSeq.isFinished()) { activeSeq.end(false); completionMs = elapsedMs; }
+        } else {
+          completionMs = elapsedMs;
+        }
+      }
+    }
+
+    if (currentActivity !== spAct || (currentActivity === "TRAVERSE" && currentStep !== spStep)) {
+      if (tSec > spStart) {
+        spans.push({
+          startSec: spStart, endSec: tSec, activity: spAct, stepText: spStep,
+          startX: spX, startY: spY, startH: spH, endX: preX, endY: preY, endH: preH,
+          dist: spDist, minClr: Number.isFinite(spClr) ? spClr : 0
+        });
+      }
+      spStart = tSec; spAct = currentActivity; spStep = currentStep;
+      spX = preX; spY = preY; spH = preH; spDist = 0; spClr = Infinity;
+    }
+
+    stepPedro();
+    const fwAlpha = 1.0 - Math.exp(-dtSec / 0.22);
+    measuredFw += (targetFw - measuredFw) * fwAlpha;
+
+    const alpha = 1.0 - Math.exp(-dtSec / 0.065);
+    plant.fwdVel += (plant.cmdFwd * MAX_FWD_VEL - plant.fwdVel) * alpha;
+    plant.strVel += (plant.cmdStr * MAX_STR_VEL - plant.strVel) * alpha;
+    plant.omega += (plant.cmdTurn * MAX_ANG_VEL - plant.omega) * alpha;
+
+    const midH = plant.hRad + 0.5 * plant.omega * dtSec;
+    const cm = Math.cos(midH), sm = Math.sin(midH);
+    let wVx = plant.fwdVel * cm - plant.strVel * sm;
+    let wVy = plant.fwdVel * sm + plant.strVel * cm;
+    let nx = plant.x + wVx * dtSec;
+    let ny = plant.y + wVy * dtSec;
+    const nh = plant.hRad + plant.omega * dtSec;
+
+    // Rigid polycarbonate perimeter wall normal reaction [0, 144] x [0, 144]
+    const cPts = chassisCorners(nx, ny, nh).concat(scooperDown ? scooperCorners(nx, ny, nh) : []);
+    let mnX = Infinity, mxX = -Infinity, mnY = Infinity, mxY = -Infinity;
+    for (const [px, py] of cPts) {
+      if (px < mnX) mnX = px; if (px > mxX) mxX = px;
+      if (py < mnY) mnY = py; if (py > mxY) mxY = py;
+    }
+    let clamped = false;
+    const checkImpact = (wallName, impSpd) => {
+      const startOk = elapsedMs <= 250 || currentActivity === "START_DELAY";
+      const redGardenOk = cfg.alliance === "RED" && nx < 14 && ny < 14 && (wallName === "X=0" || wallName === "Y=0") &&
+        (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
+      const blueGardenOk = cfg.alliance === "BLUE" && nx > 130 && ny > 130 && (wallName === "X=144" || wallName === "Y=144") &&
+        (currentActivity === "INTAKE_GARDEN_NECTAR_POLLEN" || currentStep.includes("GARDEN"));
+      if (!(startOk || ((redGardenOk || blueGardenOk) && impSpd <= 28.0))) {
+        const msg = `t=${tSec.toFixed(2)}s [${currentActivity}]: Unintended ${wallName} impact (${impSpd.toFixed(1)} in/s)`;
+        if (!collisions.some(c => c.includes(wallName))) collisions.push(msg);
+      }
+    };
+    if (mnX < 0) { checkImpact("X=0", Math.max(0, -wVx)); nx += -mnX; if (wVx < 0) { wVx = 0; clamped = true; } }
+    else if (mxX > 144) { checkImpact("X=144", Math.max(0, wVx)); nx -= (mxX - 144); if (wVx > 0) { wVx = 0; clamped = true; } }
+    if (mnY < 0) { checkImpact("Y=0", Math.max(0, -wVy)); ny += -mnY; if (wVy < 0) { wVy = 0; clamped = true; } }
+    else if (mxY > 144) { checkImpact("Y=144", Math.max(0, wVy)); ny -= (mxY - 144); if (wVy > 0) { wVy = 0; clamped = true; } }
+    if (clamped) {
+      const cn = Math.cos(nh), sn = Math.sin(nh);
+      plant.fwdVel = wVx * cn + wVy * sn;
+      plant.strVel = -wVx * sn + wVy * cn;
+    }
+    plant.x = nx; plant.y = ny; plant.hRad = nh;
+
+    const hDeg = normDeg360(radToDeg(plant.hRad));
+    const dStep = Math.hypot(plant.x - prevX, plant.y - prevY);
+    totalDist += dStep; spDist += dStep; prevX = plant.x; prevY = plant.y;
+
+    const clr = evaluateClearance(plant.x, plant.y, plant.hRad, scooperDown, activeFlower, 0.08);
+    minWall = Math.min(minWall, clr.wall);
+    minHive = Math.min(minHive, clr.hive);
+    minFlower = Math.min(minFlower, clr.flower);
+    const minNow = Math.min(clr.wall, clr.hive, clr.flower);
+    spClr = Math.min(spClr, minNow);
+    for (const c of clr.collisions) {
+      const msg = `t=${tSec.toFixed(2)}s [${currentActivity}]: ${c}`;
+      if (!collisions.some(existing => existing.includes(c))) collisions.push(msg);
+    }
+
+    frames.push({
+      t: tSec, x: plant.x, y: plant.y, hRad: plant.hRad, hDeg,
+      speed: Math.hypot(plant.fwdVel, plant.strVel), omegaDeg: radToDeg(plant.omega),
+      activity: currentActivity, step: currentStep, intake: intakeOn, scoop: scooperDown,
+      fw: measuredFw, targetFw, servos: servosOpen, balls: currentBalls,
+      uprightSide, tagVis: isTagVisible(),
+      wallClr: clr.wall, hiveClr: clr.hive, flowerClr: clr.flower
+    });
+
+    if (completionMs !== null && Math.hypot(plant.fwdVel, plant.strVel) < 0.5) break;
+    nowMs += dtMs;
+  }
+
+  const lastF = frames[frames.length - 1];
+  spans.push({
+    startSec: spStart, endSec: lastF.t, activity: spAct, stepText: spStep,
+    startX: spX, startY: spY, startH: spH, endX: lastF.x, endY: lastF.y, endH: lastF.hDeg,
+    dist: spDist, minClr: Number.isFinite(spClr) ? spClr : 0
+  });
+
+  let parkedCleanly = true;
+  if (cfg.parkTarget !== "NONE") {
+    const exp = RoutePlanner.getParkPose(cfg.alliance, cfg.parkTarget);
+    parkedCleanly = Math.hypot(lastF.x - exp.x, lastF.y - exp.y) <= 2.5;
+  }
+
+  return {
+    cfg, tagScenario, frames, spans, ballsScored, collisions, pathTimeouts,
+    completionSec: lastF.t, totalDist, minWall, minHive, minFlower,
+    preempted, parkedCleanly,
+    healthy: collisions.length === 0 && pathTimeouts.length === 0 && completionMs !== null && completionMs <= 30000 && parkedCleanly
+  };
+}
+
+// --- UI State & Canvas Rendering ---
+const canvas = document.getElementById("fieldCanvas");
+const ctx = canvas.getContext("2d");
+const PAD = 28;
+const SCALE = (canvas.width - 2 * PAD) / FIELD_SIZE;
+const fx = x => PAD + x * SCALE;
+const fy = y => canvas.height - PAD - y * SCALE;
+
+let sim = null;
+let frameIdx = 0;
+let playing = false;
+let lastRafTs = 0;
+
+function readConfigFromUI() {
+  return {
+    alliance: document.getElementById("cfgAlliance").value,
+    startSide: document.getElementById("cfgStartSide").value,
+    startDelay: parseInt(document.getElementById("cfgStartDelay").value || "0", 10),
+    c1Shoot: document.getElementById("cfgC1Shoot").value,
+    cycle2: {
+      target: document.getElementById("cfgC2Target").value,
+      route: document.getElementById("cfgC2Route").value,
+      side: document.getElementById("cfgC2Side").value,
+      shootPos: document.getElementById("cfgC2Shoot").value
+    },
+    cycle3: {
+      target: document.getElementById("cfgC3Target").value,
+      route: document.getElementById("cfgC3Route").value,
+      side: document.getElementById("cfgC3Side").value,
+      shootPos: document.getElementById("cfgC3Shoot").value
+    },
+    strictAprilTag: document.getElementById("cfgStrictTag").value === "true",
+    parkTarget: document.getElementById("cfgParkTarget").value,
+    parkRoute: document.getElementById("cfgParkRoute").value
+  };
+}
+
+function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
+  document.getElementById("cfgAlliance").value = c.alliance;
+  document.getElementById("cfgStartSide").value = c.startSide;
+  document.getElementById("cfgStartDelay").value = c.startDelay;
+  document.getElementById("cfgC1Shoot").value = c.c1Shoot;
+  document.getElementById("cfgC2Target").value = c.cycle2.target;
+  document.getElementById("cfgC2Route").value = c.cycle2.route;
+  document.getElementById("cfgC2Side").value = c.cycle2.side;
+  document.getElementById("cfgC2Shoot").value = c.cycle2.shootPos;
+  document.getElementById("cfgC3Target").value = c.cycle3.target;
+  document.getElementById("cfgC3Route").value = c.cycle3.route;
+  document.getElementById("cfgC3Side").value = c.cycle3.side;
+  document.getElementById("cfgC3Shoot").value = c.cycle3.shootPos;
+  document.getElementById("cfgStrictTag").value = String(c.strictAprilTag);
+  document.getElementById("cfgParkTarget").value = c.parkTarget;
+  document.getElementById("cfgParkRoute").value = c.parkRoute;
+  document.getElementById("cfgTagScenario").value = scenario;
+}
+
+function recomputeSimulation() {
+  const cfg = readConfigFromUI();
+  const scen = document.getElementById("cfgTagScenario").value;
+  sim = simulateAuto(cfg, scen);
+  frameIdx = 0;
+  const slider = document.getElementById("timeSlider");
+  slider.max = Math.max(0, sim.frames.length - 1);
+  slider.value = 0;
+  buildGanttAndTable();
+  updateStatusHeader();
+  renderCurrentFrame();
+}
+
+function updateStatusHeader() {
+  const badge = document.getElementById("healthBadge");
+  if (sim.healthy) {
+    badge.className = "badge badge-ok";
+    badge.textContent = `VERIFIED SAFE • ${sim.completionSec.toFixed(2)}s • Min Clr ${Math.min(sim.minWall, sim.minHive, sim.minFlower).toFixed(2)}"`;
+  } else {
+    badge.className = "badge badge-err";
+    badge.textContent = `ISSUE DETECTED (${sim.collisions.length} col / ${sim.pathTimeouts.length} stall)`;
+  }
+  document.getElementById("summaryStats").textContent =
+    `Dist: ${sim.totalDist.toFixed(1)}" | Shots: ${sim.ballsScored.length} | Parked: ${sim.parkedCleanly ? "YES" : "NO"}`;
+
+  const scoredEl = document.getElementById("scoredList");
+  if (sim.ballsScored.length === 0) {
+    scoredEl.innerHTML = `<span style="color:var(--muted)">No shots fired in this configuration.</span>`;
+  } else {
+    scoredEl.innerHTML = sim.ballsScored.map(s => `<div>🎯 ${s}</div>`).join("");
+  }
+  if (sim.collisions.length || sim.pathTimeouts.length) {
+    scoredEl.innerHTML += `<div style="color:#f87171;margin-top:4px;">⚠️ ${sim.collisions.concat(sim.pathTimeouts).join("<br>")}</div>`;
+  }
+}
+
+function buildGanttAndTable() {
+  const gantt = document.getElementById("ganttBar");
+  gantt.querySelectorAll(".gantt-seg").forEach(n => n.remove());
+  const totalT = Math.max(0.1, sim.completionSec);
+  sim.spans.forEach((sp) => {
+    const div = document.createElement("div");
+    div.className = "gantt-seg";
+    div.style.width = `${((sp.endSec - sp.startSec) / totalT) * 100}%`;
+    div.style.background = ACTIVITY_COLORS[sp.activity] || "#3b82f6";
+    div.title = `[${sp.startSec.toFixed(2)}s–${sp.endSec.toFixed(2)}s] ${sp.stepText}`;
+    div.onclick = () => jumpToTime(sp.startSec);
+    gantt.appendChild(div);
+  });
+
+  const tbody = document.getElementById("spanTableBody");
+  tbody.innerHTML = "";
+  sim.spans.forEach((sp, i) => {
+    const tr = document.createElement("tr");
+    tr.className = "span-row";
+    tr.dataset.spanIdx = i;
+    const clrColor = sp.minClr < 0 ? "#f87171" : (sp.minClr < 1.5 ? "#fbbf24" : "#34d399");
+    tr.innerHTML = `
+      <td class="mono">${sp.startSec.toFixed(2)}–${sp.endSec.toFixed(2)}</td>
+      <td><span style="color:${ACTIVITY_COLORS[sp.activity] || '#93c5fd'};font-weight:600;">${sp.activity}</span></td>
+      <td class="mono">(${sp.startX.toFixed(1)}, ${sp.startY.toFixed(1)}, ${Math.round(sp.startH)}°)</td>
+      <td class="mono">(${sp.endX.toFixed(1)}, ${sp.endY.toFixed(1)}, ${Math.round(sp.endH)}°)</td>
+      <td class="mono">${sp.dist.toFixed(1)}"</td>
+      <td class="mono" style="color:${clrColor}">${sp.minClr.toFixed(2)}"</td>
+      <td>${sp.stepText}</td>
+    `;
+    tr.onclick = () => { playing = false; updatePlayBtn(); jumpToTime(sp.startSec); };
+    tbody.appendChild(tr);
+  });
+}
+
+function jumpToTime(sec) {
+  if (!sim) return;
+  frameIdx = Math.max(0, Math.min(sim.frames.length - 1, Math.round(sec / 0.02)));
+  document.getElementById("timeSlider").value = frameIdx;
+  renderCurrentFrame();
+}
+
+function drawPoly(pts, fill, stroke, lineW = 1.5) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(fx(x), fy(y)); else ctx.lineTo(fx(x), fy(y)); });
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+}
+
+function drawBall(x, y, rIn, fill) {
+  ctx.beginPath();
+  ctx.arc(fx(x), fy(y), rIn * SCALE, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function renderCurrentFrame() {
+  if (!sim || !sim.frames.length) return;
+  const f = sim.frames[frameIdx];
+
+  // Clear & outer margin
+  ctx.fillStyle = "#0e131c";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 6x6 Foam Tiles (24" each)
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 6; c++) {
+      const x0 = c * 24, y0 = r * 24;
+      ctx.fillStyle = (r + c) % 2 === 0 ? "#1b2332" : "#1f293a";
+      ctx.fillRect(fx(x0), fy(y0 + 24), 24 * SCALE, 24 * SCALE);
+      ctx.strokeStyle = "#29354b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fx(x0), fy(y0 + 24), 24 * SCALE, 24 * SCALE);
+    }
+  }
+
+  // Coordinate Axis Ticks
+  ctx.fillStyle = "#7a8ba6";
+  ctx.font = "10px Consolas, monospace";
+  ctx.textAlign = "center";
+  for (let v = 0; v <= 144; v += 24) {
+    ctx.fillText(`${v}"`, fx(v), canvas.height - 9);
+    ctx.save();
+    ctx.translate(11, fy(v) + 3);
+    ctx.fillText(`${v}"`, 0, 0);
+    ctx.restore();
+  }
+
+  // Red & Blue Gardens (x=0..23, y=0..2 and x=121..144, y=142..144) + Balls against corner walls
+  ctx.fillStyle = "rgba(239,68,68,0.22)";
+  ctx.fillRect(fx(0), fy(3.5), 23 * SCALE, 3.5 * SCALE);
+  ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 1.6;
+  ctx.strokeRect(fx(0), fy(3.5), 23 * SCALE, 3.5 * SCALE);
+  ctx.fillStyle = "#fca5a5"; ctx.font = "bold 10px sans-serif";
+  ctx.fillText("RED GARDEN (x=0,y=0)", fx(13.5), fy(5.2));
+  drawBall(2.2, 1.8, 1.35, "#ef4444"); drawBall(6.2, 1.8, 1.35, "#facc15");
+  drawBall(10.2, 1.8, 1.35, "#ef4444"); drawBall(14.2, 1.8, 1.35, "#facc15");
+
+  ctx.fillStyle = "rgba(56,189,248,0.22)";
+  ctx.fillRect(fx(121), fy(144), 23 * SCALE, 3.5 * SCALE);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.6;
+  ctx.strokeRect(fx(121), fy(144), 23 * SCALE, 3.5 * SCALE);
+  ctx.fillStyle = "#7dd3fc";
+  ctx.fillText("BLUE GARDEN (x=144,y=144)", fx(130.5), fy(138.2));
+  drawBall(141.8, 142.2, 1.35, "#38bdf8"); drawBall(137.8, 142.2, 1.35, "#facc15");
+  drawBall(133.8, 142.2, 1.35, "#38bdf8"); drawBall(129.8, 142.2, 1.35, "#facc15");
+
+  // Park Zones (Red Tile 25: X=0..24, Y=96..120 | Blue Tile 12: X=120..144, Y=24..48)
+  ctx.fillStyle = "rgba(239,68,68,0.11)";
+  ctx.fillRect(fx(0), fy(120), 24 * SCALE, 24 * SCALE);
+  ctx.strokeStyle = "rgba(239,68,68,0.55)"; ctx.setLineDash([4, 3]);
+  ctx.strokeRect(fx(0), fy(120), 24 * SCALE, 24 * SCALE);
+  ctx.fillStyle = "rgba(252,165,165,0.75)";
+  ctx.fillText("RED PARK", fx(12), fy(108));
+
+  ctx.fillStyle = "rgba(56,189,248,0.11)";
+  ctx.fillRect(fx(120), fy(48), 24 * SCALE, 24 * SCALE);
+  ctx.strokeStyle = "rgba(56,189,248,0.55)";
+  ctx.strokeRect(fx(120), fy(48), 24 * SCALE, 24 * SCALE);
+  ctx.fillStyle = "rgba(125,211,252,0.75)";
+  ctx.fillText("BLUE PARK", fx(132), fy(36));
+  ctx.setLineDash([]);
+
+  // Highways & Crosswalks Overlay
+  if (document.getElementById("chkHighways").checked) {
+    ctx.strokeStyle = "rgba(148,163,184,0.22)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    for (const x of [WEST_CORRIDOR_X, CENTER_TUNNEL_X, EAST_CORRIDOR_X]) {
+      ctx.beginPath(); ctx.moveTo(fx(x), fy(26.5)); ctx.lineTo(fx(x), fy(117.5)); ctx.stroke();
+    }
+    for (const y of [SOUTH_CROSSWALK_Y, NORTH_CROSSWALK_Y]) {
+      ctx.beginPath(); ctx.moveTo(fx(26.5), fy(y)); ctx.lineTo(fx(117.5), fy(y)); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  // Center Submersible Hive Overhead Frame + Floor Legs + AprilTag Clusters
+  ctx.fillStyle = "rgba(250,204,21,0.06)";
+  ctx.fillRect(fx(48), fy(96), 48 * SCALE, 48 * SCALE);
+  ctx.strokeStyle = "rgba(250,204,21,0.35)"; ctx.lineWidth = 1.5;
+  ctx.strokeRect(fx(48), fy(96), 48 * SCALE, 48 * SCALE);
+  ctx.fillStyle = "rgba(250,204,21,0.7)";
+  ctx.fillText("CENTER HIVE (OVERHEAD)", fx(72), fy(73));
+
+  for (const leg of HIVE_LEGS) {
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(fx(leg.minX), fy(leg.maxY), (leg.maxX - leg.minX) * SCALE, (leg.maxY - leg.minY) * SCALE);
+    ctx.strokeStyle = "#fca5a5"; ctx.lineWidth = 1;
+    ctx.strokeRect(fx(leg.minX), fy(leg.maxY), (leg.maxX - leg.minX) * SCALE, (leg.maxY - leg.minY) * SCALE);
+  }
+
+  // AprilTag status badges on Audience (Y=48) & Far Side (Y=96)
+  const drawTagBadge = (x, y, txt, isUp, color) => {
+    ctx.fillStyle = isUp ? color : "#334155";
+    ctx.fillRect(fx(x) - 24, fy(y) - 7, 48, 14);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 9px Consolas, monospace";
+    ctx.fillText(`${txt}:${isUp ? "UP" : "DN"}`, fx(x), fy(y) + 3);
+  };
+  const redAudUp = sim.tagScenario === "MATCH_RESET_TIP_SWAP"
+    ? (sim.cfg.alliance === "RED" ? f.uprightSide === "AUDIENCE" : f.uprightSide !== "AUDIENCE")
+    : true;
+  const blueAudUp = sim.tagScenario === "MATCH_RESET_TIP_SWAP"
+    ? (sim.cfg.alliance === "BLUE" ? f.uprightSide === "AUDIENCE" : f.uprightSide !== "AUDIENCE")
+    : true;
+  drawTagBadge(60, 48, "R30-33", redAudUp, "#b91c1c");
+  drawTagBadge(84, 48, "B38-41", blueAudUp, "#0369a1");
+  drawTagBadge(60, 96, "R34-37", sim.tagScenario === "MATCH_RESET_TIP_SWAP" ? !redAudUp : true, "#b91c1c");
+  drawTagBadge(84, 96, "B42-45", sim.tagScenario === "MATCH_RESET_TIP_SWAP" ? !blueAudUp : true, "#0369a1");
+
+  // 4 Perimeter Wall Flowers (with 4 Yellow Pollen balls each)
+  for (const fl of FLOWERS) {
+    ctx.fillStyle = "rgba(234,179,8,0.28)";
+    ctx.fillRect(fx(fl.minX), fy(fl.maxY), (fl.maxX - fl.minX) * SCALE, (fl.maxY - fl.minY) * SCALE);
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.8;
+    ctx.strokeRect(fx(fl.minX), fy(fl.maxY), (fl.maxX - fl.minX) * SCALE, (fl.maxY - fl.minY) * SCALE);
+    const cx = 0.5 * (fl.minX + fl.maxX), cy = 0.5 * (fl.minY + fl.maxY);
+    drawBall(cx - 1.1, cy - 1.1, 0.95, "#facc15");
+    drawBall(cx + 1.1, cy - 1.1, 0.95, "#facc15");
+    drawBall(cx - 1.1, cy + 1.1, 0.95, "#facc15");
+    drawBall(cx + 1.1, cy + 1.1, 0.95, "#facc15");
+  }
+
+  // Swept Chassis + Scooper Footprint Corridor
+  if (document.getElementById("chkSwept").checked) {
+    for (let i = 0; i < sim.frames.length; i += 4) {
+      const sf = sim.frames[i];
+      drawPoly(chassisCorners(sf.x, sf.y, sf.hRad), "rgba(59,130,246,0.035)", "rgba(96,165,250,0.08)", 0.7);
+      if (sf.scoop) drawPoly(scooperCorners(sf.x, sf.y, sf.hRad), "rgba(250,204,21,0.07)", null);
+    }
+  }
+
+  // Full Trajectory Centerline (colored by activity)
+  for (let i = 1; i < sim.frames.length; i++) {
+    const p0 = sim.frames[i - 1], p1 = sim.frames[i];
+    ctx.beginPath();
+    ctx.moveTo(fx(p0.x), fy(p0.y));
+    ctx.lineTo(fx(p1.x), fy(p1.y));
+    ctx.strokeStyle = ACTIVITY_COLORS[p1.activity] || "#3b82f6";
+    ctx.lineWidth = i <= frameIdx ? 3.0 : 1.4;
+    ctx.globalAlpha = i <= frameIdx ? 1.0 : 0.42;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1.0;
+
+  // Limelight Sightline Cone to Hive Center (72, 72)
+  if (document.getElementById("chkSightline").checked && f.activity === "AIM_AND_SHOOT") {
+    ctx.beginPath();
+    ctx.moveTo(fx(f.x), fy(f.y));
+    ctx.lineTo(fx(72), fy(72));
+    ctx.strokeStyle = f.tagVis ? "rgba(52,211,153,0.8)" : "rgba(248,113,113,0.8)";
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Live Oriented Robot (17.5" W x 17.0" L + +3.25" Front Scooper)
+  if (f.scoop) {
+    drawPoly(scooperCorners(f.x, f.y, f.hRad), "rgba(250,204,21,0.85)", "#fef08a", 1.8);
+  }
+  const robotFill = sim.cfg.alliance === "RED" ? "rgba(185,28,28,0.82)" : "rgba(3,105,161,0.82)";
+  const robotStroke = f.servos ? "#4ade80" : (f.intake ? "#facc15" : "#f8fafc");
+  drawPoly(chassisCorners(f.x, f.y, f.hRad), robotFill, robotStroke, 2.2);
+
+  // Heading vector arrow (front bumper = +8.5")
+  const noseX = f.x + HALF_L * Math.cos(f.hRad), noseY = f.y + HALF_L * Math.sin(f.hRad);
+  ctx.beginPath();
+  ctx.moveTo(fx(f.x), fy(f.y));
+  ctx.lineTo(fx(noseX), fy(noseY));
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Center dot + carried ball indicator
+  drawBall(f.x, f.y, f.balls.includes("Empty") ? 1.0 : 1.8,
+    f.balls.includes("Empty") ? "#475569" : (f.balls.includes("4x Yellow") ? "#facc15" : "#fb923c"));
+
+  // Outer Field Perimeter Wall
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(fx(0), fy(144), 144 * SCALE, 144 * SCALE);
+
+  // Update DOM Telemetry
+  document.getElementById("timeReadout").textContent = `${f.t.toFixed(2)}s / ${sim.completionSec.toFixed(2)}s`;
+  document.getElementById("ganttCursor").style.left = `${Math.min(100, (f.t / Math.max(0.1, sim.completionSec)) * 100)}%`;
+
+  const banner = document.getElementById("stepBanner");
+  banner.style.borderLeftColor = ACTIVITY_COLORS[f.activity] || "#3b82f6";
+  banner.innerHTML = `<strong>[${f.activity}]</strong> ${f.step}`;
+
+  document.getElementById("valPose").textContent = `(${f.x.toFixed(1)}", ${f.y.toFixed(1)}", ${f.hDeg.toFixed(1)}°)`;
+  document.getElementById("valSpeed").textContent = `${f.speed.toFixed(1)} in/s | ${Math.round(f.omegaDeg)}°/s`;
+  document.getElementById("valFlywheel").textContent = `${Math.round(f.fw)}/${Math.round(f.targetFw)} | ${f.servos ? "OPEN 🔥" : "CLOSED"}`;
+  document.getElementById("valIntakeScoop").textContent = `${f.intake ? "ON ⚡" : "OFF"} | ${f.scoop ? "DOWN 0.5×" : "UP 1.0×"}`;
+  document.getElementById("valBalls").textContent = f.balls;
+
+  const clrEl = document.getElementById("valClearance");
+  clrEl.textContent = `${f.wallClr.toFixed(1)}" / ${f.hiveClr.toFixed(1)}" / ${f.flowerClr.toFixed(1)}"`;
+  const minC = Math.min(f.wallClr, f.hiveClr, f.flowerClr);
+  clrEl.style.color = minC < -0.08 ? "#f87171" : (minC < 1.5 ? "#fbbf24" : "#34d399");
+
+  // Highlight active table row
+  document.querySelectorAll("tr.span-row").forEach((row, i) => {
+    const sp = sim.spans[i];
+    const active = sp && f.t >= sp.startSec && f.t <= sp.endSec + 1e-6;
+    row.classList.toggle("active", !!active);
+  });
+}
+
+// --- Playback & Controls Wiring ---
+function updatePlayBtn() {
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+}
+
+function tickRaf(ts) {
+  if (playing && sim) {
+    if (!lastRafTs) lastRafTs = ts;
+    const dt = (ts - lastRafTs) / 1000.0;
+    lastRafTs = ts;
+    const speed = parseFloat(document.getElementById("selSpeed").value || "1");
+    const curT = sim.frames[frameIdx].t + dt * speed;
+    if (curT >= sim.completionSec) {
+      frameIdx = sim.frames.length - 1;
+      playing = false;
+      updatePlayBtn();
+    } else {
+      frameIdx = Math.min(sim.frames.length - 1, Math.round(curT / 0.02));
+    }
+    document.getElementById("timeSlider").value = frameIdx;
+    renderCurrentFrame();
+  } else {
+    lastRafTs = 0;
+  }
+  requestAnimationFrame(tickRaf);
+}
+requestAnimationFrame(tickRaf);
+
+document.getElementById("btnPlay").onclick = () => {
+  if (!sim) return;
+  if (frameIdx >= sim.frames.length - 1) frameIdx = 0;
+  playing = !playing;
+  updatePlayBtn();
+};
+document.getElementById("btnStepBack").onclick = () => { playing = false; updatePlayBtn(); frameIdx = Math.max(0, frameIdx - 1); document.getElementById("timeSlider").value = frameIdx; renderCurrentFrame(); };
+document.getElementById("btnStepFwd").onclick = () => { playing = false; updatePlayBtn(); frameIdx = Math.min(sim.frames.length - 1, frameIdx + 1); document.getElementById("timeSlider").value = frameIdx; renderCurrentFrame(); };
+document.getElementById("timeSlider").oninput = e => { playing = false; updatePlayBtn(); frameIdx = parseInt(e.target.value, 10); renderCurrentFrame(); };
+
+[
+  "cfgAlliance", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
+  "cfgC2Target", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
+  "cfgC3Target", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
+  "cfgStrictTag", "cfgTagScenario", "cfgParkTarget", "cfgParkRoute"
+].forEach(id => document.getElementById(id).onchange = () => { playing = false; updatePlayBtn(); recomputeSimulation(); });
+
+["chkSwept", "chkHighways", "chkSightline"].forEach(id => document.getElementById(id).onchange = renderCurrentFrame);
+
+canvas.onmousemove = e => {
+  const rect = canvas.getBoundingClientRect();
+  const px = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const py = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const xIn = (px - PAD) / SCALE, yIn = (canvas.height - PAD - py) / SCALE;
+  if (xIn >= 0 && xIn <= 144 && yIn >= 0 && yIn <= 144) {
+    document.getElementById("cursorCoord").textContent = `Field: (${xIn.toFixed(1)}", ${yIn.toFixed(1)}")`;
+  }
+};
+
+// Presets
+document.getElementById("presetSelect").onchange = e => {
+  const v = e.target.value;
+  playing = false; updatePlayBtn();
+  if (v === "flagship3") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
+    }, "ALWAYS_VISIBLE");
+  } else if (v === "blue3") {
+    applyConfigToUI({
+      alliance: "BLUE", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
+    }, "ALWAYS_VISIBLE");
+  } else if (v === "tipswap_red") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "STRAIGHT",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle3: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
+    }, "MATCH_RESET_TIP_SWAP");
+  } else if (v === "c2missing") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
+      cycle2: { target: "RED_GARDEN_SIDE", route: "CENTER", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle3: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
+    }, "FORCE_C2_TAG_MISSING");
+  } else if (v === "delay10") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 10, c1Shoot: "ANGLED",
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CENTER"
+    }, "ALWAYS_VISIBLE");
+  } else if (v === "dualflower") {
+    applyConfigToUI({
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
+      cycle2: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
+      cycle3: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
+    }, "ALWAYS_VISIBLE");
+  }
+  recomputeSimulation();
+};
+
+// Export / Import auto_config.json (100% compatible with AutoConfigManager.kt)
+document.getElementById("btnExportJson").onclick = () => {
+  const c = readConfigFromUI();
+  const payload = {
+    alliance: c.alliance,
+    startSide: c.startSide,
+    startDelay: c.startDelay,
+    c1Shoot: c.c1Shoot,
+    cycle2_target: c.cycle2.target,
+    cycle2_route: c.cycle2.route,
+    cycle2_shootPos: c.cycle2.shootPos,
+    cycle2_side: c.cycle2.side,
+    cycle3_target: c.cycle3.target,
+    cycle3_route: c.cycle3.route,
+    cycle3_shootPos: c.cycle3.shootPos,
+    cycle3_side: c.cycle3.side,
+    strictAprilTag: c.strictAprilTag,
+    parkTarget: c.parkTarget,
+    parkRoute: c.parkRoute
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "auto_config.json";
+  a.click();
+};
+
+document.getElementById("btnImportJson").onclick = () => document.getElementById("fileImportJson").click();
+document.getElementById("fileImportJson").onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const obj = JSON.parse(ev.target.result);
+      applyConfigToUI({
+        alliance: obj.alliance || "RED",
+        startSide: obj.startSide || "AUDIENCE",
+        startDelay: obj.startDelay || 0,
+        c1Shoot: obj.c1Shoot || "STRAIGHT",
+        cycle2: {
+          target: obj.cycle2_target || "GARDEN",
+          route: obj.cycle2_route || "CORRIDOR",
+          shootPos: obj.cycle2_shootPos || "STRAIGHT",
+          side: obj.cycle2_side || "AUDIENCE"
+        },
+        cycle3: {
+          target: obj.cycle3_target || "NONE",
+          route: obj.cycle3_route || "CORRIDOR",
+          shootPos: obj.cycle3_shootPos || "STRAIGHT",
+          side: obj.cycle3_side || "AUDIENCE"
+        },
+        strictAprilTag: obj.strictAprilTag !== false,
+        parkTarget: obj.parkTarget || "BOTTOM_HALF",
+        parkRoute: obj.parkRoute || "CORRIDOR"
+      }, document.getElementById("cfgTagScenario").value);
+      recomputeSimulation();
+    } catch (err) {
+      alert("Invalid auto_config.json: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+};
+
+// Export Pose-Over-Time CSV
+document.getElementById("btnExportCsv").onclick = () => {
+  if (!sim) return;
+  const lines = ["Time_s,X_in,Y_in,Heading_deg,Speed_in_s,Omega_deg_s,Activity,Step_Detail,Balls_State,Intake_On,Scooper_Down,Flywheel_TPS,Target_TPS,Servos_Open,Wall_Clear_in,HiveLeg_Clear_in,Flower_Clear_in"];
+  sim.frames.forEach(f => {
+    lines.push(`${f.t.toFixed(2)},${f.x.toFixed(2)},${f.y.toFixed(2)},${f.hDeg.toFixed(1)},${f.speed.toFixed(1)},${f.omegaDeg.toFixed(1)},${f.activity},"${f.step.replace(/"/g, "'")}","${f.balls}",${f.intake},${f.scoop},${Math.round(f.fw)},${Math.round(f.targetFw)},${f.servos},${f.wallClr.toFixed(2)},${f.hiveClr.toFixed(2)},${f.flowerClr.toFixed(2)}`);
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "auto_pose_activity_trace.csv";
+  a.click();
+};
+
+// Live Browser Batch Audit
+document.getElementById("btnBatchAudit").onclick = () => {
+  const box = document.getElementById("auditBox");
+  box.style.display = "block";
+  box.textContent = "Running closed-loop batch audit across combinations...";
+  setTimeout(() => {
+    const t0 = performance.now();
+    let total = 0, collisions = 0, stalls = 0, unparked = 0;
+    const targets = ["GARDEN", "RED_PARK_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE", "RED_GARDEN_SIDE"];
+    for (const alliance of ["RED", "BLUE"]) {
+      for (const startSide of ["AUDIENCE", "FAR_SIDE"]) {
+        for (const c1Shoot of ["STRAIGHT", "ANGLED"]) {
+          for (const t2 of targets) {
+            for (const r2 of ["CORRIDOR", "CENTER"]) {
+              for (const s2 of ["AUDIENCE", "FAR_SIDE"]) {
+                const res = simulateAuto({
+                  alliance, startSide, startDelay: 0, c1Shoot,
+                  cycle2: { target: t2, route: r2, side: s2, shootPos: c1Shoot },
+                  cycle3: { target: "NONE", route: "CORRIDOR", side: startSide, shootPos: "STRAIGHT" },
+                  strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: r2
+                }, "ALWAYS_VISIBLE");
+                total++;
+                if (res.collisions.length) collisions++;
+                if (res.pathTimeouts.length) stalls++;
+                if (!res.parkedCleanly || res.completionSec > 30.0) unparked++;
+              }
+            }
+          }
+        }
+      }
+    }
+    const ms = Math.round(performance.now() - t0);
+    box.innerHTML = `<strong style="color:#34d399">Batch Audit Complete (${ms}ms):</strong><br>` +
+      `Verified <b>${total}</b> closed-loop runs • Collisions: <b>${collisions}</b> • Stalls: <b>${stalls}</b> • Unparked: <b>${unparked}</b>`;
+  }, 30);
+};
+
+// Initial boot
+recomputeSimulation();
+</script>
+</body>
+</html>

@@ -17,15 +17,41 @@ class InstantCommand(private val action: () -> Unit) : NextCommand {
     override fun isFinished(): Boolean = true
 }
 
-class DelayCommand(private val durationMs: Long) : NextCommand {
+class DelayCommand(
+    private val durationMs: Long,
+    private val clockMs: () -> Long = System::currentTimeMillis
+) : NextCommand {
     private var startTimeMs = 0L
 
     override fun start() {
-        startTimeMs = System.currentTimeMillis()
+        startTimeMs = clockMs()
     }
 
     override fun isFinished(): Boolean =
-        (System.currentTimeMillis() - startTimeMs) >= durationMs
+        (clockMs() - startTimeMs) >= durationMs
+}
+
+/**
+ * Evaluates [supplier] lazily when [start] is called so dynamic trajectories always build
+ * from the robot's live pose rather than a stale compile-time pose.
+ */
+class DeferredCommand(private val supplier: () -> NextCommand) : NextCommand {
+    private var delegate: NextCommand? = null
+
+    override fun start() {
+        delegate = supplier().also { it.start() }
+    }
+
+    override fun execute() {
+        delegate?.execute()
+    }
+
+    override fun isFinished(): Boolean = delegate?.isFinished() ?: true
+
+    override fun end(interrupted: Boolean) {
+        delegate?.end(interrupted)
+        delegate = null
+    }
 }
 
 class SeriesCommand(private val commands: List<NextCommand>) : NextCommand {
@@ -38,24 +64,29 @@ class SeriesCommand(private val commands: List<NextCommand>) : NextCommand {
     }
 
     override fun execute() {
-        if (currentIndex >= commands.size) return
-        val cmd = commands[currentIndex]
-        if (!currentStarted) {
-            cmd.start()
-            currentStarted = true
-        }
-        cmd.execute()
-        if (cmd.isFinished()) {
-            cmd.end(false)
-            currentIndex++
-            currentStarted = false
+        while (currentIndex < commands.size) {
+            val cmd = commands[currentIndex]
+            if (!currentStarted) {
+                cmd.start()
+                currentStarted = true
+            }
+            cmd.execute()
+            if (cmd.isFinished()) {
+                cmd.end(false)
+                currentIndex++
+                currentStarted = false
+                // Continue immediately if cmd was an InstantCommand; stop after advancing one active step
+                if (cmd !is InstantCommand) break
+            } else {
+                break
+            }
         }
     }
 
     override fun isFinished(): Boolean = currentIndex >= commands.size
 
     override fun end(interrupted: Boolean) {
-        if (interrupted && currentIndex < commands.size) {
+        if (interrupted && currentIndex < commands.size && currentStarted) {
             commands[currentIndex].end(true)
         }
     }
@@ -96,5 +127,6 @@ class ParallelCommand(private val commands: List<NextCommand>) : NextCommand {
 
 fun series(vararg commands: NextCommand): NextCommand = SeriesCommand(commands.toList())
 fun parallel(vararg commands: NextCommand): NextCommand = ParallelCommand(commands.toList())
-fun delay(durationMs: Long): NextCommand = DelayCommand(durationMs)
+fun delay(durationMs: Long, clockMs: () -> Long = System::currentTimeMillis): NextCommand = DelayCommand(durationMs, clockMs)
 fun instant(action: () -> Unit): NextCommand = InstantCommand(action)
+fun deferred(supplier: () -> NextCommand): NextCommand = DeferredCommand(supplier)

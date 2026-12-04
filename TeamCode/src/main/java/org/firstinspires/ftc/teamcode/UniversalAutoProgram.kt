@@ -1,0 +1,452 @@
+package org.firstinspires.ftc.teamcode
+
+import com.pedropathing.follower.Follower
+import com.pedropathing.math.Pose
+import com.pedropathing.paths.Path
+import org.firstinspires.ftc.teamcode.nextftc.NextCommand
+import org.firstinspires.ftc.teamcode.nextftc.deferred
+import org.firstinspires.ftc.teamcode.nextftc.delay
+import org.firstinspires.ftc.teamcode.nextftc.followPath
+import org.firstinspires.ftc.teamcode.nextftc.instant
+import org.firstinspires.ftc.teamcode.nextftc.series
+import kotlin.math.hypot
+
+enum class AutoActivityKind {
+    IDLE,
+    START_DELAY,
+    TRAVERSE,
+    AIM_AND_SHOOT,
+    TAG_RECOVERY_TRAVERSE,
+    INTAKE_GARDEN_NECTAR_POLLEN,
+    SCOOP_LOWER,
+    SCOOP_FLOWER_POLLEN,
+    SCOOP_RETRACT,
+    PARK_TRAVERSE,
+    EMERGENCY_PARK_TRAVERSE,
+    PARKED
+}
+
+/**
+ * Hardware/Simulation abstraction for [UniversalAutoProgram] so the exact same command sequence
+ * executes identically on physical REV Hub hardware and in the closed-loop JVM physics simulator.
+ */
+interface AutoExecutionHooks {
+    val follower: Follower
+    val clockMs: () -> Long
+    val robot: RobotHardware? get() = null
+
+    fun setStep(stepText: String, activity: AutoActivityKind, activeFlower: PickupTarget? = null)
+    fun isAllianceTagVisible(sideHint: StartSide? = null): Boolean
+    fun getAllianceTagDistanceInches(): Double?
+    fun getBaseTargetVelocity(): Double = IntakeLauncherSubsystem.TARGET_VELOCITY
+    fun getMeasuredFlywheelVelocity(): Double? = null
+
+    fun setIntakeForward()
+    fun setIntakeStopped()
+    fun setScooperDown()
+    fun setScooperUp()
+    fun stopFlywheelsAndServos()
+    fun applyGardenCornerSeat(fwd: Double, str: Double, turn: Double) {}
+    fun clearGardenCornerSeat() {}
+    fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
+    fun onPathTimeout(stepDescription: String, path: Path) {}
+}
+
+/**
+ * Single-source-of-truth autonomous command builder for [UniversalAutoOpMode].
+ */
+object UniversalAutoProgram {
+
+    const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
+    const val MATCH_DURATION_MS = 30_000L
+    const val GARDEN_INTAKE_MS = 2_000L
+    const val SCOOP_LOWER_MS = 400L
+    const val FLOWER_SCOOP_DWELL_MS = 1_500L
+    const val POST_RETRACT_SETTLE_MS = 150L
+    const val LAUNCH_FEED_MS = 1_400L
+
+    fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
+        PickupTarget.NONE -> "None"
+        PickupTarget.GARDEN -> "${alliance.name} Nectar + Yellow Pollen (Garden)"
+        PickupTarget.RED_PARK_SIDE -> "4x Yellow Pollen (Flower 1 Top)"
+        PickupTarget.BLUE_GARDEN_SIDE -> "4x Yellow Pollen (Flower 2 Right)"
+        PickupTarget.BLUE_PARK_SIDE -> "4x Yellow Pollen (Flower 3 Bottom)"
+        PickupTarget.RED_GARDEN_SIDE -> "4x Yellow Pollen (Flower 4 Left)"
+    }
+
+    fun buildCommand(
+        config: AutoConfig,
+        hooks: AutoExecutionHooks,
+        updateFollowerInline: Boolean = false
+    ): NextCommand {
+        val follower = hooks.follower
+        val clock = hooks.clockMs
+        val routine = mutableListOf<NextCommand>()
+        var autoStartTimeMs = 0L
+
+        fun followPathsDynamic(
+            stepLabel: String,
+            activity: AutoActivityKind,
+            activeFlower: PickupTarget? = null,
+            pathSupplier: (Pose) -> List<Path>
+        ): NextCommand = deferred {
+            hooks.setStep(stepLabel, activity, activeFlower)
+            val livePose = follower.pose()
+            val segs = pathSupplier(livePose)
+            if (segs.isEmpty()) {
+                instant {}
+            } else {
+                series(
+                    *segs.map { seg ->
+                        followPath(
+                            follower = follower,
+                            path = seg,
+                            timeoutMs = 6000L,
+                            clockMs = clock,
+                            updateFollowerInline = updateFollowerInline,
+                            onTimeout = { p -> hooks.onPathTimeout(stepLabel, p) }
+                        )
+                    }.toTypedArray()
+                )
+            }
+        }
+
+        fun buildLaunchWithOptionalRecovery(
+            cycleLabel: String,
+            intendedSide: StartSide,
+            shootType: ShootPos,
+            recoveryRoute: TraverseRoute,
+            maxTagWaitMs: Long
+        ): NextCommand {
+            val baseVel = hooks.getBaseTargetVelocity()
+
+            fun makeLaunchCmd(labelPrefix: String, waitMs: Long, strict: Boolean): LaunchRoutineCommand {
+                return LaunchRoutineCommand(
+                    robot = hooks.robot,
+                    durationMs = waitMs + LAUNCH_FEED_MS + 1000L,
+                    targetVelocity = baseVel,
+                    minVelocity = baseVel - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS,
+                    velocitySupplier = {
+                        val dist = hooks.getAllianceTagDistanceInches()
+                        if (dist != null && dist > 0.0) {
+                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), dist)
+                        } else {
+                            hooks.getBaseTargetVelocity()
+                        }
+                    },
+                    tagValidator = if (strict) {
+                        { hooks.isAllianceTagVisible() }
+                    } else null,
+                    onStatusUpdate = { msg -> hooks.setStep("$labelPrefix: $msg", AutoActivityKind.AIM_AND_SHOOT) },
+                    maxTagWaitMs = if (strict) waitMs else 1200L,
+                    minSpinupMs = 650L,
+                    feedDurationMs = LAUNCH_FEED_MS,
+                    clockMs = clock,
+                    measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.launcherMotor?.velocity ?: 0.0) },
+                    onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
+                    onStart = { hooks.setStep("$labelPrefix: Spinning up & checking AprilTag...", AutoActivityKind.AIM_AND_SHOOT) }
+                )
+            }
+
+            return object : NextCommand {
+                private var primaryLaunch: LaunchRoutineCommand? = null
+                private var recoverySeq: NextCommand? = null
+
+                override fun start() {
+                    recoverySeq = null
+                    primaryLaunch = makeLaunchCmd(cycleLabel, maxTagWaitMs, config.strictAprilTag).also { it.start() }
+                }
+
+                override fun execute() {
+                    if (recoverySeq != null) {
+                        recoverySeq!!.execute()
+                    } else {
+                        primaryLaunch?.execute()
+                    }
+                }
+
+                override fun isFinished(): Boolean {
+                    if (recoverySeq != null) return recoverySeq!!.isFinished()
+                    val prim = primaryLaunch ?: return true
+                    if (!prim.isFinished()) return false
+
+                    prim.end(false)
+                    if (prim.abortedNoTag && config.strictAprilTag) {
+                        val oppositeSide = if (intendedSide == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
+                        val oppositeShoot = AutoRoutePlanner.getShootPose(config.alliance, shootType, oppositeSide)
+
+                        val seq = series(
+                            followPathsDynamic(
+                                "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via ${recoveryRoute.name} to ${oppositeSide.name}...",
+                                AutoActivityKind.TAG_RECOVERY_TRAVERSE
+                            ) { from ->
+                                AutoRoutePlanner.planToShoot(from, config.alliance, recoveryRoute, oppositeShoot)
+                            },
+                            makeLaunchCmd(
+                                "$cycleLabel (Opposite Recovery)",
+                                waitMs = 25_000L, // Wait until tag seen or 26.5s park cutoff preempts
+                                strict = true
+                            )
+                        )
+                        recoverySeq = seq
+                        seq.start()
+                        return false
+                    }
+                    return true
+                }
+
+                override fun end(interrupted: Boolean) {
+                    if (recoverySeq != null) {
+                        recoverySeq?.end(interrupted)
+                    } else {
+                        primaryLaunch?.end(interrupted)
+                    }
+                }
+            }
+        }
+
+        // Record start timestamp
+        routine.add(instant { autoStartTimeMs = clock() })
+
+        // 1. Optional Start Delay
+        if (config.startDelay > 0) {
+            routine.add(instant {
+                hooks.setStep("Waiting for start delay (${config.startDelay}s)...", AutoActivityKind.START_DELAY)
+            })
+            routine.add(delay(config.startDelay * 1000L, clock))
+        }
+
+        // 2. Cycle 1 (Preload: Pollen + Alliance Nectar)
+        val c1Start = AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
+        val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.c1Shoot, config.startSide)
+        if (hypot(c1Start.x() - c1Shoot.x(), c1Start.y() - c1Shoot.y()) > 0.2 ||
+            kotlin.math.abs(c1Start.heading() - c1Shoot.heading()) > 1e-2
+        ) {
+            routine.add(
+                followPathsDynamic("C1: Moving off wall to ${config.c1Shoot.name} Shoot Pos...", AutoActivityKind.TRAVERSE) { from ->
+                    AutoRoutePlanner.planStartToFirstShoot(from, c1Shoot)
+                }
+            )
+        }
+
+        routine.add(
+            buildLaunchWithOptionalRecovery(
+                cycleLabel = "C1 (Preload)",
+                intendedSide = config.startSide,
+                shootType = config.c1Shoot,
+                recoveryRoute = config.cycle2.route,
+                maxTagWaitMs = config.cycle2.maxTagWaitMs
+            )
+        )
+
+        // 3. Generic Cycle Builder (Cycle 2 & Cycle 3)
+        fun addCycle(cycleNum: Int, cycleConfig: CycleConfig) {
+            if (cycleConfig.target == PickupTarget.NONE) return
+            val ballDesc = describeTargetBalls(cycleConfig.target, config.alliance)
+
+            // 3a. Traverse dynamically from live pose to Garden or Flower staging
+            routine.add(instant { hooks.stopFlywheelsAndServos() })
+            routine.add(
+                followPathsDynamic(
+                    "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)...",
+                    AutoActivityKind.TRAVERSE
+                ) { from ->
+                    AutoRoutePlanner.planToPickup(from, config.alliance, cycleConfig.target, cycleConfig.route)
+                }
+            )
+
+            // 3b. Ball Collection (Garden Nectar/Pollen flush against corner walls vs. Perimeter Flower Yellow Pollen)
+            if (cycleConfig.target == PickupTarget.GARDEN) {
+                val targetCornerHeadingRad = if (config.alliance == AllianceColor.BLUE) {
+                    Math.toRadians(90.0)
+                } else {
+                    Math.toRadians(270.0)
+                }
+                routine.add(object : NextCommand {
+                    private var intakeStartMs = 0L
+
+                    override fun start() {
+                        intakeStartMs = clock()
+                        hooks.setStep(
+                            "C$cycleNum: Intaking Nectar + Pollen in ${config.alliance.name} Garden (flush wall seat)...",
+                            AutoActivityKind.INTAKE_GARDEN_NECTAR_POLLEN
+                        )
+                        hooks.setIntakeForward()
+                    }
+
+                    override fun execute() {
+                        var hErr = targetCornerHeadingRad - follower.pose().heading()
+                        while (hErr > Math.PI) hErr -= 2.0 * Math.PI
+                        while (hErr < -Math.PI) hErr += 2.0 * Math.PI
+                        val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
+                        // Press front intake flush against y=0/144 (+0.16 fwd) and right side flush against x=0/144 (-0.16 str)
+                        hooks.applyGardenCornerSeat(fwd = 0.16, str = -0.16, turn = turnHold)
+                    }
+
+                    override fun isFinished(): Boolean = (clock() - intakeStartMs) >= GARDEN_INTAKE_MS
+
+                    override fun end(interrupted: Boolean) {
+                        hooks.clearGardenCornerSeat()
+                        hooks.setIntakeStopped()
+                    }
+                })
+            } else {
+                routine.add(instant {
+                    hooks.setStep("C$cycleNum: Lowering scooper for ${cycleConfig.target.name}...", AutoActivityKind.SCOOP_LOWER, cycleConfig.target)
+                    hooks.setScooperDown()
+                })
+                routine.add(delay(SCOOP_LOWER_MS, clock))
+                routine.add(instant {
+                    hooks.setIntakeForward()
+                })
+                routine.add(
+                    followPathsDynamic(
+                        "C$cycleNum: Advancing scooper into ${cycleConfig.target.name} (Yellow Pollen)...",
+                        AutoActivityKind.SCOOP_FLOWER_POLLEN,
+                        cycleConfig.target
+                    ) { from ->
+                        AutoRoutePlanner.planFlowerScoopIn(from, cycleConfig.target)
+                    }
+                )
+                routine.add(instant {
+                    hooks.setStep("C$cycleNum: Extracting 4x Yellow Pollen from ${cycleConfig.target.name}...", AutoActivityKind.SCOOP_FLOWER_POLLEN, cycleConfig.target)
+                })
+                routine.add(delay(FLOWER_SCOOP_DWELL_MS, clock))
+                routine.add(
+                    followPathsDynamic(
+                        "C$cycleNum: Backing 12.5\" clear of ${cycleConfig.target.name} with intake active...",
+                        AutoActivityKind.SCOOP_RETRACT,
+                        cycleConfig.target
+                    ) { from ->
+                        AutoRoutePlanner.planFlowerBackOut(from, cycleConfig.target)
+                    }
+                )
+                routine.add(instant {
+                    hooks.setStep("C$cycleNum: Raising scooper & stowing intake...", AutoActivityKind.TRAVERSE)
+                    hooks.setScooperUp()
+                    hooks.setIntakeStopped()
+                })
+                routine.add(delay(POST_RETRACT_SETTLE_MS, clock))
+            }
+
+            // 3c. Return to Shoot Pose dynamically from live pose
+            val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
+            routine.add(
+                followPathsDynamic(
+                    "C$cycleNum: Returning via ${cycleConfig.route.name} to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
+                    AutoActivityKind.TRAVERSE
+                ) { from ->
+                    AutoRoutePlanner.planToShoot(from, config.alliance, cycleConfig.route, nextShoot)
+                }
+            )
+
+            // 3d. Score collected balls (with opposite-side AprilTag recovery if strictAprilTag is enabled)
+            routine.add(
+                buildLaunchWithOptionalRecovery(
+                    cycleLabel = "C$cycleNum",
+                    intendedSide = cycleConfig.side,
+                    shootType = cycleConfig.shootPos,
+                    recoveryRoute = cycleConfig.route,
+                    maxTagWaitMs = cycleConfig.maxTagWaitMs
+                )
+            )
+        }
+
+        addCycle(2, config.cycle2)
+        if (config.cycle2.target != PickupTarget.NONE) {
+            addCycle(3, config.cycle3)
+        }
+
+        val cycleSequence = series(*routine.toTypedArray())
+
+        // 4. Parent Supervisor with 26.5s Emergency Park Preemption & Graceful Endgame Park
+        return object : NextCommand {
+            private var activeSequence: NextCommand? = null
+            private var isParking = false
+
+            private fun buildParkCommand(emergency: Boolean): NextCommand {
+                val parkCommands = mutableListOf<NextCommand>()
+                parkCommands.add(instant {
+                    hooks.setIntakeStopped()
+                    hooks.stopFlywheelsAndServos()
+                    hooks.setScooperUp()
+                })
+
+                if (config.parkTarget != ParkTarget.NONE) {
+                    val label = if (emergency) {
+                        "26.5s Cutoff! Preempting cycle -> Safe Park (${config.parkTarget.name} via ${config.parkRoute.name})..."
+                    } else {
+                        "Cycles complete! Parking (${config.parkTarget.name} via ${config.parkRoute.name})..."
+                    }
+                    val kind = if (emergency) AutoActivityKind.EMERGENCY_PARK_TRAVERSE else AutoActivityKind.PARK_TRAVERSE
+                    parkCommands.add(
+                        followPathsDynamic(label, kind) { from ->
+                            AutoRoutePlanner.planSafePark(from, config.alliance, config.parkTarget, config.parkRoute)
+                        }
+                    )
+                    parkCommands.add(instant {
+                        hooks.setStep("Autonomous Complete & Parked (${config.parkTarget.name})!", AutoActivityKind.PARKED)
+                    })
+                } else {
+                    parkCommands.add(instant {
+                        hooks.setStep("Autonomous Complete!", AutoActivityKind.IDLE)
+                    })
+                }
+                return series(*parkCommands.toTypedArray())
+            }
+
+            override fun start() {
+                isParking = false
+                activeSequence = cycleSequence
+                activeSequence?.start()
+            }
+
+            override fun execute() {
+                val now = clock()
+                if (!isParking && autoStartTimeMs > 0L) {
+                    val elapsed = now - autoStartTimeMs
+                    val reserveMs = if (config.parkTarget == ParkTarget.NONE) {
+                        0L
+                    } else {
+                        AutoRoutePlanner.estimateSafeParkTimeMs(
+                            fromPose = follower.pose(),
+                            alliance = config.alliance,
+                            parkTarget = config.parkTarget,
+                            parkRoute = config.parkRoute
+                        )
+                    }
+                    val dynamicCutoffMs = (MATCH_DURATION_MS - reserveMs).coerceAtMost(EMERGENCY_PARK_CUTOFF_MS)
+                    if (config.parkTarget != ParkTarget.NONE && elapsed >= dynamicCutoffMs) {
+                        activeSequence?.end(true)
+                        isParking = true
+                        activeSequence = buildParkCommand(emergency = true).also { it.start() }
+                    }
+                }
+                activeSequence?.execute()
+            }
+
+            override fun isFinished(): Boolean {
+                if (isParking) return activeSequence?.isFinished() ?: true
+
+                if (activeSequence?.isFinished() == true) {
+                    activeSequence?.end(false)
+                    if (config.parkTarget == ParkTarget.NONE) {
+                        hooks.setStep("Autonomous Complete!", AutoActivityKind.IDLE)
+                        return true
+                    }
+                    isParking = true
+                    activeSequence = buildParkCommand(emergency = false).also { it.start() }
+                    activeSequence?.execute()
+                    return activeSequence?.isFinished() ?: false
+                }
+                return false
+            }
+
+            override fun end(interrupted: Boolean) {
+                activeSequence?.end(interrupted)
+                hooks.setIntakeStopped()
+                hooks.stopFlywheelsAndServos()
+            }
+        }
+    }
+}

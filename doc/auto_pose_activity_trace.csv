@@ -1,0 +1,582 @@
+Time_s,X_in,Y_in,Heading_deg,Speed_in_s,Omega_deg_s,Activity,Step_Detail,Balls_State,Intake_On,Scooper_Down,Flywheel_RPM,Target_RPM,Servos_Open,Wall_Clear_in,HiveLeg_Clear_in,Flower_Clear_in
+0.00,32.75,8.59,90.0,9.1,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,0.09,31.39,32.94
+0.05,32.75,10.01,90.0,38.4,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,1.51,29.99,31.79
+0.10,32.75,12.38,90.0,52.0,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,3.88,27.67,29.92
+0.15,32.75,15.19,90.0,57.8,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,6.69,24.93,27.81
+0.20,32.75,17.97,90.0,53.1,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,9.47,22.22,25.85
+0.25,32.75,20.32,90.0,42.6,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,11.82,19.95,24.32
+0.30,32.75,22.11,90.0,31.2,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,13.61,18.24,23.24
+0.35,32.75,23.36,90.0,21.3,0.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,14.86,17.05,22.55
+0.40,32.75,24.10,89.7,10.6,-20.1,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,15.56,16.38,22.17
+0.45,32.76,24.39,87.7,2.0,-48.7,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,15.55,16.31,22.15
+0.50,32.78,24.30,84.9,3.4,-59.1,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,15.06,16.69,22.40
+0.55,32.78,24.12,81.9,2.9,-60.5,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,14.47,17.26,22.74
+0.60,32.77,24.02,79.0,1.3,-57.6,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,14.01,17.77,23.07
+0.65,32.77,23.98,76.2,0.6,-52.8,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,13.64,18.22,23.39
+0.70,32.76,23.96,73.7,0.3,-47.6,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,13.35,18.56,23.70
+0.75,32.76,23.95,71.5,0.1,-42.3,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,13.12,18.82,24.00
+0.80,32.76,23.95,69.6,0.1,-37.4,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.93,19.01,24.27
+0.85,32.76,23.95,67.8,0.0,-32.9,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.77,19.15,24.53
+0.90,32.76,23.94,66.3,0.0,-29.8,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.64,19.25,24.73
+0.95,32.76,23.94,64.8,0.0,-28.3,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.53,19.33,24.90
+1.00,32.76,23.94,63.4,0.0,-27.6,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.43,19.38,25.05
+1.05,32.76,23.94,62.1,0.0,-27.3,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.34,19.42,25.17
+1.10,32.76,23.94,60.7,0.0,-27.1,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.25,19.45,25.27
+1.15,32.76,23.94,59.4,0.0,-27.0,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.17,19.45,25.36
+1.20,32.76,23.94,58.2,0.0,-18.6,TRAVERSE,"C1: Moving off wall to ANGLED Shoot Pos...","Preload (Pollen + RED Nectar)",false,false,0,0,false,12.11,19.45,25.41
+1.25,32.76,23.94,57.6,0.0,-8.6,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,241,1450,false,12.08,19.44,25.44
+1.30,32.76,23.94,57.3,0.0,-4.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,487,1450,false,12.06,19.44,25.45
+1.35,32.76,23.94,57.2,0.0,-1.9,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,683,1450,false,12.06,19.43,25.45
+1.40,32.76,23.94,57.1,0.0,-0.9,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,839,1450,false,12.06,19.43,25.45
+1.45,32.76,23.94,57.1,0.0,-0.4,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,963,1450,false,12.05,19.43,25.45
+1.50,32.76,23.94,57.1,0.0,-0.2,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1062,1450,false,12.05,19.43,25.45
+1.55,32.76,23.94,57.1,0.0,-0.1,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1141,1450,false,12.05,19.43,25.45
+1.60,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1204,1450,false,12.05,19.43,25.45
+1.65,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1254,1450,false,12.05,19.43,25.45
+1.70,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1294,1450,false,12.05,19.43,25.45
+1.75,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1326,1450,false,12.05,19.43,25.45
+1.80,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1351,1450,false,12.05,19.43,25.45
+1.85,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1371,1450,false,12.05,19.43,25.45
+1.90,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1387,1450,false,12.05,19.43,25.45
+1.95,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1400,1450,false,12.05,19.43,25.45
+2.00,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1410,1450,false,12.05,19.43,25.45
+2.05,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1418,1450,false,12.05,19.43,25.45
+2.10,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1425,1450,false,12.05,19.43,25.45
+2.15,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1430,1450,false,12.05,19.43,25.45
+2.20,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Spinning up & checking AprilTag...","Preload (Pollen + RED Nectar)",true,false,1434,1450,false,12.05,19.43,25.45
+2.25,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1437,1450,true,12.05,19.43,25.45
+2.30,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1440,1450,true,12.05,19.43,25.45
+2.35,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1450,true,12.05,19.43,25.45
+2.40,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1444,1450,true,12.05,19.43,25.45
+2.45,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1445,1450,true,12.05,19.43,25.45
+2.50,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1450,true,12.05,19.43,25.45
+2.55,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1447,1450,true,12.05,19.43,25.45
+2.60,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1447,1450,true,12.05,19.43,25.45
+2.65,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1448,1450,true,12.05,19.43,25.45
+2.70,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1448,1450,true,12.05,19.43,25.45
+2.75,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1449,1450,true,12.05,19.43,25.45
+2.80,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1449,1450,true,12.05,19.43,25.45
+2.85,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1449,1450,true,12.05,19.43,25.45
+2.90,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1449,1450,true,12.05,19.43,25.45
+2.95,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.00,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.05,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.10,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.15,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.20,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.25,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.30,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.35,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.40,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.45,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.50,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.55,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.60,32.76,23.94,57.1,0.0,-0.0,AIM_AND_SHOOT,"C1 (Preload): Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1450,1450,true,12.05,19.43,25.45
+3.65,32.77,24.02,57.1,5.0,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1265,0,false,12.13,19.36,25.42
+3.70,32.78,24.50,57.1,11.6,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1008,0,false,12.61,18.95,25.17
+3.75,32.79,25.14,57.1,13.1,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,803,0,false,13.25,18.41,24.83
+3.80,32.81,25.77,57.1,12.2,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,640,0,false,13.88,17.87,24.50
+3.85,32.78,26.28,57.1,10.7,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,510,0,false,14.39,17.46,24.19
+3.90,32.01,26.66,57.1,21.3,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,406,0,false,14.77,17.56,23.35
+3.95,30.78,26.56,57.1,26.3,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,324,0,false,14.67,18.32,22.37
+4.00,29.50,26.39,57.1,24.8,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,258,0,false,14.50,19.15,21.38
+4.05,28.39,26.38,57.1,20.4,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,205,0,false,14.49,19.76,20.45
+4.10,27.49,26.41,57.1,16.1,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,164,0,false,14.52,20.22,19.69
+4.15,26.82,26.43,57.1,11.1,-0.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,130,0,false,14.54,20.57,19.11
+4.20,26.43,26.45,55.4,5.8,-62.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,104,0,false,14.40,20.92,18.86
+4.25,26.26,26.46,51.0,1.7,-101.1,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,83,0,false,14.11,21.29,18.80
+4.30,26.33,26.47,45.3,3.0,-119.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,66,0,false,14.13,21.34,18.74
+4.35,26.43,26.47,39.1,1.4,-127.7,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,53,0,false,14.31,21.05,18.37
+4.40,26.47,26.46,32.6,0.6,-131.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,42,0,false,14.51,20.40,17.59
+4.45,26.49,26.45,26.0,0.3,-133.4,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,33,0,false,14.87,19.44,16.73
+4.50,26.50,26.45,19.3,0.1,-134.2,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,27,0,false,15.39,18.60,16.07
+4.55,26.50,26.45,12.5,0.1,-134.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,21,0,false,16.06,17.98,15.67
+4.60,26.50,26.45,5.8,0.0,-134.8,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,17,0,false,16.88,17.63,15.56
+4.65,26.50,26.45,359.1,0.0,-134.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,13,0,false,17.56,17.55,15.75
+4.70,26.50,26.45,352.3,0.0,-134.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,11,0,false,16.64,17.76,16.22
+4.75,26.50,26.45,345.6,0.0,-134.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,9,0,false,15.85,18.24,16.95
+4.80,26.50,26.45,338.8,0.0,-134.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,7,0,false,15.22,18.96,17.89
+4.85,26.50,26.45,332.1,0.0,-134.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,5,0,false,14.73,19.89,18.72
+4.90,26.50,26.45,325.4,0.0,-132.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,4,0,false,14.42,20.63,19.17
+4.95,26.50,26.45,319.0,0.0,-123.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,3,0,false,14.27,20.96,19.25
+5.00,26.50,26.45,313.2,0.0,-111.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,3,0,false,14.26,20.95,19.02
+5.05,26.50,26.45,308.0,0.0,-99.8,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,2,0,false,14.36,20.67,18.57
+5.10,26.50,26.45,303.4,0.0,-88.5,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,2,0,false,14.52,20.22,17.99
+5.15,26.50,26.45,299.2,0.0,-78.1,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1,0,false,14.72,19.67,17.38
+5.20,26.50,26.45,295.6,0.0,-68.7,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1,0,false,14.94,19.16,16.91
+5.25,26.50,26.45,292.5,0.0,-60.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1,0,false,15.17,18.77,16.54
+5.30,26.50,26.45,289.7,0.0,-52.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1,0,false,15.40,18.47,16.26
+5.35,26.50,26.45,287.2,0.0,-46.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,1,0,false,15.63,18.23,16.05
+5.40,26.50,26.45,285.1,0.0,-40.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,15.84,18.05,15.90
+5.45,26.50,26.45,283.2,0.0,-35.5,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.04,17.92,15.79
+5.50,26.50,26.45,281.6,0.0,-31.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.23,17.81,15.71
+5.55,26.50,26.45,280.1,0.0,-29.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.40,17.73,15.65
+5.60,26.50,26.45,278.7,0.0,-27.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.58,17.67,15.61
+5.65,26.50,26.45,277.3,0.0,-27.4,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.75,17.62,15.58
+5.70,26.50,26.45,275.9,0.0,-27.2,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.93,17.59,15.56
+5.75,26.50,26.45,274.6,0.0,-27.1,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,17.11,17.56,15.56
+5.80,26.50,26.45,273.2,0.0,-24.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,17.29,17.55,15.57
+5.85,26.43,26.45,272.4,7.9,-13.2,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,17.33,17.60,15.52
+5.90,25.19,26.46,271.9,33.3,-8.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,16.17,18.46,14.55
+5.95,23.14,26.48,271.5,45.1,-6.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,14.17,19.97,13.03
+6.00,20.70,26.48,271.3,50.5,-4.4,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,11.77,21.89,11.43
+6.05,18.11,26.48,271.1,51.8,-3.4,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,9.20,24.03,10.10
+6.10,15.67,26.49,270.9,46.0,-2.8,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,6.79,26.11,9.33
+6.15,13.64,26.49,270.8,37.1,-2.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,4.77,27.89,9.12
+6.20,12.06,26.50,270.7,27.9,-2.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,3.21,29.29,9.08
+6.25,10.91,26.50,270.6,20.0,-1.7,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,2.07,30.32,9.06
+6.30,10.10,26.51,270.5,13.0,-1.3,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,1.27,31.04,9.04
+6.35,9.59,25.73,270.5,30.3,-1.1,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.77,31.83,9.81
+6.40,9.37,23.66,270.4,47.6,-1.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.56,32.96,11.87
+6.45,9.39,21.00,270.4,56.2,-1.0,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.58,34.29,14.53
+6.50,9.36,18.06,270.3,60.2,-0.9,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.56,35.98,17.46
+6.55,9.21,15.13,270.3,56.3,-0.8,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.41,37.92,20.39
+6.60,9.02,12.62,270.3,45.8,-0.7,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.23,39.71,22.89
+6.65,8.88,10.70,270.2,33.9,-0.6,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.09,41.14,24.82
+6.70,8.79,9.34,270.2,23.3,-0.5,TRAVERSE,"C2: Traversing via CORRIDOR to GARDEN (RED Nectar + Yellow Pollen (Garden))...","Empty Hopper",false,false,0,0,false,0.01,42.17,26.18
+6.75,8.78,8.53,270.2,0.0,-0.4,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.75,26.98
+6.80,8.77,8.52,270.2,0.0,-0.4,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.76,26.99
+6.85,8.77,8.52,270.1,0.0,-0.3,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.76,26.99
+6.90,8.77,8.52,270.1,0.0,-0.3,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.77,26.99
+6.95,8.77,8.52,270.1,0.0,-0.3,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.77,26.99
+7.00,8.76,8.51,270.1,0.0,-0.2,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.77,26.99
+7.05,8.76,8.51,270.1,0.0,-0.2,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.77,26.99
+7.10,8.76,8.51,270.1,0.0,-0.2,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.78,26.99
+7.15,8.76,8.51,270.1,0.0,-0.2,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.78,26.99
+7.20,8.76,8.51,270.1,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.78,27.00
+7.25,8.76,8.51,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.78,27.00
+7.30,8.76,8.51,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.78,27.00
+7.35,8.76,8.51,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.78,27.00
+7.40,8.75,8.50,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+7.45,8.75,8.50,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+7.50,8.75,8.50,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.55,8.75,8.50,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.60,8.75,8.50,270.0,0.0,-0.1,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.65,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.70,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.75,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.80,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.85,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+7.90,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+7.95,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+8.00,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.05,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+8.10,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.15,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.20,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.25,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+8.30,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.35,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+8.40,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.45,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.50,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.55,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.60,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.65,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,-0.00,42.79,27.00
+8.70,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,0,0,false,0.00,42.79,27.00
+8.75,8.75,8.50,270.0,0.0,-0.0,INTAKE_GARDEN_NECTAR_POLLEN,"C2: Intaking Nectar + Pollen in RED Garden (flush wall seat)...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.00,42.79,27.00
+8.80,8.81,9.63,270.0,34.2,-0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.06,41.94,25.87
+8.85,8.92,11.86,270.0,50.0,-0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.17,40.30,23.64
+8.90,9.07,14.60,270.0,57.4,-0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.32,38.36,20.90
+8.95,9.24,17.57,270.0,60.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.49,36.36,17.93
+9.00,9.40,20.45,270.0,54.5,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.65,34.57,15.05
+9.05,9.54,22.84,270.0,43.3,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.79,33.20,12.66
+9.10,9.64,24.65,270.0,31.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.89,32.24,10.85
+9.15,9.71,25.90,270.0,21.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,0.95,31.62,9.60
+9.20,9.97,26.65,270.0,18.7,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,1.22,31.06,8.85
+9.25,11.43,26.80,270.0,36.1,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,2.68,29.68,8.70
+9.30,13.55,26.55,270.0,46.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,4.80,27.89,8.95
+9.35,16.02,26.38,270.0,50.9,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,7.27,25.82,9.40
+9.40,18.60,26.43,270.0,51.0,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,9.85,23.60,10.28
+9.45,20.97,26.52,270.0,44.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,12.22,21.61,11.52
+9.50,22.92,26.55,270.0,35.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.17,20.06,12.81
+9.55,24.42,26.54,270.0,26.4,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.67,18.95,13.93
+9.60,25.50,26.52,270.0,18.9,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.75,18.19,14.79
+9.65,26.26,26.51,270.0,12.2,0.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.51,17.68,15.41
+9.70,27.34,26.51,271.7,31.0,62.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.76,16.94,16.24
+9.75,29.32,26.56,276.1,44.0,101.1,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.18,15.59,17.74
+9.80,31.71,26.66,281.7,50.0,119.3,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.56,14.06,19.65
+9.85,34.31,26.73,288.0,53.0,127.7,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.94,12.60,21.88
+9.90,37.02,26.75,294.5,54.8,131.6,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.39,11.34,24.38
+9.95,39.80,26.72,301.1,56.1,133.4,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.93,10.33,27.13
+10.00,42.63,26.69,307.8,57.2,134.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.61,9.60,30.09
+10.05,45.53,26.68,314.5,58.2,134.6,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.48,9.21,33.24
+10.10,48.45,26.68,321.3,58.3,134.8,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.54,9.18,36.57
+10.15,51.19,26.72,328.0,51.4,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.80,9.35,37.20
+10.20,53.44,26.80,334.8,40.7,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.26,9.67,35.22
+10.25,55.14,26.89,341.5,29.7,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.89,10.16,32.93
+10.30,56.33,26.94,348.2,20.4,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.64,10.79,30.90
+10.35,57.10,26.90,355.0,12.0,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.44,11.65,29.45
+10.40,57.41,26.74,1.7,4.4,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.74,12.75,28.58
+10.45,57.37,26.58,8.5,4.2,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.67,13.68,28.24
+10.50,57.15,26.45,15.2,5.6,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.77,14.19,28.30
+10.55,56.98,26.37,22.0,2.6,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.08,14.29,28.57
+10.60,56.91,26.33,28.7,1.2,134.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.57,14.06,28.99
+10.65,56.90,26.33,35.4,0.2,131.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.28,13.49,29.61
+10.70,56.89,26.34,41.7,0.1,121.7,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.15,12.67,30.37
+10.75,56.89,26.34,47.4,0.1,110.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.16,11.90,31.18
+10.80,56.89,26.34,52.6,0.0,98.4,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.28,11.37,31.71
+10.85,56.89,26.35,57.2,0.0,87.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.46,11.04,31.91
+10.90,56.89,26.35,61.2,0.0,76.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.68,10.88,31.86
+10.95,56.89,26.35,64.8,0.0,67.6,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,14.93,10.85,31.66
+11.00,56.89,26.35,67.9,0.0,59.3,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.18,10.90,31.35
+11.05,56.89,26.35,70.6,0.0,52.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.43,11.01,30.98
+11.10,56.89,26.35,73.0,0.0,45.6,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.66,11.15,30.64
+11.15,56.89,26.35,75.2,0.0,40.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.89,11.31,30.35
+11.20,56.89,26.35,77.0,0.0,35.0,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.10,11.47,30.12
+11.25,56.89,26.35,78.6,0.0,30.9,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.29,11.64,29.92
+11.30,56.89,26.35,80.1,0.0,28.8,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.47,11.80,29.75
+11.35,56.89,26.35,81.5,0.0,27.8,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.65,11.97,29.60
+11.40,56.89,26.35,82.9,0.0,27.4,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,16.83,12.14,29.46
+11.45,56.89,26.35,84.2,0.0,27.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.01,12.32,29.33
+11.50,56.89,26.35,85.6,0.0,27.1,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.20,12.51,29.21
+11.55,56.89,26.35,86.9,0.0,24.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.39,12.70,29.10
+11.60,56.91,26.09,87.8,16.8,13.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,17.25,13.08,28.90
+11.65,57.02,24.42,88.3,42.0,8.4,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,15.66,14.82,28.09
+11.70,57.05,21.98,88.6,51.3,5.8,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,13.27,17.31,27.20
+11.75,57.02,19.48,88.8,47.8,4.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,10.81,19.84,26.55
+11.80,56.99,17.35,89.0,38.8,3.2,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,8.70,22.00,26.17
+11.85,56.98,15.72,89.2,28.6,2.6,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,7.09,23.66,25.98
+11.90,56.99,14.56,89.3,19.8,2.1,TRAVERSE,"C2: Returning via CORRIDOR to AUDIENCE STRAIGHT Shoot...","Collecting RED Nectar + Yellow Pollen (Garden)",false,false,0,0,false,5.95,24.83,25.89
+11.95,56.99,13.87,89.4,9.9,1.1,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,126,1445,false,5.27,25.53,25.86
+12.00,56.99,13.55,89.4,4.6,0.5,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,394,1446,false,4.96,25.86,25.85
+12.05,57.00,13.40,89.4,2.1,0.2,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,608,1446,false,4.81,26.01,25.84
+12.10,57.00,13.33,89.4,1.0,0.1,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,778,1446,false,4.74,26.08,25.84
+12.15,57.00,13.30,89.4,0.5,0.1,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,914,1446,false,4.71,26.11,25.84
+12.20,57.00,13.29,89.4,0.2,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1022,1446,false,4.70,26.12,25.84
+12.25,57.00,13.28,89.4,0.1,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1109,1447,false,4.69,26.13,25.84
+12.30,57.00,13.28,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1177,1447,false,4.69,26.13,25.84
+12.35,57.00,13.28,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1232,1447,false,4.69,26.14,25.84
+12.40,57.00,13.28,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1276,1447,false,4.69,26.14,25.84
+12.45,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1310,1447,false,4.69,26.14,25.84
+12.50,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1338,1447,false,4.69,26.14,25.84
+12.55,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1360,1447,false,4.69,26.14,25.84
+12.60,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1378,1447,false,4.69,26.14,25.84
+12.65,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1392,1447,false,4.69,26.14,25.84
+12.70,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1403,1447,false,4.69,26.14,25.84
+12.75,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1412,1447,false,4.69,26.14,25.84
+12.80,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1419,1447,false,4.69,26.14,25.84
+12.85,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1424,1447,false,4.69,26.14,25.84
+12.90,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1429,1447,false,4.69,26.14,25.84
+12.95,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1432,1447,false,4.69,26.14,25.84
+13.00,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Spinning up & checking AprilTag...","Collecting RED Nectar + Yellow Pollen (Garden)",true,false,1435,1447,false,4.69,26.14,25.84
+13.05,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1438,1447,true,4.69,26.14,25.84
+13.10,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1439,1447,true,4.69,26.14,25.84
+13.15,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1441,1447,true,4.69,26.14,25.84
+13.20,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1447,true,4.69,26.14,25.84
+13.25,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1443,1447,true,4.69,26.14,25.84
+13.30,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1444,1447,true,4.69,26.14,25.84
+13.35,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1444,1447,true,4.69,26.14,25.84
+13.40,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1445,1447,true,4.69,26.14,25.84
+13.45,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1445,1447,true,4.69,26.14,25.84
+13.50,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1445,1447,true,4.69,26.14,25.84
+13.55,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.60,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.65,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.70,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.75,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.80,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.85,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.90,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+13.95,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.00,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.05,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.10,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.15,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.20,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.25,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.30,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1446,1447,true,4.69,26.14,25.84
+14.35,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1447,1447,true,4.69,26.14,25.84
+14.40,57.00,13.27,89.4,0.0,0.0,AIM_AND_SHOOT,"C2: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1447,1447,true,4.69,26.14,25.84
+14.45,57.00,14.06,89.4,29.3,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1152,0,false,5.47,25.35,25.84
+14.50,57.00,16.14,89.4,47.8,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,918,0,false,7.55,23.27,25.96
+14.55,57.00,18.76,89.4,53.6,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,731,0,false,10.17,20.65,26.35
+14.60,57.00,21.30,89.4,48.1,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,583,0,false,12.71,18.11,26.97
+14.65,57.00,23.41,89.4,38.0,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,464,0,false,14.82,16.00,27.64
+14.70,57.00,25.00,89.4,27.5,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,370,0,false,16.41,14.42,28.24
+14.75,57.00,26.10,89.4,18.8,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,295,0,false,17.51,13.31,28.71
+14.80,57.43,26.71,89.4,21.9,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,235,0,false,18.13,12.70,28.60
+14.85,59.04,26.74,89.4,38.5,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,187,0,false,18.15,12.75,27.19
+14.90,61.25,26.47,89.4,47.5,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,149,0,false,17.88,13.43,25.14
+14.95,63.72,26.38,89.4,50.0,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,119,0,false,17.79,14.37,23.00
+15.00,66.09,26.47,89.4,45.0,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,95,0,false,17.88,15.45,21.12
+15.05,68.10,26.54,89.4,36.6,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,75,0,false,17.95,16.57,19.62
+15.10,69.66,26.55,89.4,27.8,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,60,0,false,17.96,17.59,18.48
+15.15,70.81,26.54,89.4,20.1,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,48,0,false,17.95,18.40,17.67
+15.20,71.63,26.52,89.4,14.1,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,38,0,false,17.93,19.00,17.12
+15.25,72.09,27.01,89.4,24.3,0.2,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,30,0,false,18.42,18.88,17.19
+15.30,72.29,28.89,89.4,45.1,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,24,0,false,20.31,17.52,18.59
+15.35,72.32,31.47,89.5,55.0,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,19,0,false,22.89,16.05,20.75
+15.40,72.28,34.38,89.5,59.7,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,15,0,false,25.80,14.84,23.32
+15.45,72.20,37.44,89.5,61.9,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,12,0,false,28.86,14.14,26.12
+15.50,72.13,40.56,89.5,62.9,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,10,0,false,31.99,14.05,29.03
+15.55,72.07,43.72,89.5,63.3,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,8,0,false,35.15,14.11,32.01
+15.60,72.03,46.89,89.6,63.6,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,6,0,false,38.33,14.16,35.03
+15.65,72.01,50.08,89.6,63.7,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,5,0,false,41.51,14.18,38.08
+15.70,71.99,53.26,89.6,63.7,0.5,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,4,0,false,44.70,14.20,41.15
+15.75,71.99,56.45,89.6,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,3,0,false,47.89,14.19,44.23
+15.80,71.99,59.63,89.7,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,2,0,false,51.08,14.19,47.33
+15.85,71.99,62.82,89.7,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,2,0,false,54.27,14.20,50.44
+15.90,72.00,66.01,89.7,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,2,0,false,57.46,14.20,53.56
+15.95,72.00,69.19,89.7,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1,0,false,60.65,14.21,56.69
+16.00,72.00,72.38,89.8,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1,0,false,63.08,14.21,59.23
+16.05,72.00,75.57,89.8,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1,0,false,59.90,14.22,56.53
+16.10,72.00,78.76,89.8,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1,0,false,56.71,14.22,53.44
+16.15,72.00,81.94,89.8,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,1,0,false,53.53,14.22,50.36
+16.20,72.00,85.13,89.8,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,50.34,14.22,47.30
+16.25,72.00,88.32,89.9,63.7,0.4,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,47.16,14.23,44.26
+16.30,72.00,91.51,89.9,63.7,0.3,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,43.97,14.23,41.24
+16.35,72.00,94.69,89.9,63.7,0.3,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,40.79,14.23,38.24
+16.40,72.00,97.88,89.9,63.7,0.3,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,37.60,14.23,35.27
+16.45,72.00,101.07,89.9,63.7,0.2,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,34.42,14.24,32.35
+16.50,72.00,104.26,89.9,63.7,0.2,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,31.23,14.24,29.48
+16.55,72.00,107.44,89.9,63.7,0.2,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,28.05,14.54,26.69
+16.60,72.00,110.54,89.9,59.3,0.2,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,24.95,15.47,24.07
+16.65,72.00,113.18,89.9,48.0,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,22.31,16.68,21.93
+16.70,72.00,115.20,90.0,35.3,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,20.29,17.82,20.37
+16.75,72.00,116.62,90.0,24.2,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.87,18.71,19.33
+16.80,71.92,117.51,90.0,15.6,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.98,19.24,18.64
+16.85,70.69,117.86,90.0,33.2,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.63,18.60,17.53
+16.90,68.66,117.75,90.0,44.8,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.75,17.16,16.27
+16.95,66.25,117.51,90.0,50.4,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.99,15.54,15.10
+17.00,63.65,117.39,90.0,52.9,0.1,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.11,14.18,14.06
+17.05,60.96,117.42,90.0,54.1,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.08,13.31,13.30
+17.10,58.24,117.50,90.0,54.7,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.00,13.01,13.00
+17.15,55.50,117.53,90.0,54.3,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.96,13.04,12.96
+17.20,52.95,117.53,90.0,47.9,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.97,13.03,12.97
+17.25,50.83,117.51,90.0,38.5,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,17.99,13.01,12.99
+17.30,49.20,117.50,90.0,28.9,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.00,13.00,13.00
+17.35,48.01,117.49,90.0,20.7,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.01,12.99,13.01
+17.40,47.17,117.49,90.0,14.5,0.0,TRAVERSE,"C3: Traversing via CENTER to RED_PARK_SIDE (4x Yellow Pollen (Flower 1 Top))...","Empty Hopper",false,false,0,0,false,18.01,12.99,13.01
+17.45,46.70,117.49,90.0,6.7,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.50,46.49,117.49,90.0,3.1,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.55,46.39,117.49,90.0,1.4,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.60,46.34,117.49,90.0,0.7,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.65,46.32,117.49,90.0,0.3,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.70,46.31,117.49,90.0,0.1,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.75,46.30,117.49,90.0,0.1,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.80,46.30,117.49,90.0,0.0,0.0,SCOOP_LOWER,"C3: Lowering scooper for RED_PARK_SIDE...","Empty Hopper",false,true,0,0,false,14.76,12.99,13.01
+17.85,46.31,117.62,90.0,8.4,0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,14.63,13.12,12.88
+17.90,46.33,118.46,90.0,21.0,0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,13.79,13.96,12.04
+17.95,46.38,119.70,90.0,26.8,0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,12.55,15.20,10.80
+18.00,46.44,121.12,90.0,28.9,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,11.13,16.62,9.38
+18.05,46.50,122.54,90.0,27.7,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,9.71,18.04,7.96
+18.10,46.55,123.84,90.0,24.9,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,8.41,19.34,6.66
+18.15,46.59,124.99,90.0,21.7,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,7.26,20.49,5.51
+18.20,46.63,125.98,90.0,18.5,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,6.27,21.48,4.52
+18.25,46.67,126.82,90.0,15.6,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,5.43,22.32,3.68
+18.30,46.69,127.52,90.0,13.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,4.73,23.02,2.98
+18.35,46.72,128.10,90.0,10.8,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,4.15,23.60,2.40
+18.40,46.74,128.58,90.0,9.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,3.67,24.08,1.92
+18.45,46.75,128.99,90.0,7.6,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,3.26,24.49,1.51
+18.50,46.77,129.33,90.0,6.4,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.92,24.83,1.17
+18.55,46.78,129.60,90.0,4.3,-0.0,SCOOP_FLOWER_POLLEN,"C3: Advancing scooper into RED_PARK_SIDE (Yellow Pollen)...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.65,25.10,0.90
+18.60,46.78,129.74,90.0,2.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.51,25.24,0.76
+18.65,46.79,129.80,90.0,0.9,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.45,25.30,0.70
+18.70,46.79,129.83,90.0,0.4,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.42,25.33,0.67
+18.75,46.79,129.84,90.0,0.2,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.41,25.34,0.66
+18.80,46.79,129.85,90.0,0.1,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+18.85,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+18.90,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+18.95,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.00,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.05,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.10,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.15,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.20,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.25,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.30,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.35,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.40,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.45,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.50,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.55,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.60,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.65,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.70,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.75,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.80,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.85,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.90,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+19.95,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+20.00,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+20.05,46.79,129.85,90.0,0.0,-0.0,SCOOP_FLOWER_POLLEN,"C3: Extracting 4x Yellow Pollen from RED_PARK_SIDE...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.40,25.35,0.65
+20.10,46.79,129.46,90.0,14.6,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,2.79,24.96,1.04
+20.15,46.79,128.42,90.0,23.9,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,3.83,23.92,2.08
+20.20,46.79,127.09,90.0,28.1,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,5.16,22.59,3.41
+20.25,46.79,125.66,90.0,28.4,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,6.59,21.16,4.84
+20.30,46.79,124.29,90.0,26.3,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,7.96,19.79,6.21
+20.35,46.79,123.06,90.0,23.3,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,9.19,18.56,7.44
+20.40,46.80,122.00,90.0,20.1,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,10.25,17.50,8.50
+20.45,46.80,121.08,90.0,17.0,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,11.16,16.58,9.41
+20.50,46.80,120.32,90.0,14.2,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,11.93,15.82,10.18
+20.55,46.80,119.68,90.0,11.8,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,12.57,15.18,10.82
+20.60,46.80,119.15,90.0,9.8,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,13.10,14.65,11.35
+20.65,46.80,118.71,90.0,8.2,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,13.54,14.21,11.79
+20.70,46.80,118.34,90.0,6.9,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,13.91,13.84,12.16
+20.75,46.80,118.02,90.0,5.9,-0.0,SCOOP_RETRACT,"C3: Backing 12.5' clear of RED_PARK_SIDE with intake active...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,true,0,0,false,14.23,13.52,12.48
+20.80,46.80,117.81,90.0,3.1,-0.0,TRAVERSE,"C3: Raising scooper & stowing intake...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.69,13.31,12.69
+20.85,46.80,117.71,90.0,1.4,-0.0,TRAVERSE,"C3: Raising scooper & stowing intake...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.79,13.21,12.79
+20.90,46.80,117.66,90.0,0.7,-0.0,TRAVERSE,"C3: Raising scooper & stowing intake...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.84,13.16,12.84
+20.95,46.88,117.64,89.8,7.9,-19.2,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.83,13.13,12.85
+21.00,48.11,117.62,86.8,33.3,-81.3,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.41,13.03,12.61
+21.05,50.16,117.56,81.8,45.1,-110.1,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.78,13.00,11.83
+21.10,52.60,117.49,75.8,50.6,-123.4,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.12,13.22,11.12
+21.15,55.22,117.47,69.5,53.4,-129.6,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.50,13.79,10.50
+21.20,57.95,117.48,62.9,55.2,-132.5,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.96,14.70,10.83
+21.25,60.73,117.50,56.2,55.1,-133.8,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.57,15.89,12.72
+21.30,63.30,117.49,49.5,48.3,-134.4,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.36,17.13,15.49
+21.35,65.43,117.44,42.8,38.5,-134.7,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.36,18.12,17.69
+21.40,67.05,117.39,36.0,28.5,-134.8,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.54,18.68,18.87
+21.45,68.21,117.34,29.3,20.0,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.87,18.70,19.15
+21.50,69.00,117.36,22.5,12.9,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.30,18.46,18.62
+21.55,69.37,117.48,15.8,4.6,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.79,18.10,17.85
+21.60,69.35,117.60,9.1,3.2,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.42,17.69,17.16
+21.65,69.15,117.69,2.3,4.3,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.23,17.41,16.65
+21.70,69.02,117.74,355.6,2.0,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.88,17.47,16.48
+21.75,68.96,117.77,348.8,0.9,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.00,17.85,16.67
+21.80,68.94,117.79,342.1,0.4,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.27,18.51,17.16
+21.85,68.93,117.80,335.3,0.2,-134.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.70,19.38,17.92
+21.90,68.93,117.80,328.6,0.1,-134.4,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.30,20.24,18.87
+21.95,68.92,117.80,322.0,0.0,-127.8,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.07,20.70,19.62
+22.00,68.92,117.81,316.0,0.0,-117.2,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.00,20.77,19.98
+22.05,68.92,117.81,310.4,0.0,-105.5,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.05,20.56,20.03
+22.10,68.92,117.81,305.5,0.0,-93.8,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.19,20.13,19.86
+22.15,68.92,117.81,301.2,0.0,-82.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.39,19.58,19.53
+22.20,68.92,117.81,297.3,0.0,-73.0,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.63,19.04,19.11
+22.25,68.92,117.81,293.9,0.0,-64.2,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.88,18.61,18.63
+22.30,68.92,117.81,291.0,0.0,-56.3,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.13,18.28,18.20
+22.35,68.92,117.81,288.4,0.0,-49.4,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.37,18.03,17.85
+22.40,68.92,117.81,286.1,0.0,-43.3,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.60,17.84,17.57
+22.45,68.92,117.81,284.1,0.0,-37.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,15.82,17.69,17.34
+22.50,68.92,117.81,282.3,0.0,-33.2,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.02,17.59,17.16
+22.55,68.92,117.81,280.8,0.0,-29.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.21,17.51,17.02
+22.60,68.92,117.81,279.3,0.0,-28.3,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.39,17.45,16.89
+22.65,68.92,117.81,277.9,0.0,-27.6,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.57,17.40,16.78
+22.70,68.92,117.81,276.6,0.0,-27.3,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.75,17.37,16.69
+22.75,68.92,117.81,275.2,0.0,-27.1,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.93,17.35,16.61
+22.80,68.92,117.81,273.9,0.0,-27.0,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.12,17.34,16.53
+22.85,68.92,117.81,272.7,0.0,-18.6,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,17.29,17.34,16.48
+22.90,68.97,118.59,272.0,29.3,-10.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,16.61,17.97,15.87
+22.95,69.03,120.66,271.6,47.6,-7.2,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,14.60,19.65,14.38
+23.00,69.03,123.18,271.3,50.5,-5.0,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,12.12,21.76,12.74
+23.05,69.00,125.53,271.1,44.0,-3.7,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,9.80,23.79,11.50
+23.10,68.99,127.44,270.9,34.1,-2.9,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,7.92,25.48,10.79
+23.15,68.99,128.85,270.8,24.4,-2.4,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,6.53,26.76,10.47
+23.20,68.99,129.81,270.7,15.4,-1.7,TRAVERSE,"C3: Returning via CENTER to FAR_SIDE STRAIGHT Shoot...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",false,false,0,0,false,5.58,27.65,10.37
+23.25,69.00,130.31,270.6,7.1,-0.8,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,239,1441,false,5.09,28.11,10.36
+23.30,69.00,130.54,270.6,3.3,-0.4,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,484,1441,false,4.87,28.32,10.36
+23.35,69.00,130.65,270.6,1.5,-0.2,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,679,1442,false,4.76,28.42,10.36
+23.40,69.00,130.70,270.6,0.7,-0.1,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,834,1442,false,4.71,28.46,10.36
+23.45,69.00,130.72,270.6,0.3,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,957,1442,false,4.69,28.48,10.36
+23.50,69.00,130.73,270.6,0.2,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1056,1442,false,4.68,28.49,10.36
+23.55,69.00,130.74,270.6,0.1,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1134,1442,false,4.67,28.50,10.36
+23.60,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1197,1442,false,4.67,28.50,10.36
+23.65,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1247,1442,false,4.67,28.50,10.36
+23.70,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1286,1442,false,4.67,28.50,10.36
+23.75,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1318,1442,false,4.67,28.50,10.36
+23.80,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1343,1442,false,4.67,28.50,10.36
+23.85,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1363,1442,false,4.67,28.50,10.36
+23.90,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1379,1442,false,4.67,28.50,10.36
+23.95,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1392,1442,false,4.67,28.50,10.36
+24.00,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1402,1442,false,4.67,28.50,10.36
+24.05,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1410,1442,false,4.67,28.50,10.36
+24.10,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1417,1442,false,4.67,28.50,10.36
+24.15,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1422,1442,false,4.67,28.50,10.36
+24.20,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1426,1442,false,4.67,28.50,10.36
+24.25,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1429,1442,false,4.67,28.50,10.36
+24.30,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1432,1442,false,4.67,28.50,10.36
+24.35,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Spinning up & checking AprilTag...","Collecting 4x Yellow Pollen (RED_PARK_SIDE)",true,false,1434,1442,false,4.67,28.50,10.36
+24.40,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1436,1442,true,4.67,28.50,10.36
+24.45,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1437,1442,true,4.67,28.50,10.36
+24.50,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1438,1442,true,4.67,28.50,10.36
+24.55,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1439,1442,true,4.67,28.50,10.36
+24.60,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1439,1442,true,4.67,28.50,10.36
+24.65,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1440,1442,true,4.67,28.50,10.36
+24.70,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1440,1442,true,4.67,28.50,10.36
+24.75,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1441,1442,true,4.67,28.50,10.36
+24.80,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1441,1442,true,4.67,28.50,10.36
+24.85,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1441,1442,true,4.67,28.50,10.36
+24.90,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1441,1442,true,4.67,28.50,10.36
+24.95,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.00,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.05,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.10,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.15,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.20,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.25,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.30,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.35,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.40,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.45,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.50,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.55,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.60,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.65,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.70,69.00,130.74,270.6,0.0,-0.0,AIM_AND_SHOOT,"C3: Flywheel ready & AprilTag confirmed! Launching elements.","Empty Hopper",true,false,1442,1442,true,4.67,28.50,10.36
+25.75,69.00,129.95,270.6,29.3,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1202,0,false,5.46,27.78,10.38
+25.80,69.00,127.88,270.6,47.8,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,958,0,false,7.53,25.90,10.71
+25.85,69.00,125.25,270.6,53.6,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,763,0,false,10.16,23.57,11.66
+25.90,69.00,122.71,270.6,48.1,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,608,0,false,12.70,21.37,13.02
+25.95,69.00,120.60,270.6,38.1,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,484,0,false,14.82,19.61,14.40
+26.00,69.00,119.01,270.6,27.5,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,386,0,false,16.40,18.34,15.54
+26.05,69.00,117.90,270.6,18.8,-0.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,307,0,false,17.51,17.49,16.38
+26.10,68.57,117.29,271.6,22.1,49.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,245,0,false,17.96,16.73,16.64
+26.15,66.95,117.07,275.6,38.8,95.5,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,195,0,false,17.61,15.48,16.22
+26.20,64.72,117.08,281.1,47.6,116.7,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,155,0,false,16.89,14.11,15.97
+26.25,62.20,117.16,287.3,52.0,126.5,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,124,0,false,16.13,12.78,16.04
+26.30,59.52,117.22,293.7,54.4,131.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,99,0,false,15.47,11.56,15.35
+26.35,56.76,117.26,300.4,55.9,133.1,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,79,0,false,14.99,10.51,13.78
+26.40,53.93,117.26,307.0,57.0,134.1,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,63,0,false,14.68,9.70,11.39
+26.45,51.05,117.25,313.8,58.0,134.5,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,50,0,false,14.56,9.20,9.70
+26.50,48.11,117.24,320.5,59.0,134.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,40,0,false,14.60,9.08,9.60
+26.55,45.13,117.22,327.2,60.0,134.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,32,0,false,14.82,9.26,9.88
+26.60,42.11,117.20,334.0,60.9,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,25,0,false,15.21,9.67,11.59
+26.65,39.04,117.16,340.7,61.7,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,20,0,false,15.78,10.48,13.44
+26.70,35.93,117.11,347.5,62.3,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,16,0,false,16.51,11.69,14.33
+26.75,32.96,117.03,354.2,56.5,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,13,0,false,17.41,13.17,14.20
+26.80,30.46,116.92,1.0,45.1,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,10,0,false,18.18,14.63,14.09
+26.85,28.58,116.81,7.7,32.8,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,8,0,false,17.38,15.94,14.72
+26.90,27.28,116.76,14.5,21.9,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,6,0,false,16.65,17.15,15.67
+26.95,26.47,116.84,21.2,12.8,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,5,0,false,15.38,18.37,16.66
+27.00,26.11,117.05,28.0,6.4,134.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,4,0,false,14.50,19.64,17.57
+27.05,26.09,117.31,34.6,5.4,131.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,3,0,false,14.12,20.67,18.40
+27.10,26.27,117.54,41.0,5.9,122.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,3,0,false,14.11,21.10,18.81
+27.15,26.45,117.66,46.8,3.1,111.6,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,2,0,false,14.15,21.06,18.93
+27.20,26.52,117.70,52.0,1.3,99.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,2,0,false,14.21,20.75,18.92
+27.25,26.55,117.64,56.7,1.0,88.4,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1,0,false,14.45,20.23,18.83
+27.30,26.56,117.61,60.8,0.5,78.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1,0,false,14.70,19.64,18.59
+27.35,26.57,117.59,64.4,0.2,68.6,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1,0,false,14.96,19.13,18.25
+27.40,26.57,117.59,67.6,0.1,60.2,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1,0,false,15.22,18.73,17.87
+27.45,26.57,117.58,70.3,0.0,52.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,1,0,false,15.47,18.43,17.46
+27.50,26.57,117.58,72.8,0.0,46.3,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,15.70,18.19,17.11
+27.55,26.57,117.58,74.9,0.0,40.6,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,15.92,18.01,16.82
+27.60,26.57,117.58,76.8,0.0,35.5,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.12,17.88,16.58
+27.65,26.57,117.58,78.4,0.0,31.3,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.30,17.78,16.39
+27.70,26.57,117.58,79.9,0.0,29.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.47,17.70,16.23
+27.75,26.58,117.58,81.3,0.0,27.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.65,17.64,16.08
+27.80,26.58,117.58,82.7,0.0,27.4,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.82,17.59,15.95
+27.85,26.58,117.58,84.1,0.0,27.2,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.00,17.55,15.83
+27.90,26.58,117.58,85.4,0.0,27.1,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.18,17.53,15.73
+27.95,26.58,117.58,86.8,0.0,24.3,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.36,17.52,15.63
+28.00,26.57,117.49,87.6,9.1,13.2,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.48,17.45,15.66
+28.05,26.51,116.07,88.1,38.4,8.6,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.49,16.49,16.88
+28.10,26.47,113.70,88.5,52.0,6.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.50,14.99,18.97
+28.15,26.49,110.90,88.7,57.9,4.4,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.55,13.47,21.50
+28.20,26.51,108.10,88.9,53.4,3.4,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.60,12.39,24.07
+28.25,26.52,105.73,89.1,43.0,2.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.63,11.92,26.29
+28.30,26.51,103.93,89.2,31.5,2.3,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.65,11.85,27.99
+28.35,26.51,102.66,89.3,21.6,2.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.66,11.82,29.19
+28.40,26.28,101.89,89.4,18.9,1.4,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,17.44,12.03,29.99
+28.45,24.86,101.74,89.4,35.5,1.3,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,16.03,13.44,30.56
+28.50,22.80,102.04,89.5,43.8,1.2,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,13.98,15.50,31.03
+28.55,20.66,102.14,89.6,41.5,1.1,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,11.85,17.64,31.83
+28.60,18.77,102.05,89.6,35.2,1.0,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,9.96,19.52,32.80
+28.65,17.24,101.97,89.7,27.5,0.9,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,8.44,21.04,33.65
+28.70,16.09,101.94,89.7,20.3,0.8,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,7.30,22.19,34.29
+28.75,15.25,101.94,89.7,14.6,0.7,EMERGENCY_PARK_TRAVERSE,"26.5s Cutoff! Preempting cycle -> Safe Park (BOTTOM_HALF via CORRIDOR)...","Empty Hopper",false,false,0,0,false,6.47,23.02,34.76
+28.79,14.81,101.96,89.8,8.6,0.4,PARKED,"Autonomous Complete & Parked (BOTTOM_HALF)!","Empty Hopper",false,false,0,0,false,6.03,23.46,35.00
+28.80,14.74,101.96,89.8,7.4,0.4,PARKED,"Autonomous Complete & Parked (BOTTOM_HALF)!","Empty Hopper",false,false,0,0,false,5.96,23.53,35.04
+28.85,14.50,101.96,89.8,3.4,0.2,PARKED,"Autonomous Complete & Parked (BOTTOM_HALF)!","Empty Hopper",false,false,0,0,false,5.72,23.77,35.17
+28.90,14.39,101.97,89.8,1.6,0.1,PARKED,"Autonomous Complete & Parked (BOTTOM_HALF)!","Empty Hopper",false,false,0,0,false,5.61,23.88,35.23
+28.95,14.34,101.97,89.8,0.7,0.0,PARKED,"Autonomous Complete & Parked (BOTTOM_HALF)!","Empty Hopper",false,false,0,0,false,5.56,23.93,35.26
