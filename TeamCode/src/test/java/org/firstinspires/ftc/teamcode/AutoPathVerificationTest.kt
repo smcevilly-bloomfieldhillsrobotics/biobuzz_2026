@@ -14,15 +14,17 @@ class AutoPathVerificationTest {
 
         // -------------------------------------------------------------------------------------
         // 1. Exhaustive 2-Cycle + Endgame Park Matrix:
-        //    Every Alliance (2) x StartSide (2) x C1Shoot (2) x C2Target (all 6!) x
+        //    Every Alliance (2) x StartSide (2) x C1Shoot (2) x Alliance-Allowed C2Target (4:
+        //    NONE, GARDEN, and the 2 alliance-specific Flowers) x
         //    C2Route (2) x C2Side (2) x C2Shoot (2) x ParkTarget (3) x ParkRoute (2)
         //    Note: When C2Target == NONE, C2 route/side/shoot are unused, yielding:
-        //    8 * (1 * 5 + 5 * 2 * 2 * 2 * 5) = 1,640 distinct closed-loop simulations!
+        //    8 * (1 * 5 + 3 * 2 * 2 * 2 * 5) = 1,000 distinct closed-loop simulations!
         // -------------------------------------------------------------------------------------
         for (alliance in AllianceColor.entries) {
+            val allowedTargets = PickupTarget.allowedFor(alliance)
             for (startSide in StartSide.entries) {
                 for (c1Shoot in ShootPos.entries) {
-                    for (c2Target in PickupTarget.entries) {
+                    for (c2Target in allowedTargets) {
                         val c2Routes = if (c2Target == PickupTarget.NONE) listOf(TraverseRoute.CORRIDOR) else TraverseRoute.entries
                         val c2Sides = if (c2Target == PickupTarget.NONE) listOf(startSide) else StartSide.entries
                         val c2Shoots = if (c2Target == PickupTarget.NONE) listOf(ShootPos.STRAIGHT) else ShootPos.entries
@@ -241,12 +243,18 @@ class AutoPathVerificationTest {
         // Export Markdown troubleshooting report + sample detailed pose/activity CSV trace
         exportReports(allResults)
 
+        val crossAllianceFlowerRuns = allResults.filter { res ->
+            !res.config.cycle2.target.isAllowedFor(res.config.alliance) ||
+                !res.config.cycle3.target.isAllowedFor(res.config.alliance)
+        }
+
         assertEquals("Expected ZERO physical collisions across all ${allResults.size} runs!", 0, failingCollisions.size)
         assertEquals("Expected ZERO 6-second path stalls across all ${allResults.size} runs!", 0, failingTimeouts.size)
         assertEquals("Expected ALL ${allResults.size} runs to complete & park before 30.0s!", 0, failingUnparked.size)
         assertEquals("Expected ALL Garden pickups to seat perimeter flush against x=0,y=0 (Red) or x=144,y=144 (Blue)!", 0, unseatedGardenRuns.size)
         assertEquals("Expected ALL Flower scoops (+3.0\" scoop = 11.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
-        assertTrue("Expected at least 1,900 exhaustive closed-loop runs", allResults.size >= 1900)
+        assertEquals("Expected ZERO cross-alliance flower selections!", 0, crossAllianceFlowerRuns.size)
+        assertTrue("Expected at least 1,270 alliance-valid exhaustive closed-loop runs", allResults.size >= 1270)
     }
 
     private fun exportReports(allResults: List<AutoSimulationEngine.SimulationResult>) {

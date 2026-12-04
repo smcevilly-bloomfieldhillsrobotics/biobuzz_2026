@@ -10,6 +10,7 @@ object AutoConfigManager {
     private const val JSON_FILE_NAME = "auto_config.json"
     
     fun saveConfig(config: AutoConfig) {
+        config.sanitizeForAlliance()
         val prefs = AppUtil.getDefContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()
         
@@ -106,6 +107,7 @@ object AutoConfigManager {
         
         // 2. Check if a new JSON config was pushed via ADB. If so, it overrides the prefs.
         importJsonIfPresent(config)
+        config.sanitizeForAlliance()
         
         return config
     }

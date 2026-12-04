@@ -19,7 +19,52 @@ enum class StartSide { AUDIENCE, FAR_SIDE }
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
 enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
-enum class PickupTarget { NONE, GARDEN, RED_PARK_SIDE, BLUE_GARDEN_SIDE, BLUE_PARK_SIDE, RED_GARDEN_SIDE }
+enum class PickupTarget {
+    NONE,
+    GARDEN,
+    RED_PARK_SIDE,
+    BLUE_GARDEN_SIDE,
+    BLUE_PARK_SIDE,
+    RED_GARDEN_SIDE;
+
+    fun isAllowedFor(alliance: AllianceColor): Boolean = when (this) {
+        NONE, GARDEN -> true
+        BLUE_GARDEN_SIDE, BLUE_PARK_SIDE -> alliance == AllianceColor.BLUE
+        RED_PARK_SIDE, RED_GARDEN_SIDE -> alliance == AllianceColor.RED
+    }
+
+    fun coerceToAlliance(alliance: AllianceColor): PickupTarget = when (this) {
+        NONE, GARDEN -> this
+        RED_PARK_SIDE -> if (alliance == AllianceColor.BLUE) BLUE_PARK_SIDE else RED_PARK_SIDE
+        BLUE_PARK_SIDE -> if (alliance == AllianceColor.RED) RED_PARK_SIDE else BLUE_PARK_SIDE
+        RED_GARDEN_SIDE -> if (alliance == AllianceColor.BLUE) BLUE_GARDEN_SIDE else RED_GARDEN_SIDE
+        BLUE_GARDEN_SIDE -> if (alliance == AllianceColor.RED) RED_GARDEN_SIDE else BLUE_GARDEN_SIDE
+    }
+
+    fun nextForAlliance(alliance: AllianceColor): PickupTarget {
+        val allowed = allowedFor(alliance)
+        val coerced = coerceToAlliance(alliance)
+        val idx = allowed.indexOf(coerced).coerceAtLeast(0)
+        return allowed[(idx + 1) % allowed.size]
+    }
+
+    fun prevForAlliance(alliance: AllianceColor): PickupTarget {
+        val allowed = allowedFor(alliance)
+        val coerced = coerceToAlliance(alliance)
+        val idx = allowed.indexOf(coerced).coerceAtLeast(0)
+        return allowed[(idx - 1 + allowed.size) % allowed.size]
+    }
+
+    companion object {
+        @JvmStatic
+        fun allowedFor(alliance: AllianceColor): List<PickupTarget> =
+            if (alliance == AllianceColor.BLUE) {
+                listOf(NONE, GARDEN, BLUE_GARDEN_SIDE, BLUE_PARK_SIDE)
+            } else {
+                listOf(NONE, GARDEN, RED_PARK_SIDE, RED_GARDEN_SIDE)
+            }
+    }
+}
 
 data class CycleConfig(
     var target: PickupTarget = PickupTarget.NONE,
@@ -40,7 +85,20 @@ data class AutoConfig(
     var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
-)
+) {
+    /**
+     * Ensures [cycle2] and [cycle3] flower selections strictly belong to [alliance],
+     * symmetrically mapping opposite-alliance flowers (`GARDEN_SIDE` <-> `GARDEN_SIDE`, `PARK_SIDE` <-> `PARK_SIDE`).
+     */
+    fun sanitizeForAlliance(): Boolean {
+        val c2 = cycle2.target.coerceToAlliance(alliance)
+        val c3 = cycle3.target.coerceToAlliance(alliance)
+        val changed = c2 != cycle2.target || c3 != cycle3.target
+        cycle2.target = c2
+        cycle3.target = c3
+        return changed
+    }
+}
 
 @Autonomous(
     name = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
@@ -55,6 +113,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         if (lockedAlliance != null) {
             alliance = lockedAlliance
         }
+        sanitizeForAlliance()
     }
     private var allianceAtInit: AllianceColor = config.alliance
     private var lastPreselectedTeleOp: String? = null
@@ -102,8 +161,10 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     override fun onInit() {
         autoStopTriggered = false
-        if (lockedAlliance != null && config.alliance != lockedAlliance) {
+        if (lockedAlliance != null) {
             config.alliance = lockedAlliance
+        }
+        if (config.sanitizeForAlliance() || lockedAlliance != null) {
             AutoConfigManager.saveConfig(config)
         }
         allianceAtInit = config.alliance
@@ -187,13 +248,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         if (lockedAlliance != null) {
             config.alliance = lockedAlliance
+            config.sanitizeForAlliance()
         } else {
             if (gp.x && !lastX && config.alliance != AllianceColor.BLUE) {
                 config.alliance = AllianceColor.BLUE
+                config.sanitizeForAlliance()
                 AutoConfigManager.saveConfig(config)
             }
             if (gp.b && !lastB && config.alliance != AllianceColor.RED) {
                 config.alliance = AllianceColor.RED
+                config.sanitizeForAlliance()
                 AutoConfigManager.saveConfig(config)
             }
         }
@@ -207,15 +271,18 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         if (gp.dpad_right && !lastDpadRight) {
             when (menuIndex) {
-                0 -> if (lockedAlliance == null) config.alliance = nextEnum(config.alliance)
+                0 -> if (lockedAlliance == null) {
+                    config.alliance = nextEnum(config.alliance)
+                    config.sanitizeForAlliance()
+                }
                 1 -> config.startSide = nextEnum(config.startSide)
                 2 -> config.startDelay = (config.startDelay + 1).coerceAtMost(15)
                 3 -> config.c1Shoot = nextEnum(config.c1Shoot)
-                4 -> config.cycle2.target = nextEnum(config.cycle2.target)
+                4 -> config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance)
                 5 -> config.cycle2.route = nextEnum(config.cycle2.route)
                 6 -> config.cycle2.side = nextEnum(config.cycle2.side)
                 7 -> config.cycle2.shootPos = nextEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = nextEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                8 -> if (showC3) config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) else config.strictAprilTag = !config.strictAprilTag
                 9 -> if (showC3) config.cycle3.route = nextEnum(config.cycle3.route) else config.parkTarget = nextEnum(config.parkTarget)
                 10 -> if (showC3) config.cycle3.side = nextEnum(config.cycle3.side) else config.parkRoute = nextEnum(config.parkRoute)
                 11 -> if (showC3) config.cycle3.shootPos = nextEnum(config.cycle3.shootPos)
@@ -227,15 +294,18 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         if (gp.dpad_left && !lastDpadLeft) {
             when (menuIndex) {
-                0 -> if (lockedAlliance == null) config.alliance = prevEnum(config.alliance)
+                0 -> if (lockedAlliance == null) {
+                    config.alliance = prevEnum(config.alliance)
+                    config.sanitizeForAlliance()
+                }
                 1 -> config.startSide = prevEnum(config.startSide)
                 2 -> config.startDelay = (config.startDelay - 1).coerceAtLeast(0)
                 3 -> config.c1Shoot = prevEnum(config.c1Shoot)
-                4 -> config.cycle2.target = prevEnum(config.cycle2.target)
+                4 -> config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance)
                 5 -> config.cycle2.route = prevEnum(config.cycle2.route)
                 6 -> config.cycle2.side = prevEnum(config.cycle2.side)
                 7 -> config.cycle2.shootPos = prevEnum(config.cycle2.shootPos)
-                8 -> if (showC3) config.cycle3.target = prevEnum(config.cycle3.target) else config.strictAprilTag = !config.strictAprilTag
+                8 -> if (showC3) config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) else config.strictAprilTag = !config.strictAprilTag
                 9 -> if (showC3) config.cycle3.route = prevEnum(config.cycle3.route) else config.parkTarget = prevEnum(config.parkTarget)
                 10 -> if (showC3) config.cycle3.side = prevEnum(config.cycle3.side) else config.parkRoute = prevEnum(config.parkRoute)
                 11 -> if (showC3) config.cycle3.shootPos = prevEnum(config.cycle3.shootPos)

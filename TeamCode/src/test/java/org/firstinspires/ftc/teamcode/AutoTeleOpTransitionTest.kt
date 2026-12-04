@@ -135,4 +135,61 @@ class AutoTeleOpTransitionTest {
         val serialized = SimpleGson.getInstance().toJson(map.values.map { it.meta })
         assertTrue(serialized.contains("\"autoTransition\":\"${AutoTeleOpPreselector.BLUE_TELEOP_NAME}\""))
     }
+
+    @Test
+    fun flowerSelectionsAreStrictlyLimitedToRespectiveAlliance() {
+        val blueAllowed = PickupTarget.allowedFor(AllianceColor.BLUE)
+        val redAllowed = PickupTarget.allowedFor(AllianceColor.RED)
+
+        assertEquals(
+            listOf(PickupTarget.NONE, PickupTarget.GARDEN, PickupTarget.BLUE_GARDEN_SIDE, PickupTarget.BLUE_PARK_SIDE),
+            blueAllowed
+        )
+        assertEquals(
+            listOf(PickupTarget.NONE, PickupTarget.GARDEN, PickupTarget.RED_PARK_SIDE, PickupTarget.RED_GARDEN_SIDE),
+            redAllowed
+        )
+
+        // Next/Prev cycling for BLUE never yields RED flowers
+        var curBlue = PickupTarget.NONE
+        repeat(8) {
+            curBlue = curBlue.nextForAlliance(AllianceColor.BLUE)
+            assertTrue("BLUE menu must never select $curBlue", curBlue.isAllowedFor(AllianceColor.BLUE))
+            assertFalse(curBlue == PickupTarget.RED_PARK_SIDE || curBlue == PickupTarget.RED_GARDEN_SIDE)
+        }
+        repeat(8) {
+            curBlue = curBlue.prevForAlliance(AllianceColor.BLUE)
+            assertTrue("BLUE menu must never select $curBlue", curBlue.isAllowedFor(AllianceColor.BLUE))
+        }
+
+        // Next/Prev cycling for RED never yields BLUE flowers
+        var curRed = PickupTarget.NONE
+        repeat(8) {
+            curRed = curRed.nextForAlliance(AllianceColor.RED)
+            assertTrue("RED menu must never select $curRed", curRed.isAllowedFor(AllianceColor.RED))
+            assertFalse(curRed == PickupTarget.BLUE_PARK_SIDE || curRed == PickupTarget.BLUE_GARDEN_SIDE)
+        }
+
+        // Switching alliance symmetrically remaps opposite-alliance flowers
+        val cfg = AutoConfig(
+            alliance = AllianceColor.BLUE,
+            cycle2 = CycleConfig(target = PickupTarget.RED_PARK_SIDE),
+            cycle3 = CycleConfig(target = PickupTarget.RED_GARDEN_SIDE)
+        )
+        assertTrue(cfg.sanitizeForAlliance())
+        assertEquals(PickupTarget.BLUE_PARK_SIDE, cfg.cycle2.target)
+        assertEquals(PickupTarget.BLUE_GARDEN_SIDE, cfg.cycle3.target)
+
+        // Even an unsanitized AutoConfig passed to UniversalAutoProgram coerces to alliance flowers
+        val sim = AutoSimulationEngine.simulate(
+            AutoConfig(
+                alliance = AllianceColor.BLUE,
+                cycle2 = CycleConfig(target = PickupTarget.RED_PARK_SIDE),
+                cycle3 = CycleConfig(target = PickupTarget.NONE)
+            )
+        )
+        assertTrue(sim.isHealthy)
+        assertTrue(sim.activityTimeline.any { it.stepText.contains("Flower 3 Bottom") })
+        assertFalse(sim.activityTimeline.any { it.stepText.contains("Flower 1 Top") })
+    }
 }

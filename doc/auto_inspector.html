@@ -294,11 +294,11 @@
       <option value="delay10">10s Partner Delay → Dynamic Cutoff Preemption Park</option>
       <option value="dualflower">Dual Flower Sweep (Flower 4 + Flower 1 Yellow Pollen)</option>
     </select>
-    <button id="btnBatchAudit" title="Run hundreds of closed-loop trajectories right in your browser">Run Batch Audit</button>
-    <button id="btnImportJson">Import JSON</button>
+    <button type="button" id="btnBatchAudit" title="Run hundreds of closed-loop trajectories right in your browser">Run Batch Audit</button>
+    <button type="button" id="btnImportJson">Import JSON</button>
     <input type="file" id="fileImportJson" accept=".json" style="display:none" />
-    <button id="btnExportJson" class="primary">Export auto_config.json</button>
-    <button id="btnExportCsv">Export Pose CSV</button>
+    <button type="button" id="btnExportJson" class="primary">Export auto_config.json</button>
+    <button type="button" id="btnExportCsv">Export Pose CSV</button>
   </div>
 </header>
 
@@ -453,9 +453,9 @@
 
     <div class="playback-bar">
       <div class="scrubber-row">
-        <button id="btnPlay" class="primary" style="min-width:68px;">▶ Play</button>
-        <button id="btnStepBack" title="Step -0.02s">◀</button>
-        <button id="btnStepFwd" title="Step +0.02s">▶|</button>
+        <button type="button" id="btnPlay" class="primary" style="min-width:68px;">▶ Play</button>
+        <button type="button" id="btnStepBack" title="Step -0.02s">◀</button>
+        <button type="button" id="btnStepFwd" title="Step +0.02s">▶|</button>
         <select id="selSpeed" title="Playback Speed">
           <option value="0.25">0.25×</option>
           <option value="0.5">0.5×</option>
@@ -997,8 +997,46 @@ const RoutePlanner = {
   }
 };
 
+// --- Alliance Flower Target Filtering & Symmetric Coercion ---
+function coerceTargetForAlliance(target, alliance) {
+  if (target === "NONE" || target === "GARDEN") return target;
+  if (alliance === "BLUE") {
+    if (target === "RED_PARK_SIDE") return "BLUE_PARK_SIDE";
+    if (target === "RED_GARDEN_SIDE") return "BLUE_GARDEN_SIDE";
+    return target;
+  } else {
+    if (target === "BLUE_PARK_SIDE") return "RED_PARK_SIDE";
+    if (target === "BLUE_GARDEN_SIDE") return "RED_GARDEN_SIDE";
+    return target;
+  }
+}
+
+function syncTargetOptionsForAlliance() {
+  const alliance = document.getElementById("cfgAlliance").value;
+  ["cfgC2Target", "cfgC3Target"].forEach(selId => {
+    const sel = document.getElementById(selId);
+    const coerced = coerceTargetForAlliance(sel.value, alliance);
+    Array.from(sel.options).forEach(opt => {
+      const v = opt.value;
+      const isRedFlower = v === "RED_PARK_SIDE" || v === "RED_GARDEN_SIDE";
+      const isBlueFlower = v === "BLUE_GARDEN_SIDE" || v === "BLUE_PARK_SIDE";
+      const allowed = (alliance === "BLUE") ? !isRedFlower : !isBlueFlower;
+      opt.disabled = !allowed;
+      opt.hidden = !allowed;
+    });
+    if (sel.value !== coerced) {
+      sel.value = coerced;
+    }
+  });
+}
+
 // --- Closed-Loop Simulation Engine (50Hz Mecanum + Flywheel + Command Runner) ---
-function simulateAuto(cfg, tagScenario) {
+function simulateAuto(rawCfg, tagScenario) {
+  const cfg = {
+    ...rawCfg,
+    cycle2: { ...rawCfg.cycle2, target: coerceTargetForAlliance(rawCfg.cycle2.target, rawCfg.alliance) },
+    cycle3: { ...rawCfg.cycle3, target: coerceTargetForAlliance(rawCfg.cycle3.target, rawCfg.alliance) }
+  };
   const dtMs = 20, dtSec = 0.02;
   let nowMs = 1000;
   const startP = RoutePlanner.getStartPose(cfg.alliance, cfg.startSide, cfg.c1Shoot);
@@ -1478,8 +1516,9 @@ const fy = y => canvas.height - PAD - y * SCALE;
 
 let sim = null;
 let frameIdx = 0;
+let playTimeSec = 0;
 let playing = false;
-let lastRafTs = 0;
+let lastTickMs = null;
 
 function readConfigFromUI() {
   return {
@@ -1507,14 +1546,15 @@ function readConfigFromUI() {
 
 function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgAlliance").value = c.alliance;
+  syncTargetOptionsForAlliance();
   document.getElementById("cfgStartSide").value = c.startSide;
   document.getElementById("cfgStartDelay").value = c.startDelay;
   document.getElementById("cfgC1Shoot").value = c.c1Shoot;
-  document.getElementById("cfgC2Target").value = c.cycle2.target;
+  document.getElementById("cfgC2Target").value = coerceTargetForAlliance(c.cycle2.target, c.alliance);
   document.getElementById("cfgC2Route").value = c.cycle2.route;
   document.getElementById("cfgC2Side").value = c.cycle2.side;
   document.getElementById("cfgC2Shoot").value = c.cycle2.shootPos;
-  document.getElementById("cfgC3Target").value = c.cycle3.target;
+  document.getElementById("cfgC3Target").value = coerceTargetForAlliance(c.cycle3.target, c.alliance);
   document.getElementById("cfgC3Route").value = c.cycle3.route;
   document.getElementById("cfgC3Side").value = c.cycle3.side;
   document.getElementById("cfgC3Shoot").value = c.cycle3.shootPos;
@@ -1525,10 +1565,13 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
 }
 
 function recomputeSimulation() {
+  syncTargetOptionsForAlliance();
   const cfg = readConfigFromUI();
   const scen = document.getElementById("cfgTagScenario").value;
   sim = simulateAuto(cfg, scen);
   frameIdx = 0;
+  playTimeSec = 0;
+  lastTickMs = null;
   const slider = document.getElementById("timeSlider");
   slider.max = Math.max(0, sim.frames.length - 1);
   slider.value = 0;
@@ -1596,8 +1639,11 @@ function buildGanttAndTable() {
 }
 
 function jumpToTime(sec) {
-  if (!sim) return;
-  frameIdx = Math.max(0, Math.min(sim.frames.length - 1, Math.round(sec / 0.02)));
+  if (!sim || !sim.frames.length) return;
+  const clampedSec = Math.max(0, Math.min(sim.completionSec, sec));
+  frameIdx = Math.max(0, Math.min(sim.frames.length - 1, Math.round(clampedSec / 0.02)));
+  playTimeSec = sim.frames[frameIdx].t;
+  if (playing) lastTickMs = performance.now();
   document.getElementById("timeSlider").value = frameIdx;
   renderCurrentFrame();
 }
@@ -1839,45 +1885,109 @@ function updatePlayBtn() {
   document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
 }
 
-function tickRaf(ts) {
-  if (playing && sim) {
-    if (!lastRafTs) lastRafTs = ts;
-    const dt = (ts - lastRafTs) / 1000.0;
-    lastRafTs = ts;
-    const speed = parseFloat(document.getElementById("selSpeed").value || "1");
-    const curT = sim.frames[frameIdx].t + dt * speed;
-    if (curT >= sim.completionSec) {
-      frameIdx = sim.frames.length - 1;
-      playing = false;
-      updatePlayBtn();
-    } else {
-      frameIdx = Math.min(sim.frames.length - 1, Math.round(curT / 0.02));
-    }
+function stepPlayback() {
+  if (!playing || !sim || !sim.frames.length) {
+    lastTickMs = null;
+    return;
+  }
+  const now = performance.now();
+  if (lastTickMs === null) {
+    lastTickMs = now;
+    return;
+  }
+  const rawDt = (now - lastTickMs) / 1000.0;
+  if (rawDt <= 0) return;
+  lastTickMs = now;
+
+  const dt = Math.min(0.1, rawDt);
+  const speed = parseFloat(document.getElementById("selSpeed").value || "1");
+  playTimeSec += dt * (Number.isFinite(speed) ? speed : 1.0);
+
+  const prevIdx = frameIdx;
+  if (playTimeSec >= sim.completionSec) {
+    playTimeSec = sim.completionSec;
+    frameIdx = sim.frames.length - 1;
+    playing = false;
+    lastTickMs = null;
+    updatePlayBtn();
+  } else {
+    frameIdx = Math.max(0, Math.min(sim.frames.length - 1, Math.floor(playTimeSec / 0.02)));
+  }
+
+  if (frameIdx !== prevIdx || !playing) {
     document.getElementById("timeSlider").value = frameIdx;
     renderCurrentFrame();
-  } else {
-    lastRafTs = 0;
   }
+}
+
+function tickRaf() {
+  stepPlayback();
   requestAnimationFrame(tickRaf);
 }
 requestAnimationFrame(tickRaf);
+// Fallback timer keeps playback advancing smoothly even if an embedded IDE preview throttles rAF
+setInterval(() => {
+  if (playing && (lastTickMs === null || performance.now() - lastTickMs >= 25)) {
+    stepPlayback();
+  }
+}, 33);
 
 document.getElementById("btnPlay").onclick = () => {
-  if (!sim) return;
-  if (frameIdx >= sim.frames.length - 1) frameIdx = 0;
-  playing = !playing;
+  if (!sim || !sim.frames.length) recomputeSimulation();
+  if (!sim || !sim.frames.length) return;
+  if (!playing) {
+    if (frameIdx >= sim.frames.length - 1 || playTimeSec >= sim.completionSec - 1e-6) {
+      frameIdx = 0;
+      playTimeSec = 0;
+      document.getElementById("timeSlider").value = 0;
+      renderCurrentFrame();
+    } else {
+      playTimeSec = sim.frames[frameIdx].t;
+    }
+    playing = true;
+    lastTickMs = performance.now();
+  } else {
+    playing = false;
+    lastTickMs = null;
+  }
   updatePlayBtn();
 };
-document.getElementById("btnStepBack").onclick = () => { playing = false; updatePlayBtn(); frameIdx = Math.max(0, frameIdx - 1); document.getElementById("timeSlider").value = frameIdx; renderCurrentFrame(); };
-document.getElementById("btnStepFwd").onclick = () => { playing = false; updatePlayBtn(); frameIdx = Math.min(sim.frames.length - 1, frameIdx + 1); document.getElementById("timeSlider").value = frameIdx; renderCurrentFrame(); };
-document.getElementById("timeSlider").oninput = e => { playing = false; updatePlayBtn(); frameIdx = parseInt(e.target.value, 10); renderCurrentFrame(); };
+document.getElementById("btnStepBack").onclick = () => {
+  if (!sim || !sim.frames.length) return;
+  playing = false;
+  lastTickMs = null;
+  updatePlayBtn();
+  frameIdx = Math.max(0, frameIdx - 1);
+  playTimeSec = sim.frames[frameIdx].t;
+  document.getElementById("timeSlider").value = frameIdx;
+  renderCurrentFrame();
+};
+document.getElementById("btnStepFwd").onclick = () => {
+  if (!sim || !sim.frames.length) return;
+  playing = false;
+  lastTickMs = null;
+  updatePlayBtn();
+  frameIdx = Math.min(sim.frames.length - 1, frameIdx + 1);
+  playTimeSec = sim.frames[frameIdx].t;
+  document.getElementById("timeSlider").value = frameIdx;
+  renderCurrentFrame();
+};
+document.getElementById("timeSlider").oninput = e => {
+  if (!sim || !sim.frames.length) return;
+  playing = false;
+  lastTickMs = null;
+  updatePlayBtn();
+  frameIdx = Math.max(0, Math.min(sim.frames.length - 1, parseInt(e.target.value, 10) || 0));
+  playTimeSec = sim.frames[frameIdx].t;
+  renderCurrentFrame();
+};
 
 [
   "cfgAlliance", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
   "cfgC2Target", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
   "cfgC3Target", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
   "cfgStrictTag", "cfgTagScenario", "cfgParkTarget", "cfgParkRoute"
-].forEach(id => document.getElementById(id).onchange = () => { playing = false; updatePlayBtn(); recomputeSimulation(); });
+].forEach(id => document.getElementById(id).onchange = () => { playing = false; lastTickMs = null; updatePlayBtn(); recomputeSimulation(); });
 
 ["chkSwept", "chkHighways", "chkSightline"].forEach(id => document.getElementById(id).onchange = renderCurrentFrame);
 
@@ -2027,8 +2137,10 @@ document.getElementById("btnBatchAudit").onclick = () => {
   setTimeout(() => {
     const t0 = performance.now();
     let total = 0, collisions = 0, stalls = 0, unparked = 0;
-    const targets = ["GARDEN", "RED_PARK_SIDE", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE", "RED_GARDEN_SIDE"];
     for (const alliance of ["RED", "BLUE"]) {
+      const targets = alliance === "BLUE"
+        ? ["GARDEN", "BLUE_GARDEN_SIDE", "BLUE_PARK_SIDE"]
+        : ["GARDEN", "RED_PARK_SIDE", "RED_GARDEN_SIDE"];
       for (const startSide of ["AUDIENCE", "FAR_SIDE"]) {
         for (const c1Shoot of ["STRAIGHT", "ANGLED"]) {
           for (const t2 of targets) {

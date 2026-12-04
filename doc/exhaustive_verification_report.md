@@ -1,11 +1,11 @@
 # BIOBUZZ Autonomous Exhaustive Closed-Loop Verification Report
 
 ## Summary Metrics
-- **Total Closed-Loop Trajectories Verified**: `1912`
+- **Total Closed-Loop Trajectories Verified**: `1272`
 - **Hard/Soft Collisions (Walls, Hive Legs, Flowers)**: `0`
 - **Path Follower 6s Stalls / Timeouts**: `0`
-- **30.0s Match Completion & Clean Park Rate**: `100.0%` (`1912 / 1912`)
-- **2-Cycle + Park Finish Time Range**: `10.30s` – `19.48s` (avg `14.97s`)
+- **30.0s Match Completion & Clean Park Rate**: `100.0%` (`1272 / 1272`)
+- **2-Cycle + Park Finish Time Range**: `10.30s` – `19.44s` (avg `14.83s`)
 - **3-Cycle + Park Finish Time Range**: `22.18s` – `28.18s` (avg `25.41s`, `212/224` complete all 3 shots before 26.5s cutoff)
 - **26.5s Emergency Cutoff Stress Runs**: `71` tested (all preempted cleanly and parked before `30.0s`)
 

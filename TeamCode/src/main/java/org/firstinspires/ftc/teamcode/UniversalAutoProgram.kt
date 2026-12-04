@@ -389,9 +389,16 @@ object UniversalAutoProgram {
             )
         }
 
-        addCycle(2, config.cycle2)
-        if (config.cycle2.target != PickupTarget.NONE) {
-            addCycle(3, config.cycle3)
+        val effectiveCycle2 = config.cycle2.copy(
+            target = config.cycle2.target.coerceToAlliance(config.alliance)
+        )
+        val effectiveCycle3 = config.cycle3.copy(
+            target = config.cycle3.target.coerceToAlliance(config.alliance)
+        )
+
+        addCycle(2, effectiveCycle2)
+        if (effectiveCycle2.target != PickupTarget.NONE) {
+            addCycle(3, effectiveCycle3)
         }
 
         val cycleSequence = series(*routine.toTypedArray())
