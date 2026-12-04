@@ -996,8 +996,8 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, y, rightW, 402, accent = C_AMBER)
         g.drawString("Flush Wall-Seated Pickup Mechanics", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val mechText = listOf(
-            "• Corner Gardens (Pre-Running Intake + 0.75\" Cushion + 0.45s Seat + Exit Intake): Intake starts immediately on GARDEN transit (servos closed), plunges to a 0.75\" cushioned target (1.2s cap) with blended waypoints, seats FLUSH (+0.22 fwd, -0.22 str) for 0.45s at (8.75, 8.50, 270°) / (135.25, 135.50, 90°), and keeps intake running during the diagonal exit!",
-            "• Perimeter Flowers (+3.0\" Scoop): Robot stages on the highway (>12\" clearance), lowers the +3.0\" front scoop (200ms, 0.55× speed), advances 15.0\" straight to 11.50\" from the wall (132.50\"/11.50\") so the scoop reaches through the Flower's 3.57\" floor gap FLUSH (0.00\") against the wall (900ms dwell at +0.16 fwd), then backs out 15.0\" (0.70× speed) BEFORE raising!"
+            "• Corner Gardens (Pre-Running Intake + 0.75\" Cushion + 0.45s Seat + Exit Intake): Intake starts immediately on GARDEN transit (servos closed), sweeps diagonally through (14.5, 19.5, 270°) / (129.5, 124.5, 90°) into a 0.75\" cushioned plunge, seats FLUSH (+0.22 fwd, -0.22 str) for 0.45s, and keeps intake running during exit!",
+            "• Perimeter Flowers (+3.0\" Scoop, 8.5\" Stroke): Scooper deploys on the move within 8\" of staging (20.0\" off wall), advances 8.5\" straight (0.72× speed) to 11.50\" from the wall so the scoop reaches FLUSH (0.00\") against the wall (700ms dwell at +0.18 fwd), then backs out 8.5\" (0.85× speed)!"
         )
         var my = y + 68
         for (m in mechText) {
@@ -1006,11 +1006,11 @@ object AutoManualPdfGenerator {
 
         val rCard2Y = y + 418
         drawCard(g, rx, rCard2Y, rightW, mapSize - 418, accent = C_TEAL)
-        g.drawString("Highway + Crosswalk Architecture", rx + 24, rCard2Y + 36, fontSans(true, 21), C_NAVY)
+        g.drawString("Visibility-Graph Tangent Routing", rx + 24, rCard2Y + 36, fontSans(true, 21), C_NAVY)
         val routeText = listOf(
-            "• CORRIDOR (X = 26.5\" Red / X = 117.5\" Blue): Stays in your outer alliance lane between perimeter Flowers (5.0\") and Hive Legs (X=48\"/96\"). Fastest route for Gardens & side Flowers and keeps Center Tunnel free for your partner!",
-            "• CENTER (X = 72.0\"): Cuts straight under the Center Hive (46.0\" wide gap between X=49\" and X=95\" legs). Ideal when your partner occupies the outer corridor or when crossing near center.",
-            "• Zero-Stop Holonomic Turns: Rotations happen concurrently along the longest spin-safe highway segment (>= +3.30\" 360° clearance) — never inside tight wall/flower/hive pockets."
+            "• Shortest Tangent Chords (CORRIDOR vs CENTER): Solves exact 2D visibility-graph shortest paths around inflated Hive Legs (X=48\"/96\") and Flowers (5.0\"), cutting diagonal chords while keeping CORRIDOR (outer lane) or CENTER (X=64\"..80\" tunnel) separation!",
+            "• Multi-Mode Pass-Throughs (FAST / ALIGNED / SHOOT_STOP): Spin-safe tangent waypoints blend at 65% speed with zero turn-wait; pocket entries align within 3.5° before plunging.",
+            "• Concurrent Holonomic Turns: Rotations schedule proportionally across spin-safe travel and finish early mid-segment."
         )
         var rty = rCard2Y + 68
         for (rt in routeText) {
@@ -1022,12 +1022,12 @@ object AutoManualPdfGenerator {
         y += 32
 
         val targetRows = listOf(
-            listOf("GARDEN (Red)", "RED", "(17.0\", 26.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Flush X=0, Y=0)"),
-            listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(26.5\", 47.0\", 180°)", "(11.50\", 47.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+3.0\" scoop flush X=0)"),
-            listOf("RED_PARK_SIDE (Flower 1)", "RED", "(46.8\", 117.5\", 90°)", "(46.8\", 132.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+3.0\" scoop flush Y=144)"),
-            listOf("GARDEN (Blue)", "BLUE", "(127.0\", 117.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Flush X=144, Y=144)"),
-            listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(117.5\", 94.8\", 0°)", "(132.50\", 94.8\", 0°)", "4x Yellow Pollen — Right Wall Flower (+3.0\" scoop flush X=144)"),
-            listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(94.5\", 26.5\", 270°)", "(94.5\", 11.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+3.0\" scoop flush Y=0)")
+            listOf("GARDEN (Red)", "RED", "(14.5\", 19.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Flush X=0, Y=0)"),
+            listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(20.0\", 47.0\", 180°)", "(11.50\", 47.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+3.0\" scoop flush X=0)"),
+            listOf("RED_PARK_SIDE (Flower 1)", "RED", "(46.8\", 124.0\", 90°)", "(46.8\", 132.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+3.0\" scoop flush Y=144)"),
+            listOf("GARDEN (Blue)", "BLUE", "(129.5\", 124.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Flush X=144, Y=144)"),
+            listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(124.0\", 94.8\", 0°)", "(132.50\", 94.8\", 0°)", "4x Yellow Pollen — Right Wall Flower (+3.0\" scoop flush X=144)"),
+            listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(94.5\", 20.0\", 270°)", "(94.5\", 11.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+3.0\" scoop flush Y=0)")
         )
 
         drawTable(
@@ -1264,7 +1264,7 @@ object AutoManualPdfGenerator {
                 "C2: GARDEN (CORR, Same, STR)",
                 "C3: PARK_SIDE Flw (CNTR, Opp, STR)",
                 "C4: NONE",
-                "BOTTOM/TOP • ~21.8s–24.2s"
+                "BOTTOM/TOP • ~15.4s–17.8s"
             ),
             listOf(
                 "Outer-Lane Partner Safe (12 Pollen)",
@@ -1272,7 +1272,7 @@ object AutoManualPdfGenerator {
                 "C2: GARDEN (CORR, Same, ANG)",
                 "C3: GDN_SIDE Flw (CORR, Same, ANG)",
                 "C4: NONE",
-                "BOTTOM/TOP (CORR) • ~18.5s"
+                "BOTTOM/TOP (CORR) • ~14.6s"
             ),
             listOf(
                 "Partner Delay 2-Cycle (8 Pollen)",

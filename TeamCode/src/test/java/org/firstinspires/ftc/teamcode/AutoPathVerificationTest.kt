@@ -146,8 +146,8 @@ class AutoPathVerificationTest {
                                 frameSampleEveryMs = 100L
                             )
                         )
-                        // 3c. Heavy Start Delay (10s) forcing 26.5s Mid-Cycle Preemption from various locations
-                        val delayedCfg = baseCfg.copy(startDelay = 10)
+                        // 3c. Heavy Start Delay (13s) forcing <=26.5s Mid-Cycle Preemption from various locations
+                        val delayedCfg = baseCfg.copy(startDelay = 13)
                         allResults.add(
                             AutoSimulationEngine.simulate(
                                 config = delayedCfg,

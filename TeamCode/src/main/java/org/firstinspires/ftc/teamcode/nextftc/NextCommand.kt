@@ -75,8 +75,6 @@ class SeriesCommand(private val commands: List<NextCommand>) : NextCommand {
                 cmd.end(false)
                 currentIndex++
                 currentStarted = false
-                // Continue immediately if cmd was an InstantCommand; stop after advancing one active step
-                if (cmd !is InstantCommand) break
             } else {
                 break
             }

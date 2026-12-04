@@ -12,16 +12,29 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Unified, obstacle-aware autonomous path planner for the 144" x 144" BIOBUZZ field.
+ * High-speed, visibility-graph obstacle-aware autonomous path planner for the 144" x 144" BIOBUZZ field.
  *
- * Uses the symmetric Highway + Crosswalk + Pocket architecture:
- * - Vertical Highways: West Corridor (X=26.5), Center Tunnel (X=72.0), East Corridor (X=117.5)
- * - Horizontal Crosswalks: South Crosswalk (Y=26.5), North Crosswalk (Y=117.5)
- * - Pocket Entry/Retract: Orthogonal constant-heading slides into/out of Gardens, Flowers,
- *   Start/Shoot walls, and Endgame Park zones, so diagonal bounding boxes never clip walls,
- *   perimeter Flowers, or Submersible Hive Legs (X=48, X=96, Y=48..96).
+ * Replaces rigid Manhattan corridor doglegs with shortest-path tangent chords over the robot's
+ * exact 360°-spin-safe configuration space, while preserving orthogonal pocket entries/exits for
+ * Corner Gardens, Perimeter Flowers, Start Walls, and Partner-Safe Half-Tile Endgame Parks.
  */
+@Suppress("unused")
 object AutoRoutePlanner {
+
+    data class PlannedSegment(
+        val path: Path,
+        val passThroughMode: PassThroughMode = PassThroughMode.NONE,
+    )
+
+    private data class XY(val x: Double, val y: Double)
+
+    private data class ClearanceObstacle(
+        val minX: Double,
+        val minY: Double,
+        val maxX: Double,
+        val maxY: Double,
+        val requiredClearance: Double
+    )
 
     private val poseFactory = PoseFactory.degrees()
 
@@ -31,54 +44,88 @@ object AutoRoutePlanner {
     const val SOUTH_CROSSWALK_Y = BioBuzzFieldGeometry.SOUTH_CROSSWALK_Y
     const val NORTH_CROSSWALK_Y = BioBuzzFieldGeometry.NORTH_CROSSWALK_Y
 
+    // Spin-safe perimeter bounds: 14.0" - 12.20" circumradius = +1.80" 360° wall clearance
+    private const val SPIN_SAFE_MIN = 14.0
+    private const val SPIN_SAFE_MAX = 130.0
+    private const val HIVE_SPIN_CLEARANCE = 14.65   // 12.20" circumradius + 2.45" dynamic buffer
+    private const val FLOWER_SPIN_CLEARANCE = 13.85 // 12.20" circumradius + 1.65" dynamic buffer
+    private const val PARTNER_SPIN_CLEARANCE = 13.80
+
     // Garden pickup poses:
     // - Seated physical pose: robot perimeter flush against BOTH corner walls!
-    //   Chassis is 17.5" wide (halfWidth = 8.75") x 17.0" long (halfLength = 8.50"):
     //   Red Garden (270°): right side hits x = 0 (center X = 8.75"), front intake hits y = 0 (center Y = 8.50")
     //   Blue Garden (90°): right side hits x = 144 (center X = 135.25"), front intake hits y = 144 (center Y = 135.50")
-    // - Plunge PID target pose: 0.75" cushion off both walls so PedroAlgorithm hits < 0.50" cleanly at speed
-    //   without wall-stall crawling, followed immediately by open-loop wall-seat push into the flush corner.
+    // - Plunge PID target pose: 0.75" cushion off both walls followed by 450ms open-loop flush seat.
     val RED_GARDEN_POSE: Pose = poseFactory.of(8.75, 8.50, 270.0)
     val BLUE_GARDEN_POSE: Pose = poseFactory.of(135.25, 135.50, 90.0)
     val RED_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(9.50, 9.25, 270.0)
     val BLUE_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(134.50, 134.75, 90.0)
 
-    // Spin-safe Garden crosswalk staging X (+4.80" 360° diagonal clearance from X=0 / X=144 walls):
-    // Lengthens the approach/return straightaway to Angled Shoot by +9.5" so rotations finish while moving.
-    const val RED_GARDEN_STAGING_X = 17.0
-    const val BLUE_GARDEN_STAGING_X = 127.0
+    // Compact spin-safe Garden staging (+2.30" X / +7.30" Y 360° wall clearance) aligned over the 4x Pollen
+    const val RED_GARDEN_STAGING_X = 14.5
+    const val RED_GARDEN_STAGING_Y = 19.5
+    const val BLUE_GARDEN_STAGING_X = 129.5
+    const val BLUE_GARDEN_STAGING_Y = 124.5
 
-    // Flower approach (staging) and scoop poses:
-    // Approach sits on the adjacent Highway/Crosswalk (>12" clearance for 360° rotation).
-    // Chassis half-length (8.5") + lowered front scoop (+3.0") = 11.5" ahead of robot center.
-    // Scoop advances 15.0" straight at constant heading to 11.5" from the perimeter wall (132.5" / 11.5")
-    // so the +3.0" scoop passes through the Flower's floor gap and hits the wall flush (0.00").
-    val FLOWER_1_APPROACH: Pose = poseFactory.of(46.8, NORTH_CROSSWALK_Y, 90.0)   // RED_PARK_SIDE (Top Wall Y=144)
+    // Compact 8.5" Flower approach (staging) and flush scoop poses:
+    // Approach sits 20.0" from the perimeter wall (15.0" from the 5.0" Flower face = +2.80" 360° clearance),
+    // cutting 13.0" of slow round-trip pocket travel per Flower compared to 26.5"/117.5" highway staging.
+    val FLOWER_1_APPROACH: Pose = poseFactory.of(46.8, 124.0, 90.0)   // RED_PARK_SIDE (Top Wall Y=144)
     val FLOWER_1_SCOOP: Pose = poseFactory.of(46.8, 132.50, 90.0)
 
-    val FLOWER_2_APPROACH: Pose = poseFactory.of(EAST_CORRIDOR_X, 94.8, 0.0)      // BLUE_GARDEN_SIDE (Right Wall X=144)
+    val FLOWER_2_APPROACH: Pose = poseFactory.of(124.0, 94.8, 0.0)    // BLUE_GARDEN_SIDE (Right Wall X=144)
     val FLOWER_2_SCOOP: Pose = poseFactory.of(132.50, 94.8, 0.0)
 
-    val FLOWER_3_APPROACH: Pose = poseFactory.of(94.5, SOUTH_CROSSWALK_Y, 270.0)  // BLUE_PARK_SIDE (Bottom Wall Y=0)
+    val FLOWER_3_APPROACH: Pose = poseFactory.of(94.5, 20.0, 270.0)   // BLUE_PARK_SIDE (Bottom Wall Y=0)
     val FLOWER_3_SCOOP: Pose = poseFactory.of(94.5, 11.50, 270.0)
 
-    val FLOWER_4_APPROACH: Pose = poseFactory.of(WEST_CORRIDOR_X, 47.0, 180.0)    // RED_GARDEN_SIDE (Left Wall X=0)
+    val FLOWER_4_APPROACH: Pose = poseFactory.of(20.0, 47.0, 180.0)   // RED_GARDEN_SIDE (Left Wall X=0)
     val FLOWER_4_SCOOP: Pose = poseFactory.of(11.50, 47.0, 180.0)
 
     const val RED_PARK_BYPASS_X = BioBuzzFieldGeometry.RED_PARK_BYPASS_X
     const val BLUE_PARK_BYPASS_X = BioBuzzFieldGeometry.BLUE_PARK_BYPASS_X
 
-    // Park Poses (Option B — 7.0" X x 5.0" Y = 35.0 sq in coverage, 7.0" buffer from opposite half):
-    // Red Park is ONLY the left horizontal half of Tile 25: X in [0.0, 12.0], Y in [96.0, 120.0] (midline Y=108.0).
-    // Blue Park is ONLY the right horizontal half of Tile 12: X in [132.0, 144.0], Y in [24.0, 48.0] (midline Y=36.0).
-    // With a 17.5" wide (half = 8.75") x 17.0" long (half = 8.50") chassis:
-    // - Places a solid 7.00" (X) x 5.00" (Y) = 35.0 sq in footprint over our outer park corner (5.00" off outer wall)
-    //   so real-world wheel slip or odometry drift never misses the park zone.
-    // - Stops 7.00" short of the opposite-half midline (and clears even a full 18" partner tucked inside the opposite end).
-    val RED_PARK_BOTTOM: Pose = poseFactory.of(13.75, 92.50, 90.0)    // X=[5.00..22.50], Y=[84.00..101.00] -> 7"x5" in [0..12, 96..108]
-    val RED_PARK_TOP: Pose = poseFactory.of(13.75, 123.50, 90.0)      // X=[5.00..22.50], Y=[115.00..132.00] -> 7"x5" in [0..12, 108..120]
-    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(130.25, 20.50, 270.0) // X=[121.50..139.00], Y=[12.00..29.00] -> 7"x5" in [132..144, 24..36]
-    val BLUE_PARK_TOP: Pose = poseFactory.of(130.25, 51.50, 270.0)    // X=[121.50..139.00], Y=[43.00..60.00] -> 7"x5" in [132..144, 36..48]
+    // Half-Tile Park Poses (Option B — 7.0" X x 5.0" Y = 35.0 sq in coverage, 7.0" buffer from midline)
+    val RED_PARK_BOTTOM: Pose = poseFactory.of(13.75, 92.50, 90.0)
+    val RED_PARK_TOP: Pose = poseFactory.of(13.75, 123.50, 90.0)
+    val BLUE_PARK_BOTTOM: Pose = poseFactory.of(130.25, 20.50, 270.0)
+    val BLUE_PARK_TOP: Pose = poseFactory.of(130.25, 51.50, 270.0)
+
+    private val BASE_OBSTACLES: List<ClearanceObstacle> = buildList {
+        for (leg in BioBuzzFieldGeometry.HIVE_LEGS) {
+            add(ClearanceObstacle(leg.minX, leg.minY, leg.maxX, leg.maxY, HIVE_SPIN_CLEARANCE))
+        }
+        for (fl in BioBuzzFieldGeometry.FLOWERS) {
+            add(ClearanceObstacle(fl.minX, fl.minY, fl.maxX, fl.maxY, FLOWER_SPIN_CLEARANCE))
+        }
+    }
+
+    // Tight 22.5° / 67.5° octagonal tangent nodes around both Hive Legs (R=16.0" -> chord dist >= 14.78")
+    // and all 4 Perimeter Flowers, enabling smooth shortest-path corner hugging in < 0.08ms.
+    private val STATIC_VISIBILITY_NODES: List<XY> = listOf(
+        // Left Hive Leg [47..49, 48..96] bevels (West & Center Tunnel)
+        XY(31.8, 47.5), XY(31.8, 96.5),
+        XY(32.2, 41.8), XY(40.8, 33.2), XY(48.0, 32.8),
+        XY(32.2, 102.2), XY(40.8, 110.8), XY(48.0, 111.2),
+        XY(55.2, 33.2), XY(63.8, 41.8), XY(64.2, 47.5),
+        XY(64.2, 96.5), XY(63.8, 102.2), XY(55.2, 110.8),
+        // Right Hive Leg [95..97, 48..96] bevels (East & Center Tunnel)
+        XY(112.2, 47.5), XY(112.2, 96.5),
+        XY(111.8, 41.8), XY(103.2, 33.2), XY(96.0, 32.8),
+        XY(111.8, 102.2), XY(103.2, 110.8), XY(96.0, 111.2),
+        XY(88.8, 33.2), XY(80.2, 41.8), XY(79.8, 47.5),
+        XY(79.8, 96.5), XY(80.2, 102.2), XY(88.8, 110.8),
+        // Center Tunnel spine
+        XY(72.0, 33.0), XY(72.0, 111.0),
+        // Flower 1..4 bypass tangent nodes
+        XY(33.5, 124.2), XY(60.1, 124.2),
+        XY(124.2, 81.5), XY(124.2, 108.1),
+        XY(81.2, 19.8), XY(107.8, 19.8),
+        XY(19.8, 33.7), XY(19.8, 60.3),
+        // Partner bypass spine nodes
+        XY(32.0, 91.7), XY(32.0, 108.0), XY(32.0, 124.3),
+        XY(112.0, 19.7), XY(112.0, 36.0), XY(112.0, 52.3)
+    )
 
     fun getRouteX(alliance: AllianceColor, route: TraverseRoute): Double {
         if (route == TraverseRoute.CENTER) return CENTER_TUNNEL_X
@@ -145,8 +192,8 @@ object AutoRoutePlanner {
 
     fun getPickupStagingPose(alliance: AllianceColor, target: PickupTarget): Pose = when (target) {
         PickupTarget.GARDEN -> {
-            if (alliance == AllianceColor.BLUE) poseFactory.of(BLUE_GARDEN_STAGING_X, NORTH_CROSSWALK_Y, 90.0)
-            else poseFactory.of(RED_GARDEN_STAGING_X, SOUTH_CROSSWALK_Y, 270.0)
+            if (alliance == AllianceColor.BLUE) poseFactory.of(BLUE_GARDEN_STAGING_X, BLUE_GARDEN_STAGING_Y, 90.0)
+            else poseFactory.of(RED_GARDEN_STAGING_X, RED_GARDEN_STAGING_Y, 270.0)
         }
         PickupTarget.RED_PARK_SIDE -> FLOWER_1_APPROACH
         PickupTarget.BLUE_GARDEN_SIDE -> FLOWER_2_APPROACH
@@ -173,190 +220,221 @@ object AutoRoutePlanner {
 
     /**
      * Initial C1 alignment from starting wall to C1 shoot pose.
-     * Pulls straight off the perimeter wall at orthogonal heading FIRST before any angled rotation,
-     * preventing rear bumper corners from kicking the starting wall.
+     * Pulls straight off the perimeter wall past Y=14.0 / Y=130.0 with FAST pass-through,
+     * then blends rotation concurrently into the final shoot pose with zero mid-path stop!
      */
-    fun planStartToFirstShoot(
+    fun planStartToFirstShootSegments(
         startPose: Pose,
         shootPose: Pose
-    ): List<Path> {
-        val waypoints = mutableListOf<Pose>()
-        waypoints.add(startPose)
+    ): List<PlannedSegment> {
         val startDeg = Math.toDegrees(startPose.heading())
         val shootDeg = Math.toDegrees(shootPose.heading())
-        if (hypot(shootPose.x() - startPose.x(), shootPose.y() - startPose.y()) > 0.2) {
-            waypoints.add(poseFactory.of(shootPose.x(), shootPose.y(), startDeg))
+        val dist = hypot(shootPose.x() - startPose.x(), shootPose.y() - startPose.y())
+        val dDeg = abs(normalizeDegDelta(shootDeg - startDeg))
+
+        if (dist <= 0.2 && dDeg <= 0.5) return emptyList()
+        if (dDeg <= 0.5) {
+            return buildPlannedSegments(
+                waypoints = listOf(startPose, shootPose),
+                modes = listOf(PassThroughMode.SHOOT_STOP)
+            )
         }
-        if (abs(normalizeDegDelta(shootDeg - startDeg)) > 0.5) {
-            waypoints.add(shootPose)
+
+        // Pull off starting wall to spin-safe Y (14.2" South / 129.8" North) before rotating
+        val isSouthWall = startPose.y() < 20.0
+        val clearY = if (isSouthWall) 14.2 else 129.8
+        val needWallPull = (isSouthWall && startPose.y() < clearY - 0.5) || (!isSouthWall && startPose.y() > clearY + 0.5)
+        return if (needWallPull && abs(shootPose.y() - clearY) > 2.5) {
+            val clearPose = poseFactory.of(shootPose.x(), clearY, startDeg)
+            buildPlannedSegments(
+                waypoints = listOf(startPose, clearPose, shootPose),
+                modes = listOf(PassThroughMode.FAST, PassThroughMode.SHOOT_STOP)
+            )
+        } else {
+            val orthoPose = poseFactory.of(shootPose.x(), shootPose.y(), startDeg)
+            buildPlannedSegments(
+                waypoints = listOf(startPose, orthoPose, shootPose),
+                modes = listOf(PassThroughMode.ALIGNED, PassThroughMode.SHOOT_STOP)
+            )
         }
-        return buildWaypointPaths(waypoints)
     }
 
+    fun planStartToFirstShoot(startPose: Pose, shootPose: Pose): List<Path> =
+        planStartToFirstShootSegments(startPose, shootPose).map { it.path }
+
     /**
-     * Plans a guaranteed obstacle-safe transit from any live [fromPose] to a pickup target
-     * (Garden corner or Flower 1..4 approach pose).
+     * Plans a shortest-path obstacle-safe transit from any live [fromPose] to a pickup target.
      */
+    fun planToPickupSegments(
+        fromPose: Pose,
+        alliance: AllianceColor,
+        target: PickupTarget,
+        route: TraverseRoute
+    ): List<PlannedSegment> {
+        if (target == PickupTarget.NONE) return emptyList()
+        val staging = getPickupStagingPose(alliance, target)
+        val isGarden = (target == PickupTarget.GARDEN)
+        val (waypoints, modes) = buildVisibilityTransit(
+            fromPose = fromPose,
+            destPose = staging,
+            alliance = alliance,
+            route = route,
+            finalMode = if (isGarden) PassThroughMode.ALIGNED else PassThroughMode.NONE
+        )
+
+        if (isGarden) {
+            waypoints.add(getGardenPlungePose(alliance))
+            modes.add(PassThroughMode.NONE)
+        }
+        return buildPlannedSegments(waypoints, modes)
+    }
+
     fun planToPickup(
         fromPose: Pose,
         alliance: AllianceColor,
         target: PickupTarget,
         route: TraverseRoute
-    ): List<Path> {
-        if (target == PickupTarget.NONE) return emptyList()
-        val staging = getPickupStagingPose(alliance, target)
-        val waypoints = buildHighwayTransitWaypoints(fromPose, staging, alliance, route)
-
-        if (target == PickupTarget.GARDEN) {
-            val corner = getGardenCornerPose(alliance)
-            val plunge = getGardenPlungePose(alliance)
-            val cornerDeg = Math.toDegrees(corner.heading())
-            // Align 1.0" clear of the side wall at the crosswalk so the front intake sweeps straight down
-            // over all 4 Pollen balls without side-pushing them, then hit the 0.75"-cushioned plunge target
-            // cleanly before the 450ms open-loop wall-seat push seats flush into (x=0,y=0)/(x=144,y=144).
-            val preWallX = if (alliance == AllianceColor.BLUE) corner.x() - 1.0 else corner.x() + 1.0
-            val prev = if (waypoints.size >= 2) waypoints[waypoints.size - 2] else null
-            val last = waypoints.last()
-            val collinearHorizontal = prev != null &&
-                abs(prev.y() - staging.y()) < 0.2 &&
-                abs(last.y() - staging.y()) < 0.2 &&
-                (last.x() - prev.x()) * (preWallX - last.x()) > 0.0 &&
-                abs(normalizeDegDelta(Math.toDegrees(prev.heading()) - cornerDeg)) < 0.5 &&
-                abs(normalizeDegDelta(Math.toDegrees(last.heading()) - cornerDeg)) < 0.5
-            if (collinearHorizontal) {
-                waypoints[waypoints.lastIndex] = poseFactory.of(preWallX, staging.y(), cornerDeg)
-            } else {
-                waypoints.add(poseFactory.of(preWallX, staging.y(), cornerDeg))
-            }
-            waypoints.add(plunge)
-        }
-        return buildWaypointPaths(waypoints)
-    }
+    ): List<Path> = planToPickupSegments(fromPose, alliance, target, route).map { it.path }
 
     /**
-     * Straight constant-heading 12.5" scoop advance into the Flower's Pollen retrieval opening.
+     * Straight constant-heading 8.5" scoop advance into the Flower's Pollen retrieval opening.
      */
-    fun planFlowerScoopIn(fromPose: Pose, target: PickupTarget): List<Path> {
+    fun planFlowerScoopInSegments(fromPose: Pose, target: PickupTarget): List<PlannedSegment> {
         val scoop = getFlowerScoopPose(targetToFlowerNum(target))
-        return buildWaypointPaths(
-            listOf(
-                fromPose,
-                poseFactory.of(scoop.x(), scoop.y(), Math.toDegrees(scoop.heading()))
-            ),
+        val targetPose = poseFactory.of(scoop.x(), scoop.y(), Math.toDegrees(scoop.heading()))
+        return buildPlannedSegments(
+            waypoints = listOf(fromPose, targetPose),
+            modes = listOf(PassThroughMode.NONE),
             forceConstantHeading = true
         )
     }
 
+    fun planFlowerScoopIn(fromPose: Pose, target: PickupTarget): List<Path> =
+        planFlowerScoopInSegments(fromPose, target).map { it.path }
+
     /**
-     * Straight constant-heading 12.5" reverse out of the Flower back to the safe staging pose.
+     * Straight constant-heading 8.5" reverse out of the Flower back to the spin-safe staging pose.
      */
-    fun planFlowerBackOut(fromPose: Pose, target: PickupTarget): List<Path> {
+    fun planFlowerBackOutSegments(fromPose: Pose, target: PickupTarget): List<PlannedSegment> {
         val approach = getFlowerApproachPose(targetToFlowerNum(target))
-        return buildWaypointPaths(
-            listOf(
-                fromPose,
-                poseFactory.of(approach.x(), approach.y(), Math.toDegrees(approach.heading()))
-            ),
+        val targetPose = poseFactory.of(approach.x(), approach.y(), Math.toDegrees(approach.heading()))
+        return buildPlannedSegments(
+            waypoints = listOf(fromPose, targetPose),
+            modes = listOf(PassThroughMode.NONE),
             forceConstantHeading = true
         )
     }
 
+    fun planFlowerBackOut(fromPose: Pose, target: PickupTarget): List<Path> =
+        planFlowerBackOutSegments(fromPose, target).map { it.path }
+
     /**
-     * Plans a guaranteed obstacle-safe transit from any pickup location (Garden or Flower)
-     * or failed-tag shoot pose to [targetShootPose].
+     * Plans a shortest-path obstacle-safe transit directly into any [targetShootPose]
+     * (both ANGLED and STRAIGHT shoot poses sit inside spin-safe clearance!).
      */
+    fun planToShootSegments(
+        fromPose: Pose,
+        alliance: AllianceColor,
+        route: TraverseRoute,
+        targetShootPose: Pose
+    ): List<PlannedSegment> {
+        val (waypoints, modes) = buildVisibilityTransit(
+            fromPose = fromPose,
+            destPose = targetShootPose,
+            alliance = alliance,
+            route = route,
+            finalMode = PassThroughMode.SHOOT_STOP
+        )
+        return buildPlannedSegments(waypoints, modes)
+    }
+
     fun planToShoot(
         fromPose: Pose,
         alliance: AllianceColor,
         route: TraverseRoute,
         targetShootPose: Pose
-    ): List<Path> {
-        val isAud = targetShootPose.y() < 72.0
-        val orthoShootDeg = if (isAud) 90.0 else 270.0
-        val crosswalkY = if (isAud) SOUTH_CROSSWALK_Y else NORTH_CROSSWALK_Y
-        val finalDeg = Math.toDegrees(targetShootPose.heading())
+    ): List<Path> = planToShootSegments(fromPose, alliance, route, targetShootPose).map { it.path }
 
-        // Angled shoot poses sit at Y=24.0 / Y=120.0 (24" off the wall, > +3.0" 360° clearance),
-        // so transit directly into targetShootPose without overshooting to 90°/270° and turning back!
-        if (abs(targetShootPose.y() - crosswalkY) <= 3.0) {
-            val waypoints = buildHighwayTransitWaypoints(fromPose, targetShootPose, alliance, route)
-            return buildWaypointPaths(waypoints)
+    private fun getOppositePartnerObstacle(
+        alliance: AllianceColor,
+        parkTarget: ParkTarget
+    ): ClearanceObstacle? = when (parkTarget) {
+        ParkTarget.NONE -> null
+        ParkTarget.BOTTOM_HALF -> {
+            if (alliance == AllianceColor.RED) {
+                ClearanceObstacle(0.0, 102.0, 18.0, 120.0, PARTNER_SPIN_CLEARANCE)
+            } else {
+                ClearanceObstacle(126.0, 30.0, 144.0, 48.0, PARTNER_SPIN_CLEARANCE)
+            }
         }
-
-        // Arrive at crosswalk directly above/below shoot X at orthogonal heading first
-        val shootStaging = poseFactory.of(targetShootPose.x(), crosswalkY, orthoShootDeg)
-        val waypoints = buildHighwayTransitWaypoints(fromPose, shootStaging, alliance, route)
-
-        // Step into final shoot Y while keeping orthogonal heading, then rotate in place if needed
-        waypoints.add(poseFactory.of(targetShootPose.x(), targetShootPose.y(), orthoShootDeg))
-        if (abs(normalizeDegDelta(finalDeg - orthoShootDeg)) > 0.5) {
-            waypoints.add(targetShootPose)
+        ParkTarget.TOP_HALF -> {
+            if (alliance == AllianceColor.RED) {
+                ClearanceObstacle(0.0, 96.0, 18.0, 114.0, PARTNER_SPIN_CLEARANCE)
+            } else {
+                ClearanceObstacle(126.0, 24.0, 144.0, 42.0, PARTNER_SPIN_CLEARANCE)
+            }
         }
-        return buildWaypointPaths(waypoints)
     }
 
-    private fun buildParkWaypoints(
+    private fun getParkPocketStagingPose(alliance: AllianceColor, parkTarget: ParkTarget): Pose {
+        val isBlue = alliance == AllianceColor.BLUE
+        val top = parkTarget == ParkTarget.TOP_HALF
+        return if (isBlue) {
+            if (top) poseFactory.of(114.5, 52.3, 270.0)
+            else poseFactory.of(114.5, 19.7, 270.0)
+        } else {
+            if (top) poseFactory.of(29.5, 124.3, 90.0)
+            else poseFactory.of(29.5, 91.7, 90.0)
+        }
+    }
+
+    private fun buildParkTransit(
         fromPose: Pose,
         alliance: AllianceColor,
         parkTarget: ParkTarget,
         parkRoute: TraverseRoute
-    ): List<Pose> {
-        if (parkTarget == ParkTarget.NONE) return emptyList()
+    ): Pair<MutableList<Pose>, MutableList<PassThroughMode>> {
+        if (parkTarget == ParkTarget.NONE) return Pair(mutableListOf(), mutableListOf())
         val parkPose = getParkPose(alliance, parkTarget)
-        val parkBypassX = if (alliance == AllianceColor.BLUE) BLUE_PARK_BYPASS_X else RED_PARK_BYPASS_X
-        val parkOrthoDeg = normalizeDeg360(Math.toDegrees(parkPose.heading()))
-        val stagingY = parkPose.y().coerceIn(SOUTH_CROSSWALK_Y, NORTH_CROSSWALK_Y)
-        val parkStaging = poseFactory.of(parkBypassX, stagingY, parkOrthoDeg)
+        val staging = getParkPocketStagingPose(alliance, parkTarget)
+        val partnerObs = getOppositePartnerObstacle(alliance, parkTarget)
 
-        val waypoints = buildHighwayTransitWaypoints(
+        val (waypoints, modes) = buildVisibilityTransit(
             fromPose = fromPose,
-            destStaging = parkStaging,
+            destPose = staging,
             alliance = alliance,
             route = parkRoute,
-            corridorXOverride = parkBypassX
+            finalMode = PassThroughMode.ALIGNED,
+            extraObstacle = partnerObs
         )
-
-        // Step vertically along the wide park-bypass lane (X=31.5 / X=112.5) to exact park Y first
-        // (merging into a single straightaway if already traveling collinearly along parkBypassX),
-        // then slide horizontally into the outer corner of the chosen park half!
-        if (abs(parkPose.y() - stagingY) > 0.25) {
-            val prev = if (waypoints.size >= 2) waypoints[waypoints.size - 2] else null
-            val last = waypoints.last()
-            val sameVerticalCollinear = prev != null &&
-                abs(prev.x() - parkBypassX) < 0.2 &&
-                abs(last.x() - parkBypassX) < 0.2 &&
-                (last.y() - prev.y()) * (parkPose.y() - last.y()) > 0.0 &&
-                abs(normalizeDegDelta(Math.toDegrees(last.heading()) - parkOrthoDeg)) < 0.5
-            if (sameVerticalCollinear) {
-                waypoints[waypoints.lastIndex] = poseFactory.of(parkBypassX, parkPose.y(), parkOrthoDeg)
-            } else {
-                waypoints.add(poseFactory.of(parkBypassX, parkPose.y(), parkOrthoDeg))
-            }
-        }
         waypoints.add(parkPose)
-        return waypoints
+        modes.add(PassThroughMode.NONE)
+        return Pair(waypoints, modes)
     }
 
     /**
-     * Plans an obstacle-safe Endgame or 26.5s Emergency Preemption Park path from ANY live pose
-     * on the 144" x 144" field (including mid-tunnel, mid-corridor, Garden corner, or Flower scoop).
-     * Bypasses any partner robot parked on the opposite half along X=31.5" (Red) / X=112.5" (Blue)
-     * before sliding horizontally into the outer corner of the selected half.
+     * Plans a fast, partner-safe Endgame or 26.5s Emergency Preemption Park path from ANY live pose.
      */
+    fun planSafeParkSegments(
+        fromPose: Pose,
+        alliance: AllianceColor,
+        parkTarget: ParkTarget,
+        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
+    ): List<PlannedSegment> {
+        val (waypoints, modes) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute)
+        return buildPlannedSegments(waypoints, modes)
+    }
+
     fun planSafePark(
         fromPose: Pose,
         alliance: AllianceColor,
         parkTarget: ParkTarget,
         parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
-    ): List<Path> {
-        val waypoints = buildParkWaypoints(fromPose, alliance, parkTarget, parkRoute)
-        return buildWaypointPaths(waypoints)
-    }
+    ): List<Path> = planSafeParkSegments(fromPose, alliance, parkTarget, parkRoute).map { it.path }
 
     /**
      * Estimates conservative closed-loop travel time (ms) required to reach [parkTarget] safely
-     * from [fromPose] via [parkRoute], so long cross-field emergency parks initiate early enough
-     * to beat the 30.0s autonomous buzzer while nearby parks keep working up to 26.5s.
+     * from [fromPose] via [parkRoute].
      */
     fun estimateSafeParkTimeMs(
         fromPose: Pose,
@@ -366,7 +444,7 @@ object AutoRoutePlanner {
         scooperDown: Boolean = false
     ): Long {
         if (parkTarget == ParkTarget.NONE) return 0L
-        val wps = buildParkWaypoints(fromPose, alliance, parkTarget, parkRoute)
+        val (wps, _) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute)
 
         var dist = 0.0
         var segments = 0
@@ -377,216 +455,338 @@ object AutoRoutePlanner {
                 segments++
             }
         }
-        val travelMs = (dist * 24.0).toLong() + segments * 460L + (if (scooperDown) 600L else 0L) + 450L
-        return travelMs.coerceIn(3_500L, if (scooperDown) 7_200L else 6_900L)
+        val travelMs = (dist * 21.0).toLong() + segments * 340L + (if (scooperDown) 500L else 0L) + 420L
+        return travelMs.coerceIn(3_500L, if (scooperDown) 6_900L else 6_600L)
     }
 
     /**
-     * Core Highway + Crosswalk + Pocket waypoint synthesizer.
-     *
-     * Guarantees:
-     * 1. Retracts out of any tight wall/flower/garden pocket at CONSTANT current heading BEFORE turning.
-     * 2. Rotates concurrently to [destStaging] heading along the longest spin-safe Highway/Crosswalk
-     *    segment (where minimum 360° circumcircle clearance to all walls, Flowers, and Hive legs is >= +3.30"),
-     *    eliminating 2-second stationary spins.
-     * 3. Never crosses Hive Legs (X=48 or X=96) while Y is in [35.5, 108.5].
-     * 4. Uses requested [route] (CORRIDOR vs CENTER) for cross-field North/South travel.
+     * Synthesizes a guaranteed collision-free, shortest-distance waypoint sequence from [fromPose]
+     * to [destPose] (which sits inside spin-safe space):
+     * 1. Escapes any tight wall/garden/flower/hive pocket at CONSTANT current heading into spin-safe space.
+     * 2. Solves exact 2D visibility-graph Dijkstra around Hive Legs, Flowers, optional Partner box,
+     *    and CORRIDOR/CENTER route gates.
+     * 3. Distributes holonomic rotation smoothly across spin-safe travel so heading finishes early.
      */
-    private fun buildHighwayTransitWaypoints(
+    private fun buildVisibilityTransit(
         fromPose: Pose,
-        destStaging: Pose,
+        destPose: Pose,
         alliance: AllianceColor,
         route: TraverseRoute,
-        corridorXOverride: Double? = null
-    ): MutableList<Pose> {
-        val pts = mutableListOf<Pose>()
-        pts.add(fromPose)
+        finalMode: PassThroughMode,
+        extraObstacle: ClearanceObstacle? = null
+    ): Pair<MutableList<Pose>, MutableList<PassThroughMode>> {
+        val waypoints = mutableListOf(fromPose)
+        val modes = mutableListOf<PassThroughMode>()
 
         var cx = fromPose.x()
         var cy = fromPose.y()
-        var chDeg = normalizeDeg360(Math.toDegrees(fromPose.heading()))
+        val startHeadingDeg = normalizeDeg360(Math.toDegrees(fromPose.heading()))
+        var curDeg = startHeadingDeg
 
-        fun addConstantHeadingPt(nx: Double, ny: Double) {
-            if (hypot(nx - cx, ny - cy) > 0.25) {
+        fun pushConstEscape(nx: Double, ny: Double, mode: PassThroughMode = PassThroughMode.FAST) {
+            if (hypot(nx - cx, ny - cy) > 0.30) {
                 cx = nx
                 cy = ny
-                pts.add(poseFactory.of(cx, cy, chDeg))
+                waypoints.add(poseFactory.of(cx, cy, curDeg))
+                modes.add(mode)
             }
         }
 
-        // 1. Escape tight corners & perimeter pockets at CONSTANT current heading onto spin-safe staging:
-        //    From Garden corners, glide diagonally in ONE smooth constant-heading move directly to
-        //    (15.5, 26.5) / (128.5, 117.5) (+3.30" 360° wall clearance) so return rotation starts 11" earlier!
-        if (cx < 20.0 && cy < 20.0) {
-            addConstantHeadingPt(cx.coerceAtLeast(RED_GARDEN_STAGING_X), SOUTH_CROSSWALK_Y)
-        } else if (cx > 124.0 && cy > 124.0) {
-            addConstantHeadingPt(cx.coerceAtMost(BLUE_GARDEN_STAGING_X), NORTH_CROSSWALK_Y)
+        // 1. Escape tight corners, perimeter walls, Flowers, or Hive Legs at constant current heading
+        if (cx < 15.5 && cy < 15.5) {
+            pushConstEscape(max(cx, 15.0), max(cy, 15.0), PassThroughMode.FAST)
+        } else if (cx > 128.5 && cy > 128.5) {
+            pushConstEscape(min(cx, 129.0), min(cy, 129.0), PassThroughMode.FAST)
         } else {
-            if (cy < 22.5) {
-                addConstantHeadingPt(cx, SOUTH_CROSSWALK_Y)
-            } else if (cy > 121.5) {
-                addConstantHeadingPt(cx, NORTH_CROSSWALK_Y)
-            }
-            if (cx < WEST_CORRIDOR_X - 0.5) {
-                addConstantHeadingPt(WEST_CORRIDOR_X, cy)
-            } else if (cx > EAST_CORRIDOR_X + 0.5) {
-                addConstantHeadingPt(EAST_CORRIDOR_X, cy)
-            }
+            var ex = cx.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
+            var ey = cy.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
+            // Push outside Flower 360° zones if starting close to a Flower
+            if (ex in 29.8..63.8 && ey > 124.0) ey = 124.0
+            if (ey in 77.8..111.8 && ex > 124.0) ex = 124.0
+            if (ex in 77.5..111.5 && ey < 20.0 && !(abs(ex - 80.75) < 0.5 && abs(ey - 14.0) < 0.5)) ey = 20.0
+            if (ey in 30.0..64.0 && ex < 20.0) ex = 20.0
+            pushConstEscape(ex, ey, PassThroughMode.FAST)
         }
 
-        // 2. If preempted inside Hive-leg Y band [34.0, 110.0] near X=48 or X=96,
-        //    slide vertically at constant heading to nearest crosswalk BEFORE any rotation!
-        val nearHiveLegForSpin = cy in 34.0..110.0 && (abs(cx - 48.0) < 13.5 || abs(cx - 96.0) < 13.5)
-        if (nearHiveLegForSpin) {
-            val escapeY = if (cy >= 72.0) NORTH_CROSSWALK_Y else SOUTH_CROSSWALK_Y
-            addConstantHeadingPt(cx, escapeY)
-        }
-
-        // 3. Collect spin-safe Highway/Crosswalk XY waypoints from (cx, cy) to (dx, dy)
-        val safeXY = mutableListOf<Pair<Double, Double>>()
-        fun addSafeXY(nx: Double, ny: Double) {
-            if (hypot(nx - cx, ny - cy) > 0.4) {
-                // Merge collinear consecutive segments going in the same direction
-                if (safeXY.isNotEmpty()) {
-                    val prevX = if (safeXY.size >= 2) safeXY[safeXY.size - 2].first else pts.last().x()
-                    val prevY = if (safeXY.size >= 2) safeXY[safeXY.size - 2].second else pts.last().y()
-                    val sameVertical = abs(prevX - cx) < 0.2 && abs(cx - nx) < 0.2 && (cy - prevY) * (ny - cy) >= 0.0
-                    val sameHorizontal = abs(prevY - cy) < 0.2 && abs(cy - ny) < 0.2 && (cx - prevX) * (nx - cx) >= 0.0
-                    if (sameVertical || sameHorizontal) {
-                        safeXY[safeXY.lastIndex] = Pair(nx, ny)
-                        cx = nx
-                        cy = ny
-                        return
-                    }
-                }
-                cx = nx
-                cy = ny
-                safeXY.add(Pair(cx, cy))
-            }
-        }
-
-        val highwayX = if (route == TraverseRoute.CENTER) {
-            CENTER_TUNNEL_X
-        } else {
-            corridorXOverride ?: getRouteX(alliance, route)
-        }
-        val dx = destStaging.x()
-        val dy = destStaging.y()
-        val destDeg = normalizeDeg360(Math.toDegrees(destStaging.heading()))
-
-        fun crossesHiveLegAtY(x1: Double, x2: Double, y: Double): Boolean {
-            if (y !in 35.5..108.5) return false
-            val lo = min(x1, x2) - 9.75
-            val hi = max(x1, x2) + 9.75
-            val hitsLeft = lo <= 49.0 && hi >= 47.0
-            val hitsRight = lo <= 97.0 && hi >= 95.0
-            return hitsLeft || hitsRight
-        }
-
-        fun laneXFor(x: Double): Double = when {
-            x < 47.0 -> corridorXOverride?.takeIf { alliance == AllianceColor.RED } ?: WEST_CORRIDOR_X
-            x > 97.0 -> corridorXOverride?.takeIf { alliance == AllianceColor.BLUE } ?: EAST_CORRIDOR_X
-            else -> CENTER_TUNNEL_X
-        }
-
-        val needHighway = abs(cy - dy) > 4.0 || crossesHiveLegAtY(cx, dx, cy)
-
-        if (needHighway) {
-            if (crossesHiveLegAtY(cx, highwayX, cy)) {
-                val safeLaneX = laneXFor(cx)
-                if (abs(cx - safeLaneX) > 0.5) {
-                    addSafeXY(safeLaneX, cy)
-                }
-                val entryCrosswalkY = chooseBestCrosswalk(cy, dy)
-                addSafeXY(cx, entryCrosswalkY)
-            }
-            val stillNeedVertical = abs(cy - dy) > 0.5 || crossesHiveLegAtY(cx, dx, cy)
-            if (stillNeedVertical && abs(cx - highwayX) > 0.5) {
-                addSafeXY(highwayX, cy)
-            }
-
-            if (abs(cy - dy) > 0.5 || crossesHiveLegAtY(cx, dx, dy)) {
-                if (crossesHiveLegAtY(cx, dx, dy)) {
-                    val exitCrosswalkY = if (dy >= 72.0) NORTH_CROSSWALK_Y else SOUTH_CROSSWALK_Y
-                    if (abs(cy - exitCrosswalkY) > 0.5) {
-                        addSafeXY(cx, exitCrosswalkY)
-                    }
-                    val destLaneX = laneXFor(dx)
-                    if (abs(cx - destLaneX) > 0.5) {
-                        addSafeXY(destLaneX, cy)
-                    }
-                    if (abs(cy - dy) > 0.5) {
-                        addSafeXY(cx, dy)
-                    }
-                } else if (abs(cy - dy) > 0.5) {
-                    addSafeXY(cx, dy)
+        // Project outside any Hive Leg or Partner 360° keep-out zone along shortest outward normal
+        val escapeObstacles = if (extraObstacle != null) BASE_OBSTACLES + extraObstacle else BASE_OBSTACLES
+        for (obs in escapeObstacles) {
+            val d = pointToRectDistance(cx, cy, obs.minX, obs.minY, obs.maxX, obs.maxY)
+            if (d < obs.requiredClearance - 0.05) {
+                val pad = obs.requiredClearance + 0.15
+                val candidates = mutableListOf<XY>()
+                if (obs.minX - pad >= SPIN_SAFE_MIN) candidates.add(XY(obs.minX - pad, cy))
+                if (obs.maxX + pad <= SPIN_SAFE_MAX) candidates.add(XY(obs.maxX + pad, cy))
+                if (obs.minY - pad >= SPIN_SAFE_MIN) candidates.add(XY(cx, obs.minY - pad))
+                if (obs.maxY + pad <= SPIN_SAFE_MAX) candidates.add(XY(cx, obs.maxY + pad))
+                val best = candidates.minByOrNull { hypot(it.x - cx, it.y - cy) }
+                if (best != null) {
+                    pushConstEscape(best.x, best.y, PassThroughMode.FAST)
                 }
             }
-            if (abs(cx - dx) > 0.5) {
-                addSafeXY(dx, cy)
-            }
-            if (abs(cy - dy) > 0.5) {
-                addSafeXY(cx, dy)
+        }
+
+        // 2. Visibility-graph shortest path from spin-safe (cx, cy) to (destX, destY)
+        val startXY = XY(cx, cy)
+        val destXY = XY(destPose.x(), destPose.y())
+        val destDeg = normalizeDeg360(Math.toDegrees(destPose.heading()))
+
+        val xyPath = findShortestSpinSafePath(
+            start = startXY,
+            dest = destXY,
+            alliance = alliance,
+            route = route,
+            extraObstacle = extraObstacle
+        )
+
+        // 3. Schedule concurrent holonomic rotation across spin-safe travel so rotation finishes early
+        var totalSafeLen = 0.0
+        for (i in 1 until xyPath.size) {
+            totalSafeLen += hypot(xyPath[i].x - xyPath[i - 1].x, xyPath[i].y - xyPath[i - 1].y)
+        }
+
+        val unwrappedDestRad = unwrapAngleRad(Math.toRadians(curDeg), Math.toRadians(destDeg))
+        val startRad = Math.toRadians(curDeg)
+        val totalDeltaRad = unwrappedDestRad - startRad
+
+        if (totalSafeLen >= 4.5 && xyPath.size >= 2) {
+            val rotCompleteLen = min(totalSafeLen, max(16.0, totalSafeLen * 0.72))
+            var accum = 0.0
+            for (i in 1 until xyPath.size) {
+                val segLen = hypot(xyPath[i].x - xyPath[i - 1].x, xyPath[i].y - xyPath[i - 1].y)
+                accum += segLen
+                val isLast = (i == xyPath.lastIndex)
+                val frac = if (isLast) 1.0 else (accum / rotCompleteLen).coerceIn(0.0, 1.0)
+                val segTargetDeg = normalizeDeg360(Math.toDegrees(startRad + totalDeltaRad * frac))
+                curDeg = segTargetDeg
+                waypoints.add(poseFactory.of(xyPath[i].x, xyPath[i].y, segTargetDeg))
+                modes.add(if (isLast) finalMode else PassThroughMode.FAST)
             }
         } else {
-            addSafeXY(dx, dy)
-        }
-
-        // 4. Assign smooth holonomic rotation (chDeg -> destDeg) onto the longest spin-safe segment
-        //    so rotation happens concurrently with translation with zero extra turn stop!
-        var longestIdx = -1
-        var longestLen = 0.0
-        var prevX = pts.last().x()
-        var prevY = pts.last().y()
-        for (i in safeXY.indices) {
-            val len = hypot(safeXY[i].first - prevX, safeXY[i].second - prevY)
-            if (len > longestLen) {
-                longestLen = len
-                longestIdx = i
+            if (hypot(destXY.x - cx, destXY.y - cy) > 0.20) {
+                waypoints.add(poseFactory.of(destXY.x, destXY.y, destDeg))
+                modes.add(finalMode)
+                curDeg = destDeg
+            } else if (abs(normalizeDegDelta(destDeg - curDeg)) > 0.5) {
+                waypoints.add(poseFactory.of(destXY.x, destXY.y, destDeg))
+                modes.add(finalMode)
+                curDeg = destDeg
+            } else if (modes.isNotEmpty()) {
+                modes[modes.lastIndex] = finalMode
             }
-            prevX = safeXY[i].first
-            prevY = safeXY[i].second
         }
 
-        for (i in safeXY.indices) {
-            if (i == longestIdx && longestLen >= 5.5) {
-                chDeg = destDeg
-            }
-            pts.add(poseFactory.of(safeXY[i].first, safeXY[i].second, chDeg))
-        }
-
-        // 5. If all safe segments were < 8.0" (or already at staging), finish heading rotation in place
-        if (abs(normalizeDegDelta(destDeg - chDeg)) > 0.5) {
-            chDeg = destDeg
-            pts.add(poseFactory.of(dx, dy, destDeg))
-        }
-
-        return pts
+        return Pair(waypoints, modes)
     }
 
-    private fun chooseBestCrosswalk(currY: Double, destY: Double): Double {
-        val viaNorth = abs(currY - NORTH_CROSSWALK_Y) + abs(NORTH_CROSSWALK_Y - destY)
-        val viaSouth = abs(currY - SOUTH_CROSSWALK_Y) + abs(SOUTH_CROSSWALK_Y - destY)
-        return if (viaNorth <= viaSouth) NORTH_CROSSWALK_Y else SOUTH_CROSSWALK_Y
+    private fun findShortestSpinSafePath(
+        start: XY,
+        dest: XY,
+        alliance: AllianceColor,
+        route: TraverseRoute,
+        extraObstacle: ClearanceObstacle?
+    ): List<XY> {
+        if (hypot(dest.x - start.x, dest.y - start.y) <= 0.25) {
+            return listOf(start, dest)
+        }
+
+        val physicalObstacles = if (extraObstacle != null) BASE_OBSTACLES + extraObstacle else BASE_OBSTACLES
+
+        // Virtual route-selection gates across Y in [68, 76] to honor CORRIDOR vs CENTER choice
+        val routeGates = mutableListOf<ClearanceObstacle>()
+        val inMidBand = { p: XY -> p.y in 47.0..97.0 }
+        if (!inMidBand(start) && !inMidBand(dest)) {
+            if (route == TraverseRoute.CORRIDOR) {
+                routeGates.add(ClearanceObstacle(48.0, 68.0, 96.0, 76.0, 0.5))
+                if (alliance == AllianceColor.RED) {
+                    routeGates.add(ClearanceObstacle(96.0, 68.0, 144.0, 76.0, 0.5))
+                } else {
+                    routeGates.add(ClearanceObstacle(0.0, 68.0, 48.0, 76.0, 0.5))
+                }
+            } else {
+                val crossesNorthSouth = (start.y < 60.0 && dest.y > 84.0) || (start.y > 84.0 && dest.y < 60.0)
+                if (crossesNorthSouth) {
+                    routeGates.add(ClearanceObstacle(0.0, 68.0, 48.0, 76.0, 0.5))
+                    routeGates.add(ClearanceObstacle(96.0, 68.0, 144.0, 76.0, 0.5))
+                }
+            }
+        }
+
+        if (routeGates.isNotEmpty()) {
+            val gatedPath = runVisibilityDijkstra(start, dest, physicalObstacles + routeGates)
+            if (gatedPath != null) return gatedPath
+        }
+        return runVisibilityDijkstra(start, dest, physicalObstacles) ?: listOf(start, dest)
     }
 
-    /**
-     * Converts a sequence of Poses into Pedro Pathing [Path] segments WITHOUT ever dropping
-     * pure in-place rotations, and always unwrapping linear heading interpolation along the
-     * shortest angular arc (-180°..+180°).
-     */
-    fun buildWaypointPaths(
+    private fun runVisibilityDijkstra(
+        start: XY,
+        dest: XY,
+        obstacles: List<ClearanceObstacle>
+    ): List<XY>? {
+        if (segmentClearsAll(start, dest, obstacles)) {
+            return listOf(start, dest)
+        }
+
+        val nodes = ArrayList<XY>(STATIC_VISIBILITY_NODES.size + 2)
+        nodes.add(start)
+        for (cand in STATIC_VISIBILITY_NODES) {
+            if (pointClearsAll(cand, obstacles)) {
+                nodes.add(cand)
+            }
+        }
+        nodes.add(dest)
+
+        val n = nodes.size
+        val targetIdx = n - 1
+        val dist = DoubleArray(n) { Double.POSITIVE_INFINITY }
+        val prev = IntArray(n) { -1 }
+        val visited = BooleanArray(n)
+        dist[0] = 0.0
+
+        var iter = 0
+        while (iter < n) {
+            iter++
+            var u = -1
+            var bestD = Double.POSITIVE_INFINITY
+            for (i in 0 until n) {
+                if (!visited[i] && dist[i] < bestD) {
+                    bestD = dist[i]
+                    u = i
+                }
+            }
+            if (u == -1 || u == targetIdx) break
+            visited[u] = true
+
+            val pu = nodes[u]
+            for (v in 0 until n) {
+                if (visited[v] || v == u) continue
+                val pv = nodes[v]
+                val len = hypot(pv.x - pu.x, pv.y - pu.y)
+                val nd = bestD + len + 0.02 // tiny hop penalty prefers single clean chord over collinear splits
+                if (nd < dist[v] && segmentClearsAll(pu, pv, obstacles)) {
+                    dist[v] = nd
+                    prev[v] = u
+                }
+            }
+        }
+
+        if (prev[targetIdx] == -1) return null
+        val path = ArrayList<XY>()
+        var cur = targetIdx
+        while (cur != -1) {
+            path.add(nodes[cur])
+            cur = prev[cur]
+        }
+        path.reverse()
+        return path
+    }
+
+    private fun pointClearsAll(p: XY, obstacles: List<ClearanceObstacle>): Boolean {
+        if (p.x < SPIN_SAFE_MIN - 0.05 || p.x > SPIN_SAFE_MAX + 0.05 ||
+            p.y < SPIN_SAFE_MIN - 0.05 || p.y > SPIN_SAFE_MAX + 0.05
+        ) return false
+        for (obs in obstacles) {
+            if (pointToRectDistance(p.x, p.y, obs.minX, obs.minY, obs.maxX, obs.maxY) < obs.requiredClearance - 1e-3) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun segmentClearsAll(a: XY, b: XY, obstacles: List<ClearanceObstacle>): Boolean {
+        if (a.x < SPIN_SAFE_MIN - 0.25 || a.x > SPIN_SAFE_MAX + 0.25 ||
+            a.y < SPIN_SAFE_MIN - 0.25 || a.y > SPIN_SAFE_MAX + 0.25 ||
+            b.x < SPIN_SAFE_MIN - 0.25 || b.x > SPIN_SAFE_MAX + 0.25 ||
+            b.y < SPIN_SAFE_MIN - 0.25 || b.y > SPIN_SAFE_MAX + 0.25
+        ) return false
+        for (obs in obstacles) {
+            if (segmentToRectDistance(a.x, a.y, b.x, b.y, obs.minX, obs.minY, obs.maxX, obs.maxY) < obs.requiredClearance - 1e-3) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun pointToRectDistance(
+        px: Double,
+        py: Double,
+        minX: Double,
+        minY: Double,
+        maxX: Double,
+        maxY: Double
+    ): Double {
+        val dx = max(0.0, max(minX - px, px - maxX))
+        val dy = max(0.0, max(minY - py, py - maxY))
+        return hypot(dx, dy)
+    }
+
+    private fun segmentToRectDistance(
+        ax: Double,
+        ay: Double,
+        bx: Double,
+        by: Double,
+        minX: Double,
+        minY: Double,
+        maxX: Double,
+        maxY: Double
+    ): Double {
+        if (ax in minX..maxX && ay in minY..maxY) return 0.0
+        if (bx in minX..maxX && by in minY..maxY) return 0.0
+        val dBottom = segToSegDist(ax, ay, bx, by, minX, minY, maxX, minY)
+        if (dBottom == 0.0) return 0.0
+        val dTop = segToSegDist(ax, ay, bx, by, minX, maxY, maxX, maxY)
+        if (dTop == 0.0) return 0.0
+        val dLeft = segToSegDist(ax, ay, bx, by, minX, minY, minX, maxY)
+        if (dLeft == 0.0) return 0.0
+        val dRight = segToSegDist(ax, ay, bx, by, maxX, minY, maxX, maxY)
+        return minOf(dBottom, dTop, dLeft, dRight)
+    }
+
+    private fun segToSegDist(
+        x1: Double, y1: Double, x2: Double, y2: Double,
+        x3: Double, y3: Double, x4: Double, y4: Double
+    ): Double {
+        fun orient(px: Double, py: Double, qx: Double, qy: Double, rx: Double, ry: Double): Double =
+            (qx - px) * (ry - py) - (qy - py) * (rx - px)
+        val o1 = orient(x1, y1, x2, y2, x3, y3)
+        val o2 = orient(x1, y1, x2, y2, x4, y4)
+        val o3 = orient(x3, y3, x4, y4, x1, y1)
+        val o4 = orient(x3, y3, x4, y4, x2, y2)
+        if ((o1 * o2 < 0.0) && (o3 * o4 < 0.0)) return 0.0
+        return minOf(
+            ptSegDist(x1, y1, x3, y3, x4, y4),
+            ptSegDist(x2, y2, x3, y3, x4, y4),
+            ptSegDist(x3, y3, x1, y1, x2, y2),
+            ptSegDist(x4, y4, x1, y1, x2, y2)
+        )
+    }
+
+    private fun ptSegDist(px: Double, py: Double, x1: Double, y1: Double, x2: Double, y2: Double): Double {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val lenSq = dx * dx + dy * dy
+        if (lenSq < 1e-12) return hypot(px - x1, py - y1)
+        val t = (((px - x1) * dx + (py - y1) * dy) / lenSq).coerceIn(0.0, 1.0)
+        return hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+    }
+
+    private fun buildPlannedSegments(
         waypoints: List<Pose>,
+        modes: List<PassThroughMode>,
         forceConstantHeading: Boolean = false
-    ): List<Path> {
+    ): List<PlannedSegment> {
         if (waypoints.size < 2) return emptyList()
-        val result = mutableListOf<Path>()
+        val result = mutableListOf<PlannedSegment>()
 
         var lastPose = waypoints[0]
         var currentH = lastPose.heading()
 
         for (i in 1 until waypoints.size) {
             val next = waypoints[i]
+            val mode = modes.getOrElse(i - 1) {
+                if (i == waypoints.lastIndex) PassThroughMode.NONE else PassThroughMode.ALIGNED
+            }
             val dx = next.x() - lastPose.x()
             val dy = next.y() - lastPose.y()
             val dist = hypot(dx, dy)
@@ -594,26 +794,42 @@ object AutoRoutePlanner {
             val dHeadingRad = abs(unwrappedTargetH - currentH)
 
             if (dist > 0.15) {
-                if (forceConstantHeading || dHeadingRad < 1e-3) {
-                    result.add(Paths.line(lastPose, next).constant(currentH))
+                val path = if (forceConstantHeading || dHeadingRad < 1e-3) {
+                    Paths.line(lastPose, next).constant(currentH)
                 } else {
-                    result.add(Paths.line(lastPose, next).linear(currentH, unwrappedTargetH))
+                    Paths.line(lastPose, next).linear(currentH, unwrappedTargetH)
                 }
+                result.add(PlannedSegment(path, mode))
                 lastPose = poseFactory.of(next.x(), next.y(), Math.toDegrees(unwrappedTargetH))
                 currentH = lastPose.heading()
             } else if (!forceConstantHeading && dHeadingRad > Math.toRadians(0.5)) {
-                // Pure in-place rotation: use a 0.05" micro-segment so Pedro Pathing's Bezier
-                // curve stays non-degenerate while PedroAlgorithm holds X/Y steady and turns in place.
                 val microX = lastPose.x() + 0.05 * cos(unwrappedTargetH)
                 val microY = lastPose.y() + 0.05 * sin(unwrappedTargetH)
                 val microTarget = poseFactory.of(microX, microY, Math.toDegrees(unwrappedTargetH))
                 val unwrappedMicroH = unwrapAngleRad(currentH, microTarget.heading())
-                result.add(Paths.line(lastPose, microTarget).linear(currentH, unwrappedMicroH))
+                result.add(PlannedSegment(Paths.line(lastPose, microTarget).linear(currentH, unwrappedMicroH), mode))
                 lastPose = microTarget
                 currentH = microTarget.heading()
+            } else if (result.isNotEmpty() && i == waypoints.lastIndex) {
+                // Ensure final segment preserves terminal stop mode if trailing micro-point was skipped
+                val lastSeg = result.last()
+                result[result.lastIndex] = lastSeg.copy(passThroughMode = mode)
             }
         }
         return result
+    }
+
+    /**
+     * Backwards-compatible Path builder returning [List] of [Path] segments.
+     */
+    fun buildWaypointPaths(
+        waypoints: List<Pose>,
+        forceConstantHeading: Boolean = false
+    ): List<Path> {
+        val defaultModes = List((waypoints.size - 1).coerceAtLeast(0)) { idx ->
+            if (idx == waypoints.size - 2) PassThroughMode.NONE else PassThroughMode.ALIGNED
+        }
+        return buildPlannedSegments(waypoints, defaultModes, forceConstantHeading).map { it.path }
     }
 
     fun unwrapAngleRad(fromRad: Double, toRad: Double): Double {

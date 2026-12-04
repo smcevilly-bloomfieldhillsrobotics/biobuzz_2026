@@ -202,8 +202,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             speedScaleSupplier = {
                 when {
                     !intakeLauncher.isScooperEngaged -> 1.0
-                    currentActivity == AutoActivityKind.SCOOP_RETRACT -> 0.70
-                    else -> 0.55
+                    currentActivity == AutoActivityKind.TRAVERSE -> 0.90
+                    currentActivity == AutoActivityKind.SCOOP_RETRACT -> 0.85
+                    else -> 0.72
                 }
             }
         }
@@ -491,6 +492,10 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
             override fun setPathPassThrough(enabled: Boolean) {
                 pedroAlgorithm.passThrough = enabled
+            }
+
+            override fun setPathPassThroughMode(mode: PassThroughMode) {
+                pedroAlgorithm.passThroughMode = mode
             }
 
             override fun onPathTimeout(stepDescription: String, path: Path) {

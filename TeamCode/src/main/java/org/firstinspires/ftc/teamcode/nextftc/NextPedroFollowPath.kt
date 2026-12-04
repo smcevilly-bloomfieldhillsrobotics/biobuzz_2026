@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.nextftc
 
 import com.pedropathing.follower.Follower
 import com.pedropathing.paths.Path
+import org.firstinspires.ftc.teamcode.PassThroughMode
 
 /**
  * NextFTC Pedro Pathing Follow Path Command (https://nextftc.dev/).
@@ -13,8 +14,9 @@ class NextPedroFollowPath(
     private val timeoutMs: Long = 6000L,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val updateFollowerInline: Boolean = false,
-    private val passThrough: Boolean = false,
-    private val onPassThroughChange: ((Boolean) -> Unit)? = null,
+    private val passThroughMode: PassThroughMode = PassThroughMode.NONE,
+    private val onPassThroughModeChange: ((PassThroughMode) -> Unit)? = null,
+    private val onProgress: (() -> Unit)? = null,
     private val onTimeout: ((Path) -> Unit)? = null
 ) : NextCommand {
 
@@ -26,13 +28,15 @@ class NextPedroFollowPath(
         startTimeMs = clockMs()
         timedOut = false
         follower.follow(path)
-        onPassThroughChange?.invoke(passThrough)
+        onPassThroughModeChange?.invoke(passThroughMode)
+        onProgress?.invoke()
         if (updateFollowerInline) {
             follower.update()
         }
     }
 
     override fun execute() {
+        onProgress?.invoke()
         if (updateFollowerInline) {
             follower.update()
         }
@@ -49,8 +53,9 @@ class NextPedroFollowPath(
     }
 
     override fun end(interrupted: Boolean) {
-        onPassThroughChange?.invoke(false)
-        if (interrupted || timedOut || !follower.isBusy()) {
+        onPassThroughModeChange?.invoke(PassThroughMode.NONE)
+        val isBlending = (passThroughMode == PassThroughMode.FAST || passThroughMode == PassThroughMode.ALIGNED)
+        if (interrupted || timedOut || !isBlending) {
             follower.stop()
         }
     }
@@ -63,7 +68,10 @@ fun followPath(
     clockMs: () -> Long = System::currentTimeMillis,
     updateFollowerInline: Boolean = false,
     passThrough: Boolean = false,
+    passThroughMode: PassThroughMode = if (passThrough) PassThroughMode.ALIGNED else PassThroughMode.NONE,
     onPassThroughChange: ((Boolean) -> Unit)? = null,
+    onPassThroughModeChange: ((PassThroughMode) -> Unit)? = null,
+    onProgress: (() -> Unit)? = null,
     onTimeout: ((Path) -> Unit)? = null
 ): NextCommand = NextPedroFollowPath(
     follower = follower,
@@ -71,7 +79,11 @@ fun followPath(
     timeoutMs = timeoutMs,
     clockMs = clockMs,
     updateFollowerInline = updateFollowerInline,
-    passThrough = passThrough,
-    onPassThroughChange = onPassThroughChange,
+    passThroughMode = passThroughMode,
+    onPassThroughModeChange = { mode ->
+        onPassThroughModeChange?.invoke(mode)
+        onPassThroughChange?.invoke(mode == PassThroughMode.FAST || mode == PassThroughMode.ALIGNED)
+    },
+    onProgress = onProgress,
     onTimeout = onTimeout
 )

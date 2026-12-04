@@ -60,5 +60,5 @@ object PedroConstants {
     @JvmField var HEADING_D = 0.040
 
     // Autonomous driving power limit (increased for fast, crisp movements)
-    @JvmField var MAX_AUTO_POWER = 0.85
+    @JvmField var MAX_AUTO_POWER = 0.95
 }

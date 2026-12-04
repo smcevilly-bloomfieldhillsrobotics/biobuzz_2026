@@ -293,7 +293,7 @@
       <option value="blue3">Blue 3-Cycle (Blue Far Angled → Garden → Flower 2 → Park)</option>
       <option value="tipswap_red">Match-Reset Hive Tip-Swap (Red Far Start → Auto C1 Reroute!)</option>
       <option value="c2missing">Forced C2 Tag Missing → Opposite-Side Recovery</option>
-      <option value="delay10">10s Partner Delay → Dynamic Cutoff Preemption Park</option>
+      <option value="delay10">13s Partner Delay → Dynamic Cutoff Preemption Park</option>
       <option value="dualflower">Dual Flower Sweep (Flower 4 + Flower 1 Yellow Pollen)</option>
     </select>
     <button type="button" id="btnBatchAudit" title="Run hundreds of closed-loop trajectories right in your browser">Run Batch Audit</button>
@@ -603,7 +603,7 @@ const SCOOP_HALF_W = 3.0;
 const MAX_FWD_VEL = 75.0;
 const MAX_STR_VEL = 65.0;
 const MAX_ANG_VEL = 3.14;
-const MAX_AUTO_POWER = 0.85;
+const MAX_AUTO_POWER = 0.95;
 const HEADING_P = 0.70;
 const BASE_TARGET_VEL = 1400.0;
 const MIN_VEL_TOL = 50.0;
@@ -613,10 +613,17 @@ const CENTER_TUNNEL_X = 72.0;
 const EAST_CORRIDOR_X = 117.5;
 const SOUTH_CROSSWALK_Y = 26.5;
 const NORTH_CROSSWALK_Y = 117.5;
-const RED_GARDEN_STAGING_X = 17.0;
-const BLUE_GARDEN_STAGING_X = 127.0;
+const RED_GARDEN_STAGING_X = 14.5;
+const RED_GARDEN_STAGING_Y = 19.5;
+const BLUE_GARDEN_STAGING_X = 129.5;
+const BLUE_GARDEN_STAGING_Y = 124.5;
 const RED_PARK_BYPASS_X = 33.0;
 const BLUE_PARK_BYPASS_X = 111.0;
+const SPIN_SAFE_MIN = 14.0;
+const SPIN_SAFE_MAX = 130.0;
+const HIVE_SPIN_CLEARANCE = 14.65;
+const FLOWER_SPIN_CLEARANCE = 13.85;
+const PARTNER_SPIN_CLEARANCE = 13.80;
 
 // Park Zones: half of a 24" tile horizontally (12" wide against wall) x 24" tall vertically
 const RED_PARK_ZONE = { minX: 0.0, minY: 96.0, maxX: 12.0, maxY: 120.0, midY: 108.0 };
@@ -830,8 +837,98 @@ function evaluateClearance(x, y, hRad, scooperDown, activeFlowerTarget, wallTol)
   return { wall: minWall, hive: minHive, flower: minFlower, collisions };
 }
 
-// --- Exact AutoRoutePlanner Mirror ---
+// --- Exact AutoRoutePlanner Visibility-Graph Mirror ---
 function pose(x, y, deg) { return { x, y, deg: normDeg360(deg), rad: degToRad(normDeg360(deg)) }; }
+
+const BASE_OBSTACLES = [
+  ...HIVE_LEGS.map(l => ({ minX: l.minX, minY: l.minY, maxX: l.maxX, maxY: l.maxY, req: HIVE_SPIN_CLEARANCE })),
+  ...FLOWERS.map(f => ({ minX: f.minX, minY: f.minY, maxX: f.maxX, maxY: f.maxY, req: FLOWER_SPIN_CLEARANCE }))
+];
+
+const STATIC_VISIBILITY_NODES = [
+  [31.8, 47.5], [31.8, 96.5],
+  [32.2, 41.8], [40.8, 33.2], [48.0, 32.8],
+  [32.2, 102.2], [40.8, 110.8], [48.0, 111.2],
+  [55.2, 33.2], [63.8, 41.8], [64.2, 47.5],
+  [64.2, 96.5], [63.8, 102.2], [55.2, 110.8],
+  [112.2, 47.5], [112.2, 96.5],
+  [111.8, 41.8], [103.2, 33.2], [96.0, 32.8],
+  [111.8, 102.2], [103.2, 110.8], [96.0, 111.2],
+  [88.8, 33.2], [80.2, 41.8], [79.8, 47.5],
+  [79.8, 96.5], [80.2, 102.2], [88.8, 110.8],
+  [72.0, 33.0], [72.0, 111.0],
+  [33.5, 124.2], [60.1, 124.2],
+  [124.2, 81.5], [124.2, 108.1],
+  [81.2, 19.8], [107.8, 19.8],
+  [19.8, 33.7], [19.8, 60.3],
+  [32.0, 91.7], [32.0, 108.0], [32.0, 124.3],
+  [112.0, 19.7], [112.0, 36.0], [112.0, 52.3]
+];
+
+function ptRectDist(px, py, minX, minY, maxX, maxY) {
+  const dx = Math.max(0, minX - px, px - maxX);
+  const dy = Math.max(0, minY - py, py - maxY);
+  return Math.hypot(dx, dy);
+}
+function segRectDist(ax, ay, bx, by, minX, minY, maxX, maxY) {
+  if (ax >= minX && ax <= maxX && ay >= minY && ay <= maxY) return 0;
+  if (bx >= minX && bx <= maxX && by >= minY && by <= maxY) return 0;
+  const dB = segToSegDist(ax, ay, bx, by, minX, minY, maxX, minY); if (dB === 0) return 0;
+  const dT = segToSegDist(ax, ay, bx, by, minX, maxY, maxX, maxY); if (dT === 0) return 0;
+  const dL = segToSegDist(ax, ay, bx, by, minX, minY, minX, maxY); if (dL === 0) return 0;
+  const dR = segToSegDist(ax, ay, bx, by, maxX, minY, maxX, maxY);
+  return Math.min(dB, dT, dL, dR);
+}
+function ptClearsAll(x, y, obsList) {
+  if (x < SPIN_SAFE_MIN - 0.05 || x > SPIN_SAFE_MAX + 0.05 || y < SPIN_SAFE_MIN - 0.05 || y > SPIN_SAFE_MAX + 0.05) return false;
+  for (const o of obsList) {
+    if (ptRectDist(x, y, o.minX, o.minY, o.maxX, o.maxY) < o.req - 1e-3) return false;
+  }
+  return true;
+}
+function segClearsAll(ax, ay, bx, by, obsList) {
+  if (ax < SPIN_SAFE_MIN - 0.25 || ax > SPIN_SAFE_MAX + 0.25 || ay < SPIN_SAFE_MIN - 0.25 || ay > SPIN_SAFE_MAX + 0.25 ||
+      bx < SPIN_SAFE_MIN - 0.25 || bx > SPIN_SAFE_MAX + 0.25 || by < SPIN_SAFE_MIN - 0.25 || by > SPIN_SAFE_MAX + 0.25) return false;
+  for (const o of obsList) {
+    if (segRectDist(ax, ay, bx, by, o.minX, o.minY, o.maxX, o.maxY) < o.req - 1e-3) return false;
+  }
+  return true;
+}
+function runVisibilityDijkstra(sx, sy, dx, dy, obsList) {
+  if (segClearsAll(sx, sy, dx, dy, obsList)) return [[sx, sy], [dx, dy]];
+  const nodes = [[sx, sy]];
+  for (const [nx, ny] of STATIC_VISIBILITY_NODES) {
+    if (ptClearsAll(nx, ny, obsList)) nodes.push([nx, ny]);
+  }
+  nodes.push([dx, dy]);
+  const n = nodes.length, targetIdx = n - 1;
+  const dist = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const vis = new Uint8Array(n);
+  dist[0] = 0;
+  for (let iter = 0; iter < n; iter++) {
+    let u = -1, bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (!vis[i] && dist[i] < bestD) { bestD = dist[i]; u = i; }
+    }
+    if (u === -1 || u === targetIdx) break;
+    vis[u] = 1;
+    const [ux, uy] = nodes[u];
+    for (let v = 0; v < n; v++) {
+      if (vis[v] || v === u) continue;
+      const [vx, vy] = nodes[v];
+      const nd = bestD + Math.hypot(vx - ux, vy - uy) + 0.02;
+      if (nd < dist[v] && segClearsAll(ux, uy, vx, vy, obsList)) {
+        dist[v] = nd; prev[v] = u;
+      }
+    }
+  }
+  if (prev[targetIdx] === -1) return null;
+  const path = [];
+  for (let cur = targetIdx; cur !== -1; cur = prev[cur]) path.push(nodes[cur]);
+  path.reverse();
+  return path;
+}
 
 const RoutePlanner = {
   getRouteX(alliance, route) {
@@ -860,11 +957,11 @@ const RoutePlanner = {
   },
   getFlowerApproach(target) {
     switch (target) {
-      case "RED_PARK_SIDE": return pose(46.8, NORTH_CROSSWALK_Y, 90.0);
-      case "BLUE_GARDEN_SIDE": return pose(EAST_CORRIDOR_X, 94.8, 0.0);
-      case "BLUE_PARK_SIDE": return pose(94.5, SOUTH_CROSSWALK_Y, 270.0);
-      case "RED_GARDEN_SIDE": return pose(WEST_CORRIDOR_X, 47.0, 180.0);
-      default: return pose(46.8, NORTH_CROSSWALK_Y, 90.0);
+      case "RED_PARK_SIDE": return pose(46.8, 124.0, 90.0);
+      case "BLUE_GARDEN_SIDE": return pose(124.0, 94.8, 0.0);
+      case "BLUE_PARK_SIDE": return pose(94.5, 20.0, 270.0);
+      case "RED_GARDEN_SIDE": return pose(20.0, 47.0, 180.0);
+      default: return pose(46.8, 124.0, 90.0);
     }
   },
   getFlowerScoop(target) {
@@ -878,8 +975,8 @@ const RoutePlanner = {
   },
   getPickupStaging(alliance, target) {
     if (target === "GARDEN") {
-      return alliance === "BLUE" ? pose(BLUE_GARDEN_STAGING_X, NORTH_CROSSWALK_Y, 90.0)
-                                 : pose(RED_GARDEN_STAGING_X, SOUTH_CROSSWALK_Y, 270.0);
+      return alliance === "BLUE" ? pose(BLUE_GARDEN_STAGING_X, BLUE_GARDEN_STAGING_Y, 90.0)
+                                 : pose(RED_GARDEN_STAGING_X, RED_GARDEN_STAGING_Y, 270.0);
     }
     return this.getFlowerApproach(target);
   },
@@ -894,215 +991,207 @@ const RoutePlanner = {
     if (isBlue) return top ? pose(130.25, 51.50, 270.0) : pose(130.25, 20.50, 270.0);
     return top ? pose(13.75, 123.50, 90.0) : pose(13.75, 92.50, 90.0);
   },
-  buildHighwayTransitWaypoints(fromPose, destStaging, alliance, route, corridorXOverride = null) {
-    const pts = [fromPose];
-    let cx = fromPose.x, cy = fromPose.y, chDeg = normDeg360(fromPose.deg);
-    const addConst = (nx, ny) => {
-      if (Math.hypot(nx - cx, ny - cy) > 0.25) {
-        cx = nx; cy = ny;
-        pts.push(pose(cx, cy, chDeg));
-      }
-    };
-    if (cx < 20.0 && cy < 20.0) {
-      addConst(Math.max(cx, RED_GARDEN_STAGING_X), SOUTH_CROSSWALK_Y);
-    } else if (cx > 124.0 && cy > 124.0) {
-      addConst(Math.min(cx, BLUE_GARDEN_STAGING_X), NORTH_CROSSWALK_Y);
-    } else {
-      if (cy < 22.5) addConst(cx, SOUTH_CROSSWALK_Y);
-      else if (cy > 121.5) addConst(cx, NORTH_CROSSWALK_Y);
-      if (cx < WEST_CORRIDOR_X - 0.5) addConst(WEST_CORRIDOR_X, cy);
-      else if (cx > EAST_CORRIDOR_X + 0.5) addConst(EAST_CORRIDOR_X, cy);
-    }
-    if (cy >= 34.0 && cy <= 110.0 && (Math.abs(cx - 48.0) < 13.5 || Math.abs(cx - 96.0) < 13.5)) {
-      addConst(cx, cy >= 72.0 ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y);
-    }
-
-    const safeXY = [];
-    const addSafeXY = (nx, ny) => {
-      if (Math.hypot(nx - cx, ny - cy) > 0.4) {
-        if (safeXY.length > 0) {
-          const prevX = safeXY.length >= 2 ? safeXY[safeXY.length - 2][0] : pts[pts.length - 1].x;
-          const prevY = safeXY.length >= 2 ? safeXY[safeXY.length - 2][1] : pts[pts.length - 1].y;
-          const sameV = Math.abs(prevX - cx) < 0.2 && Math.abs(cx - nx) < 0.2 && (cy - prevY) * (ny - cy) >= 0;
-          const sameH = Math.abs(prevY - cy) < 0.2 && Math.abs(cy - ny) < 0.2 && (cx - prevX) * (nx - cx) >= 0;
-          if (sameV || sameH) { safeXY[safeXY.length - 1] = [nx, ny]; cx = nx; cy = ny; return; }
-        }
-        cx = nx; cy = ny; safeXY.push([cx, cy]);
-      }
-    };
-
-    const highwayX = route === "CENTER"
-      ? CENTER_TUNNEL_X
-      : (corridorXOverride !== null ? corridorXOverride : this.getRouteX(alliance, route));
-    const dx = destStaging.x, dy = destStaging.y, destDeg = normDeg360(destStaging.deg);
-    const crossesHive = (x1, x2, y) => {
-      if (y < 35.5 || y > 108.5) return false;
-      const lo = Math.min(x1, x2) - 9.75, hi = Math.max(x1, x2) + 9.75;
-      return (lo <= 49.0 && hi >= 47.0) || (lo <= 97.0 && hi >= 95.0);
-    };
-    const laneXFor = x => {
-      if (x < 47.0) return (corridorXOverride !== null && alliance === "RED") ? corridorXOverride : WEST_CORRIDOR_X;
-      if (x > 97.0) return (corridorXOverride !== null && alliance === "BLUE") ? corridorXOverride : EAST_CORRIDOR_X;
-      return CENTER_TUNNEL_X;
-    };
-    const bestCrosswalk = (currY, destY) => {
-      const n = Math.abs(currY - NORTH_CROSSWALK_Y) + Math.abs(NORTH_CROSSWALK_Y - destY);
-      const s = Math.abs(currY - SOUTH_CROSSWALK_Y) + Math.abs(SOUTH_CROSSWALK_Y - destY);
-      return n <= s ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y;
-    };
-
-    if (Math.abs(cy - dy) > 4.0 || crossesHive(cx, dx, cy)) {
-      if (crossesHive(cx, highwayX, cy)) {
-        const sLane = laneXFor(cx);
-        if (Math.abs(cx - sLane) > 0.5) addSafeXY(sLane, cy);
-        addSafeXY(cx, bestCrosswalk(cy, dy));
-      }
-      if ((Math.abs(cy - dy) > 0.5 || crossesHive(cx, dx, cy)) && Math.abs(cx - highwayX) > 0.5) {
-        addSafeXY(highwayX, cy);
-      }
-      if (Math.abs(cy - dy) > 0.5 || crossesHive(cx, dx, dy)) {
-        if (crossesHive(cx, dx, dy)) {
-          const exY = dy >= 72.0 ? NORTH_CROSSWALK_Y : SOUTH_CROSSWALK_Y;
-          if (Math.abs(cy - exY) > 0.5) addSafeXY(cx, exY);
-          const dLane = laneXFor(dx);
-          if (Math.abs(cx - dLane) > 0.5) addSafeXY(dLane, cy);
-          if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
-        } else if (Math.abs(cy - dy) > 0.5) {
-          addSafeXY(cx, dy);
-        }
-      }
-      if (Math.abs(cx - dx) > 0.5) addSafeXY(dx, cy);
-      if (Math.abs(cy - dy) > 0.5) addSafeXY(cx, dy);
-    } else {
-      addSafeXY(dx, dy);
-    }
-
-    let longestIdx = -1, longestLen = 0.0;
-    let px = pts[pts.length - 1].x, py = pts[pts.length - 1].y;
-    for (let i = 0; i < safeXY.length; i++) {
-      const len = Math.hypot(safeXY[i][0] - px, safeXY[i][1] - py);
-      if (len > longestLen) { longestLen = len; longestIdx = i; }
-      px = safeXY[i][0]; py = safeXY[i][1];
-    }
-    for (let i = 0; i < safeXY.length; i++) {
-      if (i === longestIdx && longestLen >= 5.5) chDeg = destDeg;
-      pts.push(pose(safeXY[i][0], safeXY[i][1], chDeg));
-    }
-    if (Math.abs(normDegDelta(destDeg - chDeg)) > 0.5) {
-      pts.push(pose(dx, dy, destDeg));
-    }
-    return pts;
+  getParkPocketStaging(alliance, parkTarget) {
+    const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
+    if (isBlue) return top ? pose(114.5, 52.3, 270.0) : pose(114.5, 19.7, 270.0);
+    return top ? pose(29.5, 124.3, 90.0) : pose(29.5, 91.7, 90.0);
   },
-  buildSegments(waypoints, forceConst = false) {
+  getOppositePartnerObs(alliance, parkTarget) {
+    if (parkTarget === "NONE") return null;
+    if (parkTarget === "BOTTOM_HALF") {
+      return alliance === "RED"
+        ? { minX: 0.0, minY: 102.0, maxX: 18.0, maxY: 120.0, req: PARTNER_SPIN_CLEARANCE }
+        : { minX: 126.0, minY: 30.0, maxX: 144.0, maxY: 48.0, req: PARTNER_SPIN_CLEARANCE };
+    }
+    return alliance === "RED"
+      ? { minX: 0.0, minY: 96.0, maxX: 18.0, maxY: 114.0, req: PARTNER_SPIN_CLEARANCE }
+      : { minX: 126.0, minY: 24.0, maxX: 144.0, maxY: 42.0, req: PARTNER_SPIN_CLEARANCE };
+  },
+  findShortestSpinSafePath(sx, sy, dx, dy, alliance, route, extraObs) {
+    if (Math.hypot(dx - sx, dy - sy) <= 0.25) return [[sx, sy], [dx, dy]];
+    const physObs = extraObs ? BASE_OBSTACLES.concat([extraObs]) : BASE_OBSTACLES;
+    const gates = [];
+    const inMid = y => y >= 47.0 && y <= 97.0;
+    if (!inMid(sy) && !inMid(dy)) {
+      if (route === "CORRIDOR") {
+        gates.push({ minX: 48.0, minY: 68.0, maxX: 96.0, maxY: 76.0, req: 0.5 });
+        if (alliance === "RED") gates.push({ minX: 96.0, minY: 68.0, maxX: 144.0, maxY: 76.0, req: 0.5 });
+        else gates.push({ minX: 0.0, minY: 68.0, maxX: 48.0, maxY: 76.0, req: 0.5 });
+      } else {
+        const crosses = (sy < 60.0 && dy > 84.0) || (sy > 84.0 && dy < 60.0);
+        if (crosses) {
+          gates.push({ minX: 0.0, minY: 68.0, maxX: 48.0, maxY: 76.0, req: 0.5 });
+          gates.push({ minX: 96.0, minY: 68.0, maxX: 144.0, maxY: 76.0, req: 0.5 });
+        }
+      }
+    }
+    if (gates.length) {
+      const gp = runVisibilityDijkstra(sx, sy, dx, dy, physObs.concat(gates));
+      if (gp) return gp;
+    }
+    return runVisibilityDijkstra(sx, sy, dx, dy, physObs) || [[sx, sy], [dx, dy]];
+  },
+  buildVisibilityTransit(fromPose, destPose, alliance, route, finalMode, extraObs = null) {
+    const waypoints = [fromPose];
+    const modes = [];
+    let cx = fromPose.x, cy = fromPose.y, curDeg = normDeg360(fromPose.deg);
+    const pushConstEscape = (nx, ny, mode = "FAST") => {
+      if (Math.hypot(nx - cx, ny - cy) > 0.30) {
+        cx = nx; cy = ny;
+        waypoints.push(pose(cx, cy, curDeg));
+        modes.push(mode);
+      }
+    };
+    if (cx < 15.5 && cy < 15.5) {
+      pushConstEscape(Math.max(cx, 15.0), Math.max(cy, 15.0), "FAST");
+    } else if (cx > 128.5 && cy > 128.5) {
+      pushConstEscape(Math.min(cx, 129.0), Math.min(cy, 129.0), "FAST");
+    } else {
+      let ex = Math.max(SPIN_SAFE_MIN, Math.min(SPIN_SAFE_MAX, cx));
+      let ey = Math.max(SPIN_SAFE_MIN, Math.min(SPIN_SAFE_MAX, cy));
+      if (ex >= 29.8 && ex <= 63.8 && ey > 124.0) ey = 124.0;
+      if (ey >= 77.8 && ey <= 111.8 && ex > 124.0) ex = 124.0;
+      if (ex >= 77.5 && ex <= 111.5 && ey < 20.0 && !(Math.abs(ex - 80.75) < 0.5 && Math.abs(ey - 14.0) < 0.5)) ey = 20.0;
+      if (ey >= 30.0 && ey <= 64.0 && ex < 20.0) ex = 20.0;
+      pushConstEscape(ex, ey, "FAST");
+    }
+    const escObs = extraObs ? BASE_OBSTACLES.concat([extraObs]) : BASE_OBSTACLES;
+    for (const o of escObs) {
+      const d = ptRectDist(cx, cy, o.minX, o.minY, o.maxX, o.maxY);
+      if (d < o.req - 0.05) {
+        const pad = o.req + 0.15;
+        const cands = [];
+        if (o.minX - pad >= SPIN_SAFE_MIN) cands.push([o.minX - pad, cy]);
+        if (o.maxX + pad <= SPIN_SAFE_MAX) cands.push([o.maxX + pad, cy]);
+        if (o.minY - pad >= SPIN_SAFE_MIN) cands.push([cx, o.minY - pad]);
+        if (o.maxY + pad <= SPIN_SAFE_MAX) cands.push([cx, o.maxY + pad]);
+        let best = null, bestD = Infinity;
+        for (const c of cands) {
+          const cd = Math.hypot(c[0] - cx, c[1] - cy);
+          if (cd < bestD) { bestD = cd; best = c; }
+        }
+        if (best) pushConstEscape(best[0], best[1], "FAST");
+      }
+    }
+    const xyPath = this.findShortestSpinSafePath(cx, cy, destPose.x, destPose.y, alliance, route, extraObs);
+    let totalSafeLen = 0;
+    for (let i = 1; i < xyPath.length; i++) {
+      totalSafeLen += Math.hypot(xyPath[i][0] - xyPath[i - 1][0], xyPath[i][1] - xyPath[i - 1][1]);
+    }
+    const destDeg = normDeg360(destPose.deg);
+    const startRad = degToRad(curDeg);
+    const unwrappedDestRad = unwrapRad(startRad, degToRad(destDeg));
+    const totalDeltaRad = unwrappedDestRad - startRad;
+
+    if (totalSafeLen >= 4.5 && xyPath.length >= 2) {
+      const rotCompleteLen = Math.min(totalSafeLen, Math.max(16.0, totalSafeLen * 0.72));
+      let accum = 0;
+      for (let i = 1; i < xyPath.length; i++) {
+        accum += Math.hypot(xyPath[i][0] - xyPath[i - 1][0], xyPath[i][1] - xyPath[i - 1][1]);
+        const isLast = i === xyPath.length - 1;
+        const frac = isLast ? 1.0 : Math.max(0, Math.min(1, accum / rotCompleteLen));
+        curDeg = normDeg360(radToDeg(startRad + totalDeltaRad * frac));
+        waypoints.push(pose(xyPath[i][0], xyPath[i][1], curDeg));
+        modes.push(isLast ? finalMode : "FAST");
+      }
+    } else if (Math.hypot(destPose.x - cx, destPose.y - cy) > 0.20) {
+      waypoints.push(pose(destPose.x, destPose.y, destDeg));
+      modes.push(finalMode);
+    } else if (Math.abs(normDegDelta(destDeg - curDeg)) > 0.5) {
+      waypoints.push(pose(destPose.x, destPose.y, destDeg));
+      modes.push(finalMode);
+    } else if (modes.length) {
+      modes[modes.length - 1] = finalMode;
+    }
+    return { waypoints, modes };
+  },
+  buildPlannedSegments(waypoints, modes, forceConst = false) {
     const segs = [];
     if (waypoints.length < 2) return segs;
     let last = waypoints[0], curH = last.rad;
     for (let i = 1; i < waypoints.length; i++) {
       const nxt = waypoints[i];
+      const mode = modes[i - 1] || (i === waypoints.length - 1 ? "NONE" : "ALIGNED");
       const dist = Math.hypot(nxt.x - last.x, nxt.y - last.y);
       const targetH = unwrapRad(curH, nxt.rad);
       const dH = Math.abs(targetH - curH);
       if (dist > 0.15) {
         const endH = forceConst || dH < 1e-3 ? curH : targetH;
-        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: nxt.x, y1: nxt.y, h1: endH });
-        last = pose(nxt.x, nxt.y, radToDeg(endH));
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: nxt.x, y1: nxt.y, h1: endH, mode });
+        last = pose(nxt.x, nxt.y, radToDeg(targetH));
         curH = last.rad;
       } else if (!forceConst && dH > degToRad(0.5)) {
         const mx = last.x + 0.05 * Math.cos(targetH), my = last.y + 0.05 * Math.sin(targetH);
         const mp = pose(mx, my, radToDeg(targetH));
         const mh = unwrapRad(curH, mp.rad);
-        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: mx, y1: my, h1: mh });
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: mx, y1: my, h1: mh, mode });
         last = mp; curH = mp.rad;
+      } else if (segs.length && i === waypoints.length - 1) {
+        segs[segs.length - 1].mode = mode;
       }
     }
     return segs;
   },
   planStartToFirstShoot(startP, shootP) {
-    const wps = [startP];
-    if (Math.hypot(shootP.x - startP.x, shootP.y - startP.y) > 0.2) wps.push(pose(shootP.x, shootP.y, startP.deg));
-    if (Math.abs(normDegDelta(shootP.deg - startP.deg)) > 0.5) wps.push(shootP);
-    return this.buildSegments(wps);
+    const dist = Math.hypot(shootP.x - startP.x, shootP.y - startP.y);
+    const dDeg = Math.abs(normDegDelta(shootP.deg - startP.deg));
+    if (dist <= 0.2 && dDeg <= 0.5) return [];
+    if (dDeg <= 0.5) return this.buildPlannedSegments([startP, shootP], ["SHOOT_STOP"]);
+    const isSouth = startP.y < 20.0;
+    const clearY = isSouth ? 14.2 : 129.8;
+    const needPull = (isSouth && startP.y < clearY - 0.5) || (!isSouth && startP.y > clearY + 0.5);
+    if (needPull && Math.abs(shootP.y - clearY) > 2.5) {
+      return this.buildPlannedSegments([startP, pose(shootP.x, clearY, startP.deg), shootP], ["FAST", "SHOOT_STOP"]);
+    }
+    return this.buildPlannedSegments([startP, pose(shootP.x, shootP.y, startP.deg), shootP], ["ALIGNED", "SHOOT_STOP"]);
   },
   planToPickup(fromP, alliance, target, route) {
     if (target === "NONE") return [];
     const staging = this.getPickupStaging(alliance, target);
-    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
-    if (target === "GARDEN") {
-      const c = this.getGardenCorner(alliance);
-      const plunge = this.getGardenPlunge(alliance);
-      const preWallX = alliance === "BLUE" ? c.x - 1.0 : c.x + 1.0;
-      const prev = wps.length >= 2 ? wps[wps.length - 2] : null;
-      const last = wps[wps.length - 1];
-      const sameH = prev &&
-        Math.abs(prev.y - staging.y) < 0.2 &&
-        Math.abs(last.y - staging.y) < 0.2 &&
-        (last.x - prev.x) * (preWallX - last.x) > 0 &&
-        Math.abs(normDegDelta(prev.deg - c.deg)) < 0.5 &&
-        Math.abs(normDegDelta(last.deg - c.deg)) < 0.5;
-      if (sameH) wps[wps.length - 1] = pose(preWallX, staging.y, c.deg);
-      else wps.push(pose(preWallX, staging.y, c.deg));
-      wps.push(plunge);
+    const isGarden = target === "GARDEN";
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "ALIGNED" : "NONE");
+    if (isGarden) {
+      waypoints.push(this.getGardenPlunge(alliance));
+      modes.push("NONE");
     }
-    return this.buildSegments(wps);
+    return this.buildPlannedSegments(waypoints, modes);
   },
   planFlowerScoopIn(fromP, target) {
     const sc = this.getFlowerScoop(target);
-    return this.buildSegments([fromP, sc], true);
+    return this.buildPlannedSegments([fromP, sc], ["NONE"], true);
   },
   planFlowerBackOut(fromP, target) {
     const ap = this.getFlowerApproach(target);
-    return this.buildSegments([fromP, ap], true);
+    return this.buildPlannedSegments([fromP, ap], ["NONE"], true);
   },
   planToShoot(fromP, alliance, route, shootP) {
-    const isAud = shootP.y < 72.0;
-    const orthoDeg = isAud ? 90.0 : 270.0;
-    const cwY = isAud ? SOUTH_CROSSWALK_Y : NORTH_CROSSWALK_Y;
-    if (Math.abs(shootP.y - cwY) <= 3.0) {
-      return this.buildSegments(this.buildHighwayTransitWaypoints(fromP, shootP, alliance, route));
-    }
-    const staging = pose(shootP.x, cwY, orthoDeg);
-    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, route);
-    wps.push(pose(shootP.x, shootP.y, orthoDeg));
-    if (Math.abs(normDegDelta(shootP.deg - orthoDeg)) > 0.5) wps.push(shootP);
-    return this.buildSegments(wps);
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, shootP, alliance, route, "SHOOT_STOP");
+    return this.buildPlannedSegments(waypoints, modes);
   },
-  buildParkWaypoints(fromP, alliance, parkTarget, parkRoute) {
-    if (parkTarget === "NONE") return [];
+  buildParkTransit(fromP, alliance, parkTarget, parkRoute) {
+    if (parkTarget === "NONE") return { waypoints: [], modes: [] };
     const parkP = this.getParkPose(alliance, parkTarget);
-    const bypassX = alliance === "BLUE" ? BLUE_PARK_BYPASS_X : RED_PARK_BYPASS_X;
-    const stagingY = Math.max(SOUTH_CROSSWALK_Y, Math.min(NORTH_CROSSWALK_Y, parkP.y));
-    const staging = pose(bypassX, stagingY, parkP.deg);
-    const wps = this.buildHighwayTransitWaypoints(fromP, staging, alliance, parkRoute, bypassX);
-    if (Math.abs(parkP.y - stagingY) > 0.25) {
-      const prev = wps.length >= 2 ? wps[wps.length - 2] : null;
-      const last = wps[wps.length - 1];
-      const sameV = prev &&
-        Math.abs(prev.x - bypassX) < 0.2 &&
-        Math.abs(last.x - bypassX) < 0.2 &&
-        (last.y - prev.y) * (parkP.y - last.y) > 0 &&
-        Math.abs(normDegDelta(last.deg - parkP.deg)) < 0.5;
-      if (sameV) {
-        wps[wps.length - 1] = pose(bypassX, parkP.y, parkP.deg);
-      } else {
-        wps.push(pose(bypassX, parkP.y, parkP.deg));
-      }
-    }
-    wps.push(parkP);
-    return wps;
+    const staging = this.getParkPocketStaging(alliance, parkTarget);
+    const partnerObs = this.getOppositePartnerObs(alliance, parkTarget);
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, parkRoute, "ALIGNED", partnerObs);
+    waypoints.push(parkP);
+    modes.push("NONE");
+    return { waypoints, modes };
   },
   planSafePark(fromP, alliance, parkTarget, parkRoute) {
-    return this.buildSegments(this.buildParkWaypoints(fromP, alliance, parkTarget, parkRoute));
+    const { waypoints, modes } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute);
+    return this.buildPlannedSegments(waypoints, modes);
   },
   estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute, scooperDown = false) {
     if (parkTarget === "NONE") return 0;
-    const wps = this.buildParkWaypoints(fromP, alliance, parkTarget, parkRoute);
+    const { waypoints } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute);
     let dist = 0, segs = 0;
-    for (let i = 1; i < wps.length; i++) {
-      const d = Math.hypot(wps[i].x - wps[i - 1].x, wps[i].y - wps[i - 1].y);
+    for (let i = 1; i < waypoints.length; i++) {
+      const d = Math.hypot(waypoints[i].x - waypoints[i - 1].x, waypoints[i].y - waypoints[i - 1].y);
       if (d > 0.2) { dist += d; segs++; }
     }
-    const ms = Math.floor(dist * 24.0) + segs * 460 + (scooperDown ? 600 : 0) + 450;
-    return Math.max(3500, Math.min(scooperDown ? 7200 : 6900, ms));
+    const ms = Math.floor(dist * 21.0) + segs * 340 + (scooperDown ? 500 : 0) + 420;
+    return Math.max(3500, Math.min(scooperDown ? 6900 : 6600, ms));
   }
 };
 
@@ -1176,11 +1265,13 @@ function simulateAuto(rawCfg, tagScenario) {
     while (finalHErr > Math.PI) finalHErr -= 2 * Math.PI;
     while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
     const finalHErrDeg = Math.abs(radToDeg(finalHErr));
-    const passThrough = !!activeSeg.passThrough;
-    const posTol = passThrough ? 1.65 : 0.50;
-    const headTolDeg = passThrough ? 3.5 : 3.0;
+    const mode = activeSeg.mode || "NONE";
+    const posTol = mode === "FAST" ? 2.40 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : 0.50));
+    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "ALIGNED" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0));
     if (distToEnd < posTol && finalHErrDeg < headTolDeg) {
-      segBusy = false; plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; return;
+      segBusy = false;
+      if (mode !== "FAST" && mode !== "ALIGNED") { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
+      return;
     }
     const vx = activeSeg.x1 - activeSeg.x0, vy = activeSeg.y1 - activeSeg.y0;
     const l2 = vx * vx + vy * vy;
@@ -1189,8 +1280,8 @@ function simulateAuto(rawCfg, tagScenario) {
       : 1.0;
     let tx, ty, th;
     if (distToEnd >= 2.0) {
-      const lt = Math.min(1.0, closestT + 0.08);
-      const ht = Math.min(1.0, closestT + 0.40);
+      const lt = Math.min(1.0, closestT + 0.10);
+      const ht = Math.min(1.0, closestT + 0.45);
       tx = activeSeg.x0 + lt * vx; ty = activeSeg.y0 + lt * vy;
       th = activeSeg.h0 + ht * (activeSeg.h1 - activeSeg.h0);
     } else {
@@ -1202,22 +1293,25 @@ function simulateAuto(rawCfg, tagScenario) {
     while (hErr < -Math.PI) hErr += 2 * Math.PI;
     const errDist = Math.hypot(dx, dy);
     const dirX = errDist > 1e-4 ? dx / errDist : 0, dirY = errDist > 1e-4 ? dy / errDist : 0;
-    const scale = !scooperDown ? 1.0 : (currentActivity === "SCOOP_RETRACT" ? 0.70 : 0.55);
-    const maxP = MAX_AUTO_POWER * scale, midCrawl = 0.22 * scale, fineCrawl = 0.10 * scale;
+    const scale = !scooperDown ? 1.0 : (currentActivity === "TRAVERSE" ? 0.90 : (currentActivity === "SCOOP_RETRACT" ? 0.85 : 0.72));
+    const maxP = MAX_AUTO_POWER * scale, midCrawl = 0.25 * scale, fineCrawl = 0.12 * scale;
     let speedFactor;
-    if (passThrough && finalHErrDeg < 8.0) {
-      const passCrawl = 0.34 * scale;
-      speedFactor = distToEnd > 8.0 ? maxP : passCrawl + (maxP - passCrawl) * Math.max(0, Math.min(1, distToEnd / 8.0));
+    if (mode === "FAST") {
+      const fastCrawl = 0.65 * scale;
+      speedFactor = distToEnd > 5.5 ? maxP : fastCrawl + (maxP - fastCrawl) * Math.max(0, Math.min(1, distToEnd / 5.5));
+    } else if (mode === "ALIGNED" && finalHErrDeg < 10.0) {
+      const alignCrawl = 0.38 * scale;
+      speedFactor = distToEnd > 7.0 ? maxP : alignCrawl + (maxP - alignCrawl) * Math.max(0, Math.min(1, distToEnd / 7.0));
     } else if (distToEnd < 0.20) speedFactor = 0.0;
     else if (distToEnd < 2.0) speedFactor = fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80);
-    else if (distToEnd > 10.0) speedFactor = maxP;
-    else speedFactor = midCrawl + (maxP - midCrawl) * ((distToEnd - 2.0) / 8.0);
+    else if (distToEnd > 7.5) speedFactor = maxP;
+    else speedFactor = midCrawl + (maxP - midCrawl) * ((distToEnd - 2.0) / 5.5);
     const wVx = dirX * speedFactor, wVy = dirY * speedFactor;
     const c = Math.cos(plant.hRad), s = Math.sin(plant.hRad);
     const fwd = wVx * c + wVy * s, str = -wVx * s + wVy * c;
-    const maxTurn = 0.75 * scale, minTurn = 0.18 * scale;
+    const maxTurn = 0.85 * scale, minTurn = 0.20 * scale;
     const rawTurn = hErr * HEADING_P;
-    const turn = (Math.abs(radToDeg(hErr)) >= 3.5 && Math.abs(rawTurn) < minTurn) ? (hErr >= 0 ? minTurn : -minTurn) : rawTurn;
+    const turn = (Math.abs(radToDeg(hErr)) >= 3.2 && Math.abs(rawTurn) < minTurn) ? (hErr >= 0 ? minTurn : -minTurn) : rawTurn;
     plant.cmdFwd = Math.max(-maxP, Math.min(maxP, fwd));
     plant.cmdStr = Math.max(-maxP, Math.min(maxP, str));
     plant.cmdTurn = Math.max(-maxTurn, Math.min(maxTurn, turn));
@@ -1280,7 +1374,7 @@ function simulateAuto(rawCfg, tagScenario) {
       end(interrupted) { if (idx < cmds.length) cmds[idx].end(interrupted); }
     };
   };
-  const followDynamic = (label, act, fl, supplier, allowPassThrough = false, finalTimeoutMs = 6000) => {
+  const followDynamic = (label, act, fl, supplier, finalTimeoutMs = 6000, onProgress = null) => {
     let inner = null;
     return {
       start() {
@@ -1290,17 +1384,19 @@ function simulateAuto(rawCfg, tagScenario) {
           let t0 = 0;
           const isFinal = idx === segs.length - 1;
           const segTimeout = isFinal ? finalTimeoutMs : 6000;
-          const segWithOpts = { ...seg, passThrough: allowPassThrough && !isFinal };
           return {
-            start() { t0 = nowMs; followSeg(segWithOpts); },
-            execute() {},
+            start() { t0 = nowMs; followSeg(seg); if (onProgress) onProgress(); },
+            execute() { if (onProgress) onProgress(); },
             isFinished() {
               const timedOut = nowMs - t0 >= segTimeout;
               if (timedOut && segBusy && segTimeout >= 6000) pathTimeouts.push(`Timeout @ ${((nowMs - 1000) / 1000).toFixed(2)}s: ${label}`);
               if (timedOut) segBusy = false;
               return !segBusy || timedOut;
             },
-            end(interrupted) { if (interrupted) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; } }
+            end(interrupted) {
+              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED";
+              if (interrupted || !isBlending) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; }
+            }
           };
         }));
         inner.start();
@@ -1394,20 +1490,33 @@ function simulateAuto(rawCfg, tagScenario) {
 
   const addCycle = (num, cc) => {
     if (cc.target === "NONE") return;
+    const isGarden = cc.target === "GARDEN";
+    const flowerApproach = !isGarden ? RoutePlanner.getFlowerApproach(cc.target) : null;
+    const pickupLabel = `C${num}: Traversing via ${cc.route} to ${cc.target}...`;
+    let scoopPreLoweredAt = null;
     routine.push(instant(() => {
+      scoopPreLoweredAt = null;
       targetFw = 0;
       servosOpen = false;
-      if (cc.target === "GARDEN") intakeOn = true;
+      if (isGarden) intakeOn = true;
     }));
     routine.push(followDynamic(
-      `C${num}: Traversing via ${cc.route} to ${cc.target}...`,
+      pickupLabel,
       "TRAVERSE",
       null,
       from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route),
-      true,
-      cc.target === "GARDEN" ? 1200 : 6000
+      isGarden ? 1200 : 6000,
+      !isGarden && flowerApproach ? () => {
+        if (scoopPreLoweredAt === null && Math.hypot(plant.x - flowerApproach.x, plant.y - flowerApproach.y) <= 8.0) {
+          scoopPreLoweredAt = nowMs;
+          engagedScoopFlower = cc.target;
+          setStep(pickupLabel, "TRAVERSE", cc.target);
+          scooperDown = true;
+          intakeOn = true;
+        }
+      } : null
     ));
-    if (cc.target === "GARDEN") {
+    if (isGarden) {
       const targetCornerRad = degToRad(cfg.alliance === "BLUE" ? 90.0 : 270.0);
       let gt0 = 0;
       routine.push({
@@ -1427,10 +1536,21 @@ function simulateAuto(rawCfg, tagScenario) {
       });
     } else {
       const scoopTargetPose = RoutePlanner.getFlowerScoop(cc.target);
-      let ft0 = 0;
-      routine.push(instant(() => { engagedScoopFlower = cc.target; setStep(`C${num}: Lowering +3.0" scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target); scooperDown = true; }));
-      routine.push(delayCmd(200));
-      routine.push(instant(() => { intakeOn = true; }));
+      let ft0 = 0, lwT0 = 0, lwRem = 0;
+      routine.push({
+        start() {
+          lwT0 = nowMs;
+          engagedScoopFlower = cc.target;
+          scooperDown = true;
+          intakeOn = true;
+          const el = scoopPreLoweredAt !== null ? (lwT0 - scoopPreLoweredAt) : 0;
+          lwRem = Math.max(0, 140 - el);
+          if (lwRem > 0) setStep(`C${num}: Lowering +3.0" scooper for ${cc.target}...`, "SCOOP_LOWER", cc.target);
+        },
+        execute() {},
+        isFinished: () => nowMs - lwT0 >= lwRem,
+        end() {}
+      });
       routine.push(followDynamic(`C${num}: Advancing +3.0" scoop flush to wall in ${cc.target} (4x Yellow Pollen)...`, "SCOOP_FLOWER_POLLEN", cc.target,
         from => RoutePlanner.planFlowerScoopIn(from, cc.target)));
       routine.push({
@@ -1442,15 +1562,14 @@ function simulateAuto(rawCfg, tagScenario) {
           let hErr = scoopTargetPose.rad - plant.hRad;
           while (hErr > Math.PI) hErr -= 2 * Math.PI;
           while (hErr < -Math.PI) hErr += 2 * Math.PI;
-          gardenSeatCmd = { fwd: 0.16, str: 0.0, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
+          gardenSeatCmd = { fwd: 0.18, str: 0.0, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
         },
-        isFinished: () => nowMs - ft0 >= 900,
+        isFinished: () => nowMs - ft0 >= 700,
         end() { gardenSeatCmd = null; }
       });
-      routine.push(followDynamic(`C${num}: Backing 15.0" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
+      routine.push(followDynamic(`C${num}: Backing 8.5" clear of ${cc.target}...`, "SCOOP_RETRACT", cc.target,
         from => RoutePlanner.planFlowerBackOut(from, cc.target)));
-      routine.push(instant(() => { engagedScoopFlower = null; setStep(`C${num}: Raising scooper & stowing intake...`, "TRAVERSE"); scooperDown = false; intakeOn = false; }));
-      routine.push(delayCmd(50));
+      routine.push(instant(() => { engagedScoopFlower = null; scooperDown = false; intakeOn = false; }));
     }
     routine.push(instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }));
     const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
@@ -1458,8 +1577,7 @@ function simulateAuto(rawCfg, tagScenario) {
       `C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`,
       "TRAVERSE",
       null,
-      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose),
-      true
+      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose)
     );
     if (cc.target === "GARDEN") {
       let exitT0 = 0, exitIntakeStopped = false;
@@ -2038,7 +2156,7 @@ function renderCurrentFrame() {
   document.getElementById("valPose").textContent = `(${f.x.toFixed(1)}", ${f.y.toFixed(1)}", ${f.hDeg.toFixed(1)}°)`;
   document.getElementById("valSpeed").textContent = `${f.speed.toFixed(1)} in/s | ${Math.round(f.omegaDeg)}°/s`;
   document.getElementById("valFlywheel").textContent = `${Math.round(f.fw)}/${Math.round(f.targetFw)} | ${f.servos ? "OPEN 🔥" : "CLOSED"}`;
-  document.getElementById("valIntakeScoop").textContent = `${f.intake ? "ON ⚡" : "OFF"} | ${f.scoop ? "DOWN 0.5×" : "UP 1.0×"}`;
+  document.getElementById("valIntakeScoop").textContent = `${f.intake ? "ON ⚡" : "OFF"} | ${f.scoop ? "DOWN 0.72×" : "UP 1.0×"}`;
   document.getElementById("valBalls").textContent = f.balls;
 
   const clrEl = document.getElementById("valClearance");
@@ -2230,7 +2348,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "FORCE_C2_TAG_MISSING");
   } else if (v === "delay10") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 10, c1Shoot: "ANGLED",
+      alliance: "RED", startSide: "AUDIENCE", startDelay: 13, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },

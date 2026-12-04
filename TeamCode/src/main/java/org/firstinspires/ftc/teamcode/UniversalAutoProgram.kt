@@ -50,6 +50,9 @@ interface AutoExecutionHooks {
     fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {}
     fun clearWallSeatDrive() {}
     fun setPathPassThrough(enabled: Boolean) {}
+    fun setPathPassThroughMode(mode: PassThroughMode) {
+        setPathPassThrough(mode == PassThroughMode.FAST || mode == PassThroughMode.ALIGNED)
+    }
     fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
     fun onPathTimeout(stepDescription: String, path: Path) {}
 }
@@ -64,9 +67,8 @@ object UniversalAutoProgram {
     const val GARDEN_PLUNGE_TIMEOUT_MS = 1_200L
     const val GARDEN_INTAKE_MS = 450L
     const val GARDEN_EXIT_INTAKE_MS = 850L
-    const val SCOOP_LOWER_MS = 200L
-    const val FLOWER_SCOOP_DWELL_MS = 900L
-    const val POST_RETRACT_SETTLE_MS = 50L
+    const val SCOOP_LOWER_MS = 140L
+    const val FLOWER_SCOOP_DWELL_MS = 700L
     const val MIN_SPINUP_MS = 250L
     const val PRELOAD_LAUNCH_FEED_MS = 750L
     const val LAUNCH_FEED_MS = 1_000L
@@ -91,17 +93,17 @@ object UniversalAutoProgram {
         var autoStartTimeMs = 0L
         var engagedScoopFlower: PickupTarget? = null
 
-        fun followPathsDynamic(
+        fun followSegmentsDynamic(
             stepLabel: String,
             activity: AutoActivityKind,
             activeFlower: PickupTarget? = null,
-            allowPassThrough: Boolean = false,
             finalSegmentTimeoutMs: Long = 6000L,
-            pathSupplier: (Pose) -> List<Path>
+            onProgressHook: (() -> Unit)? = null,
+            segmentSupplier: (Pose) -> List<AutoRoutePlanner.PlannedSegment>
         ): NextCommand = deferred {
             hooks.setStep(stepLabel, activity, activeFlower)
             val livePose = follower.pose()
-            val segs = pathSupplier(livePose)
+            val segs = segmentSupplier(livePose)
             if (segs.isEmpty()) {
                 instant {}
             } else {
@@ -111,12 +113,13 @@ object UniversalAutoProgram {
                         val segTimeout = if (isFinal) finalSegmentTimeoutMs else 6000L
                         followPath(
                             follower = follower,
-                            path = seg,
+                            path = seg.path,
                             timeoutMs = segTimeout,
                             clockMs = clock,
                             updateFollowerInline = updateFollowerInline,
-                            passThrough = allowPassThrough && !isFinal,
-                            onPassThroughChange = { enabled -> hooks.setPathPassThrough(enabled) },
+                            passThroughMode = seg.passThroughMode,
+                            onPassThroughModeChange = { mode -> hooks.setPathPassThroughMode(mode) },
+                            onProgress = onProgressHook,
                             onTimeout = { p ->
                                 if (segTimeout >= 6000L) {
                                     hooks.onPathTimeout(stepLabel, p)
@@ -195,11 +198,11 @@ object UniversalAutoProgram {
 
                         val seq = series(
                             instant { hooks.preSpinFlywheels() },
-                            followPathsDynamic(
+                            followSegmentsDynamic(
                                 "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via ${recoveryRoute.name} to ${oppositeSide.name}...",
                                 AutoActivityKind.TAG_RECOVERY_TRAVERSE
                             ) { from ->
-                                AutoRoutePlanner.planToShoot(from, config.alliance, recoveryRoute, oppositeShoot)
+                                AutoRoutePlanner.planToShootSegments(from, config.alliance, recoveryRoute, oppositeShoot)
                             },
                             makeLaunchCmd(
                                 "$cycleLabel (Opposite Recovery)",
@@ -238,13 +241,13 @@ object UniversalAutoProgram {
         // 2. Cycle 1 (Preload: 4x Yellow Pollen) — pre-spin flywheels during off-wall move!
         routine.add(instant { hooks.preSpinFlywheels() })
         val c1Start = AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
-        val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.c1Shoot, config.startSide)
+        val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.startSide.let { config.c1Shoot }, config.startSide)
         if (hypot(c1Start.x() - c1Shoot.x(), c1Start.y() - c1Shoot.y()) > 0.2 ||
             kotlin.math.abs(c1Start.heading() - c1Shoot.heading()) > 1e-2
         ) {
             routine.add(
-                followPathsDynamic("C1: Moving off wall to ${config.c1Shoot.name} Shoot Pos...", AutoActivityKind.TRAVERSE) { from ->
-                    AutoRoutePlanner.planStartToFirstShoot(from, c1Shoot)
+                followSegmentsDynamic("C1: Moving off wall to ${config.c1Shoot.name} Shoot Pos...", AutoActivityKind.TRAVERSE) { from ->
+                    AutoRoutePlanner.planStartToFirstShootSegments(from, c1Shoot)
                 }
             )
         }
@@ -260,33 +263,54 @@ object UniversalAutoProgram {
             )
         )
 
-        // 3. Generic Cycle Builder (Cycle 2 & Cycle 3)
+        // 3. Generic Cycle Builder (Cycle 2, Cycle 3 & Cycle 4)
         fun addCycle(cycleNum: Int, cycleConfig: CycleConfig) {
             if (cycleConfig.target == PickupTarget.NONE) return
             val ballDesc = describeTargetBalls(cycleConfig.target, config.alliance)
+            val isGarden = (cycleConfig.target == PickupTarget.GARDEN)
+            val flowerApproachPose = if (!isGarden) {
+                AutoRoutePlanner.getFlowerApproachPose(AutoRoutePlanner.targetToFlowerNum(cycleConfig.target))
+            } else null
+
+            var scooperPreLoweredAtMs: Long? = null
+            val pickupTraverseLabel = "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)..."
 
             // 3a. Traverse dynamically from live pose to Garden or Flower staging.
-            //     For GARDEN pickups, start the intake immediately (while feeder servos remain closed)
-            //     so rollers are at full speed as the robot glides into the corner over the 4x Pollen!
+            //     - For GARDEN pickups: start intake immediately so rollers spin up before hitting the 4x Pollen.
+            //     - For FLOWER pickups: deploy scooper & start intake on the fly within 8.0" of approach staging!
             routine.add(instant {
+                scooperPreLoweredAtMs = null
                 hooks.stopFlywheelsAndServos()
-                if (cycleConfig.target == PickupTarget.GARDEN) {
+                if (isGarden) {
                     hooks.setIntakeForward()
                 }
             })
             routine.add(
-                followPathsDynamic(
-                    stepLabel = "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)...",
+                followSegmentsDynamic(
+                    stepLabel = pickupTraverseLabel,
                     activity = AutoActivityKind.TRAVERSE,
-                    allowPassThrough = true,
-                    finalSegmentTimeoutMs = if (cycleConfig.target == PickupTarget.GARDEN) GARDEN_PLUNGE_TIMEOUT_MS else 6000L
+                    finalSegmentTimeoutMs = if (isGarden) GARDEN_PLUNGE_TIMEOUT_MS else 6000L,
+                    onProgressHook = if (!isGarden && flowerApproachPose != null) {
+                        {
+                            if (scooperPreLoweredAtMs == null) {
+                                val p = follower.pose()
+                                if (hypot(p.x() - flowerApproachPose.x(), p.y() - flowerApproachPose.y()) <= 8.0) {
+                                    scooperPreLoweredAtMs = clock()
+                                    engagedScoopFlower = cycleConfig.target
+                                    hooks.setStep(pickupTraverseLabel, AutoActivityKind.TRAVERSE, cycleConfig.target)
+                                    hooks.setScooperDown()
+                                    hooks.setIntakeForward()
+                                }
+                            }
+                        }
+                    } else null
                 ) { from ->
-                    AutoRoutePlanner.planToPickup(from, config.alliance, cycleConfig.target, cycleConfig.route)
+                    AutoRoutePlanner.planToPickupSegments(from, config.alliance, cycleConfig.target, cycleConfig.route)
                 }
             )
 
             // 3b. Ball Collection (Garden 4x Yellow Pollen flush against corner walls vs. Perimeter Flower 4x Yellow Pollen)
-            if (cycleConfig.target == PickupTarget.GARDEN) {
+            if (isGarden) {
                 val targetCornerHeadingRad = if (config.alliance == AllianceColor.BLUE) {
                     Math.toRadians(90.0)
                 } else {
@@ -309,7 +333,6 @@ object UniversalAutoProgram {
                         while (hErr > Math.PI) hErr -= 2.0 * Math.PI
                         while (hErr < -Math.PI) hErr += 2.0 * Math.PI
                         val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
-                        // Seat final 0.75" cushion flush against y=0/144 (+0.22 fwd) and x=0/144 (-0.22 str)
                         hooks.applyWallSeatDrive(fwd = 0.22, str = -0.22, turn = turnHold)
                     }
 
@@ -317,7 +340,6 @@ object UniversalAutoProgram {
 
                     override fun end(interrupted: Boolean) {
                         hooks.clearWallSeatDrive()
-                        // Keep intake running while reversing out of the Garden unless interrupted!
                         if (interrupted) {
                             hooks.setIntakeStopped()
                         }
@@ -327,22 +349,36 @@ object UniversalAutoProgram {
                 val flowerHeadingRad = AutoRoutePlanner.getFlowerScoopPose(
                     AutoRoutePlanner.targetToFlowerNum(cycleConfig.target)
                 ).heading()
-                routine.add(instant {
-                    engagedScoopFlower = cycleConfig.target
-                    hooks.setStep("C$cycleNum: Lowering scooper for ${cycleConfig.target.name}...", AutoActivityKind.SCOOP_LOWER, cycleConfig.target)
-                    hooks.setScooperDown()
-                })
-                routine.add(delay(SCOOP_LOWER_MS, clock))
-                routine.add(instant {
-                    hooks.setIntakeForward()
+                // Only wait for remaining servo lower time if transit was too short to finish deploying on the move
+                routine.add(object : NextCommand {
+                    private var waitStartMs = 0L
+                    private var remainingMs = 0L
+
+                    override fun start() {
+                        waitStartMs = clock()
+                        engagedScoopFlower = cycleConfig.target
+                        hooks.setScooperDown()
+                        hooks.setIntakeForward()
+                        val alreadyElapsed = scooperPreLoweredAtMs?.let { waitStartMs - it } ?: 0L
+                        remainingMs = (SCOOP_LOWER_MS - alreadyElapsed).coerceAtLeast(0L)
+                        if (remainingMs > 0L) {
+                            hooks.setStep(
+                                "C$cycleNum: Lowering scooper for ${cycleConfig.target.name}...",
+                                AutoActivityKind.SCOOP_LOWER,
+                                cycleConfig.target
+                            )
+                        }
+                    }
+
+                    override fun isFinished(): Boolean = (clock() - waitStartMs) >= remainingMs
                 })
                 routine.add(
-                    followPathsDynamic(
+                    followSegmentsDynamic(
                         "C$cycleNum: Advancing +3.0\" scoop flush to wall in ${cycleConfig.target.name}...",
                         AutoActivityKind.SCOOP_FLOWER_POLLEN,
                         cycleConfig.target
                     ) { from ->
-                        AutoRoutePlanner.planFlowerScoopIn(from, cycleConfig.target)
+                        AutoRoutePlanner.planFlowerScoopInSegments(from, cycleConfig.target)
                     }
                 )
                 routine.add(object : NextCommand {
@@ -362,8 +398,7 @@ object UniversalAutoProgram {
                         while (hErr > Math.PI) hErr -= 2.0 * Math.PI
                         while (hErr < -Math.PI) hErr += 2.0 * Math.PI
                         val turnHold = (hErr * PedroConstants.HEADING_P).coerceIn(-0.25, 0.25)
-                        // Keep +3.0" front scoop pressed flush (0.00") against perimeter wall through Flower gap
-                        hooks.applyWallSeatDrive(fwd = 0.16, str = 0.0, turn = turnHold)
+                        hooks.applyWallSeatDrive(fwd = 0.18, str = 0.0, turn = turnHold)
                     }
 
                     override fun isFinished(): Boolean = (clock() - dwellStartMs) >= FLOWER_SCOOP_DWELL_MS
@@ -373,36 +408,31 @@ object UniversalAutoProgram {
                     }
                 })
                 routine.add(
-                    followPathsDynamic(
-                        "C$cycleNum: Backing 15.0\" clear of ${cycleConfig.target.name} with intake active...",
+                    followSegmentsDynamic(
+                        "C$cycleNum: Backing 8.5\" clear of ${cycleConfig.target.name} with intake active...",
                         AutoActivityKind.SCOOP_RETRACT,
                         cycleConfig.target
                     ) { from ->
-                        AutoRoutePlanner.planFlowerBackOut(from, cycleConfig.target)
+                        AutoRoutePlanner.planFlowerBackOutSegments(from, cycleConfig.target)
                     }
                 )
                 routine.add(instant {
                     engagedScoopFlower = null
-                    hooks.setStep("C$cycleNum: Raising scooper & stowing intake...", AutoActivityKind.TRAVERSE)
                     hooks.setScooperUp()
                     hooks.setIntakeStopped()
                 })
-                routine.add(delay(POST_RETRACT_SETTLE_MS, clock))
             }
 
             // 3c. Pre-spin flywheels during return-to-shoot transit so they arrive at target velocity!
-            //     After a GARDEN pickup, keep the intake active for GARDEN_EXIT_INTAKE_MS while backing out
-            //     so the 4th Pollen ball finishes riding up into the hopper on the move.
             routine.add(instant { hooks.preSpinFlywheels() })
             val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
-            val returnToShootCmd = followPathsDynamic(
+            val returnToShootCmd = followSegmentsDynamic(
                 stepLabel = "C$cycleNum: Returning via ${cycleConfig.route.name} to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
-                activity = AutoActivityKind.TRAVERSE,
-                allowPassThrough = true
+                activity = AutoActivityKind.TRAVERSE
             ) { from ->
-                AutoRoutePlanner.planToShoot(from, config.alliance, cycleConfig.route, nextShoot)
+                AutoRoutePlanner.planToShootSegments(from, config.alliance, cycleConfig.route, nextShoot)
             }
-            if (cycleConfig.target == PickupTarget.GARDEN) {
+            if (isGarden) {
                 routine.add(object : NextCommand {
                     private var exitStartMs = 0L
                     private var intakeStopped = false
@@ -467,7 +497,7 @@ object UniversalAutoProgram {
 
         val cycleSequence = series(*routine.toTypedArray())
 
-        // 4. Parent Supervisor with 26.5s Emergency Park Preemption & Graceful Endgame Park
+        // 4. Parent Supervisor with <=26.5s Emergency Park Preemption & Graceful Endgame Park
         return object : NextCommand {
             private var activeSequence: NextCommand? = null
             private var isParking = false
@@ -485,12 +515,12 @@ object UniversalAutoProgram {
                 })
                 if (flowerToEscape != null) {
                     parkCommands.add(
-                        followPathsDynamic(
+                        followSegmentsDynamic(
                             "Cutoff! Backing +3.0\" scoop clear of ${flowerToEscape.name} before raising...",
                             AutoActivityKind.SCOOP_RETRACT,
                             flowerToEscape
                         ) { from ->
-                            AutoRoutePlanner.planFlowerBackOut(from, flowerToEscape)
+                            AutoRoutePlanner.planFlowerBackOutSegments(from, flowerToEscape)
                         }
                     )
                     parkCommands.add(instant {
@@ -507,8 +537,8 @@ object UniversalAutoProgram {
                     }
                     val kind = if (emergency) AutoActivityKind.EMERGENCY_PARK_TRAVERSE else AutoActivityKind.PARK_TRAVERSE
                     parkCommands.add(
-                        followPathsDynamic(label, kind) { from ->
-                            AutoRoutePlanner.planSafePark(from, config.alliance, config.parkTarget, config.parkRoute)
+                        followSegmentsDynamic(label, kind) { from ->
+                            AutoRoutePlanner.planSafeParkSegments(from, config.alliance, config.parkTarget, config.parkRoute)
                         }
                     )
                     parkCommands.add(instant {

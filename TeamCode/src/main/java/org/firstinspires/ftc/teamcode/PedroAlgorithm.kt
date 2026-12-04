@@ -12,6 +12,17 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
+enum class PassThroughMode {
+    /** Precision terminal stop (Garden plunge, Flower scoop/retract, final Park pose). */
+    NONE,
+    /** High-speed pass-through for 360°-spin-safe tangent waypoints (no heading gate). */
+    FAST,
+    /** Smooth pass-through that verifies heading alignment before entering a tight pocket. */
+    ALIGNED,
+    /** Crisp terminal stop for open-field Shoot poses (Limelight & RPM scaling handle sub-inch offset). */
+    SHOOT_STOP
+}
+
 /**
  * Pedro Pathing closed-loop trajectory algorithm.
  * Kept in its own dedicated file so OpModes remain 100% clean and free of algorithm math.
@@ -22,7 +33,12 @@ class PedroAlgorithm : Algorithm {
 
     var speedScaleSupplier: (() -> Double)? = null
     var speedScale: Double = 1.0
-    var passThrough: Boolean = false
+    var passThroughMode: PassThroughMode = PassThroughMode.NONE
+    var passThrough: Boolean
+        get() = passThroughMode == PassThroughMode.FAST || passThroughMode == PassThroughMode.ALIGNED
+        set(value) {
+            passThroughMode = if (value) PassThroughMode.ALIGNED else PassThroughMode.NONE
+        }
 
     override fun reset() {
         isBusy = true
@@ -48,15 +64,26 @@ class PedroAlgorithm : Algorithm {
         while (finalHeadingError < -Math.PI) finalHeadingError += 2 * Math.PI
 
         val finalHeadingErrDeg = abs(Math.toDegrees(finalHeadingError))
-        val posTol = if (passThrough) 1.65 else 0.50
-        val headTolDeg = if (passThrough) 3.5 else 3.0
+        val mode = passThroughMode
+        val posTol = when (mode) {
+            PassThroughMode.FAST -> 2.40
+            PassThroughMode.ALIGNED -> 1.65
+            PassThroughMode.SHOOT_STOP -> 0.85
+            PassThroughMode.NONE -> 0.50
+        }
+        val headTolDeg = when (mode) {
+            PassThroughMode.FAST -> 180.0
+            PassThroughMode.ALIGNED -> 3.5
+            PassThroughMode.SHOOT_STOP -> 2.8
+            PassThroughMode.NONE -> 3.0
+        }
         if (distToEnd < posTol && finalHeadingErrDeg < headTolDeg) {
             isBusy = false
             return DrivePowers.zero()
         }
 
         // Calculate a lookahead target point along the actual curve for tight X/Y tracking,
-        // and a wider heading lookahead (0.40) so concurrent holonomic rotations complete mid-segment
+        // and a wider heading lookahead (0.45) so concurrent holonomic rotations complete mid-segment
         // instead of stalling at the endpoint.
         val robotPosVec = Vector2D.cartesian(robotPose.x(), robotPose.y())
         val closestT = if (currentSeg != null && distToEnd >= 2.0) {
@@ -65,13 +92,13 @@ class PedroAlgorithm : Algorithm {
             1.0
         }
         val targetPose: Pose = if (currentSeg != null && distToEnd >= 2.0) {
-            val lookaheadT = (closestT + 0.08).coerceIn(0.0, 1.0)
+            val lookaheadT = (closestT + 0.10).coerceIn(0.0, 1.0)
             currentSeg.get(lookaheadT)
         } else {
             endPose
         }
         val headingTargetRad: Double = if (currentSeg != null && distToEnd >= 2.0) {
-            val headingLookaheadT = (closestT + 0.40).coerceIn(0.0, 1.0)
+            val headingLookaheadT = (closestT + 0.45).coerceIn(0.0, 1.0)
             currentSeg.get(headingLookaheadT).heading()
         } else {
             endPose.heading()
@@ -92,25 +119,26 @@ class PedroAlgorithm : Algorithm {
         val dirX = if (errDist > 1e-4) dx / errDist else 0.0
         val dirY = if (errDist > 1e-4) dy / errDist else 0.0
 
-        // Dynamic speed scale (e.g. 0.5 when scooper is engaged in autonomous)
         val currentSpeedScale = speedScaleSupplier?.invoke() ?: speedScale
         val maxPower = PedroConstants.MAX_AUTO_POWER * currentSpeedScale
-        val midCrawl = 0.22 * currentSpeedScale
-        val fineCrawl = 0.10 * currentSpeedScale
+        val midCrawl = 0.25 * currentSpeedScale
+        val fineCrawl = 0.12 * currentSpeedScale
 
-        // Blend intermediate pass-through waypoints smoothly when heading is nearly aligned;
-        // otherwise hold X/Y steady inside 0.20" deadband for turns and fine-ramp inside 2.0".
-        val speedFactor = if (passThrough && finalHeadingErrDeg < 8.0) {
-            val passCrawl = 0.34 * currentSpeedScale
-            if (distToEnd > 8.0) maxPower
-            else passCrawl + (maxPower - passCrawl) * (distToEnd / 8.0).coerceIn(0.0, 1.0)
-        } else {
-            when {
-                distToEnd < 0.20 -> 0.0
-                distToEnd < 2.0 -> fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80)
-                distToEnd > 10.0 -> maxPower
-                else -> midCrawl + (maxPower - midCrawl) * ((distToEnd - 2.0) / 8.0)
+        val speedFactor = when {
+            mode == PassThroughMode.FAST -> {
+                val fastCrawl = 0.65 * currentSpeedScale
+                if (distToEnd > 5.5) maxPower
+                else fastCrawl + (maxPower - fastCrawl) * (distToEnd / 5.5).coerceIn(0.0, 1.0)
             }
+            mode == PassThroughMode.ALIGNED && finalHeadingErrDeg < 10.0 -> {
+                val alignCrawl = 0.38 * currentSpeedScale
+                if (distToEnd > 7.0) maxPower
+                else alignCrawl + (maxPower - alignCrawl) * (distToEnd / 7.0).coerceIn(0.0, 1.0)
+            }
+            distToEnd < 0.20 -> 0.0
+            distToEnd < 2.0 -> fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80)
+            distToEnd > 7.5 -> maxPower
+            else -> midCrawl + (maxPower - midCrawl) * ((distToEnd - 2.0) / 5.5)
         }
 
         val worldVx = dirX * speedFactor
@@ -119,10 +147,10 @@ class PedroAlgorithm : Algorithm {
         val fwdCmd = worldVx * cosH + worldVy * sinH
         val strCmd = -worldVx * sinH + worldVy * cosH
 
-        val maxTurn = 0.75 * currentSpeedScale
-        val minTurnCrawl = 0.18 * currentSpeedScale
+        val maxTurn = 0.85 * currentSpeedScale
+        val minTurnCrawl = 0.20 * currentSpeedScale
         val rawTurn = headingError * PedroConstants.HEADING_P
-        val turnCmd = if (abs(Math.toDegrees(headingError)) >= 3.5 && abs(rawTurn) < minTurnCrawl) {
+        val turnCmd = if (abs(Math.toDegrees(headingError)) >= 3.2 && abs(rawTurn) < minTurnCrawl) {
             if (headingError >= 0.0) minTurnCrawl else -minTurnCrawl
         } else {
             rawTurn
