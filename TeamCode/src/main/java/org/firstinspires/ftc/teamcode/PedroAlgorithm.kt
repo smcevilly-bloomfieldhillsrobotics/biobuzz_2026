@@ -19,6 +19,8 @@ enum class PassThroughMode {
     FAST,
     /** Smooth pass-through that verifies heading alignment before entering a tight pocket. */
     ALIGNED,
+    /** Fast corner-entry blend into Garden plunge (wider 7.5° heading gate to eliminate staging pause). */
+    GARDEN_ALIGN,
     /** Crisp terminal stop for open-field Shoot poses (Limelight & RPM scaling handle sub-inch offset). */
     SHOOT_STOP
 }
@@ -35,7 +37,9 @@ class PedroAlgorithm : Algorithm {
     var speedScale: Double = 1.0
     var passThroughMode: PassThroughMode = PassThroughMode.NONE
     var passThrough: Boolean
-        get() = passThroughMode == PassThroughMode.FAST || passThroughMode == PassThroughMode.ALIGNED
+        get() = (passThroughMode == PassThroughMode.FAST) ||
+            (passThroughMode == PassThroughMode.ALIGNED) ||
+            (passThroughMode == PassThroughMode.GARDEN_ALIGN)
         set(value) {
             passThroughMode = if (value) PassThroughMode.ALIGNED else PassThroughMode.NONE
         }
@@ -67,12 +71,14 @@ class PedroAlgorithm : Algorithm {
         val mode = passThroughMode
         val posTol = when (mode) {
             PassThroughMode.FAST -> 2.40
+            PassThroughMode.GARDEN_ALIGN -> 2.00
             PassThroughMode.ALIGNED -> 1.65
             PassThroughMode.SHOOT_STOP -> 0.85
             PassThroughMode.NONE -> 0.50
         }
         val headTolDeg = when (mode) {
             PassThroughMode.FAST -> 180.0
+            PassThroughMode.GARDEN_ALIGN -> 7.5
             PassThroughMode.ALIGNED -> 3.5
             PassThroughMode.SHOOT_STOP -> 2.8
             PassThroughMode.NONE -> 3.0
@@ -129,6 +135,11 @@ class PedroAlgorithm : Algorithm {
                 val fastCrawl = 0.65 * currentSpeedScale
                 if (distToEnd > 5.5) maxPower
                 else fastCrawl + (maxPower - fastCrawl) * (distToEnd / 5.5).coerceIn(0.0, 1.0)
+            }
+            mode == PassThroughMode.GARDEN_ALIGN && finalHeadingErrDeg < 14.0 -> {
+                val gdnCrawl = 0.44 * currentSpeedScale
+                if (distToEnd > 6.5) maxPower
+                else gdnCrawl + (maxPower - gdnCrawl) * (distToEnd / 6.5).coerceIn(0.0, 1.0)
             }
             mode == PassThroughMode.ALIGNED && finalHeadingErrDeg < 10.0 -> {
                 val alignCrawl = 0.38 * currentSpeedScale

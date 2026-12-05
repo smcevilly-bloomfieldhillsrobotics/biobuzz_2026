@@ -55,7 +55,7 @@ object AutoRoutePlanner {
     // - Seated physical pose: robot perimeter flush against BOTH corner walls!
     //   Red Garden (270°): right side hits x = 0 (center X = 8.75"), front intake hits y = 0 (center Y = 8.50")
     //   Blue Garden (90°): right side hits x = 144 (center X = 135.25"), front intake hits y = 144 (center Y = 135.50")
-    // - Plunge PID target pose: 0.75" cushion off both walls followed by 450ms open-loop flush seat.
+    // - Plunge PID target pose: 0.75" cushion off both walls followed by 280ms open-loop flush seat.
     val RED_GARDEN_POSE: Pose = poseFactory.of(8.75, 8.50, 270.0)
     val BLUE_GARDEN_POSE: Pose = poseFactory.of(135.25, 135.50, 90.0)
     val RED_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(9.50, 9.25, 270.0)
@@ -279,7 +279,7 @@ object AutoRoutePlanner {
             destPose = staging,
             alliance = alliance,
             route = route,
-            finalMode = if (isGarden) PassThroughMode.ALIGNED else PassThroughMode.NONE
+            finalMode = if (isGarden) PassThroughMode.GARDEN_ALIGN else PassThroughMode.NONE
         )
 
         if (isGarden) {

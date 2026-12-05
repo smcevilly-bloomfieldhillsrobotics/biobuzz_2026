@@ -119,7 +119,14 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
 
     override fun onStartCommand(): NextCommand {
         val shootPose = follower.pose()
-        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
+        val rawOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR)
+        val toOriginPaths = rawOriginPaths.mapIndexed { idx, p ->
+            followPath(
+                follower = follower,
+                path = p,
+                timeoutMs = if (idx == rawOriginPaths.lastIndex) UniversalAutoProgram.GARDEN_PLUNGE_TIMEOUT_MS else 6000L
+            )
+        }
         val backToShootPaths = paths.originCornerToShootPaths(paths.redOppositeShootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
         val parkPaths = paths.createOrthogonalParkPath(paths.redOppositeShootPose, isBlueAlliance = false, useTopHalf = true).map { followPath(follower, it) }
 
@@ -148,12 +155,12 @@ class RedIntakeOppositeShootAutoOpMode : NextOpMode() {
             },
             *toOriginPaths.toTypedArray(),
 
-            // 3. Intake at (0,0) Corner for 2 seconds (Collects closest Pollen balls)
+            // 3. Intake at (0,0) Corner for 1.5 seconds (Collects closest Pollen balls)
             instant {
                 currentStep = "At (0,0) corner: running intake to collect pollen balls..."
                 intakeLauncher.runIntakeForward()
             },
-            delay(3000L),
+            delay(1500L),
             instant {
                 currentStep = "Intake complete! Returning through Tile 7 to opposite shoot position..."
                 intakeLauncher.stopIntake()

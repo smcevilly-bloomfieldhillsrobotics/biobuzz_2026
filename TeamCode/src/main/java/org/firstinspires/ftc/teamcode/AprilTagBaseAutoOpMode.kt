@@ -240,7 +240,14 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                 activeCommand = if (tagConsistentlySeen) {
                     if (isOppositeStart) {
                         val shootPose = follower.pose()
-                        val toOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
+                        val rawOriginPaths = paths.shootToOriginCornerPaths(shootPose, TraverseRoute.CORRIDOR)
+                        val toOriginPaths = rawOriginPaths.mapIndexed { idx, p ->
+                            followPath(
+                                follower = follower,
+                                path = p,
+                                timeoutMs = if (idx == rawOriginPaths.lastIndex) UniversalAutoProgram.GARDEN_PLUNGE_TIMEOUT_MS else 6000L
+                            )
+                        }
                         val backToShootPaths = paths.originCornerToShootPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
 
                         series(
@@ -269,12 +276,12 @@ abstract class AprilTagBaseAutoOpMode : NextOpMode() {
                             },
                             *toOriginPaths.toTypedArray(),
 
-                            // 3. Intake at (0, 0) Corner for 3 seconds
+                            // 3. Intake at (0, 0) Corner for 1.5 seconds
                             instant {
                                 currentStep = "At (0, 0) corner: running intake to collect elements..."
                                 intakeLauncher.runIntakeForward()
                             },
-                            delay(3000L),
+                            delay(1500L),
                             instant {
                                 currentStep = "Intake complete! Preparing to return to shoot position..."
                                 intakeLauncher.stopIntake()

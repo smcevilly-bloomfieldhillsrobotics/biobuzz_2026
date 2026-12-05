@@ -51,7 +51,10 @@ interface AutoExecutionHooks {
     fun clearWallSeatDrive() {}
     fun setPathPassThrough(enabled: Boolean) {}
     fun setPathPassThroughMode(mode: PassThroughMode) {
-        setPathPassThrough(mode == PassThroughMode.FAST || mode == PassThroughMode.ALIGNED)
+        val blending = (mode == PassThroughMode.FAST) ||
+            (mode == PassThroughMode.ALIGNED) ||
+            (mode == PassThroughMode.GARDEN_ALIGN)
+        setPathPassThrough(blending)
     }
     fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
     fun onPathTimeout(stepDescription: String, path: Path) {}
@@ -64,9 +67,9 @@ object UniversalAutoProgram {
 
     const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
     const val MATCH_DURATION_MS = 30_000L
-    const val GARDEN_PLUNGE_TIMEOUT_MS = 1_200L
-    const val GARDEN_INTAKE_MS = 450L
-    const val GARDEN_EXIT_INTAKE_MS = 850L
+    const val GARDEN_PLUNGE_TIMEOUT_MS = 550L
+    const val GARDEN_INTAKE_MS = 280L
+    const val GARDEN_EXIT_INTAKE_MS = 550L
     const val SCOOP_LOWER_MS = 140L
     const val FLOWER_SCOOP_DWELL_MS = 700L
     const val MIN_SPINUP_MS = 250L
@@ -271,39 +274,55 @@ object UniversalAutoProgram {
             val flowerApproachPose = if (!isGarden) {
                 AutoRoutePlanner.getFlowerApproachPose(AutoRoutePlanner.targetToFlowerNum(cycleConfig.target))
             } else null
+            val gardenCornerPose = if (isGarden) {
+                AutoRoutePlanner.getGardenCornerPose(config.alliance)
+            } else null
 
             var scooperPreLoweredAtMs: Long? = null
+            var gardenIntakeStarted = false
             val pickupTraverseLabel = "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)..."
 
             // 3a. Traverse dynamically from live pose to Garden or Flower staging.
-            //     - For GARDEN pickups: start intake immediately so rollers spin up before hitting the 4x Pollen.
+            //     - For GARDEN pickups: spin up intake within 26.0" of the corner so total intake window stays <= 1500ms.
             //     - For FLOWER pickups: deploy scooper & start intake on the fly within 8.0" of approach staging!
             routine.add(instant {
                 scooperPreLoweredAtMs = null
+                gardenIntakeStarted = false
                 hooks.stopFlywheelsAndServos()
-                if (isGarden) {
-                    hooks.setIntakeForward()
-                }
             })
             routine.add(
                 followSegmentsDynamic(
                     stepLabel = pickupTraverseLabel,
                     activity = AutoActivityKind.TRAVERSE,
                     finalSegmentTimeoutMs = if (isGarden) GARDEN_PLUNGE_TIMEOUT_MS else 6000L,
-                    onProgressHook = if (!isGarden && flowerApproachPose != null) {
-                        {
-                            if (scooperPreLoweredAtMs == null) {
-                                val p = follower.pose()
-                                if (hypot(p.x() - flowerApproachPose.x(), p.y() - flowerApproachPose.y()) <= 8.0) {
-                                    scooperPreLoweredAtMs = clock()
-                                    engagedScoopFlower = cycleConfig.target
-                                    hooks.setStep(pickupTraverseLabel, AutoActivityKind.TRAVERSE, cycleConfig.target)
-                                    hooks.setScooperDown()
-                                    hooks.setIntakeForward()
+                    onProgressHook = when {
+                        isGarden && gardenCornerPose != null -> {
+                            {
+                                if (!gardenIntakeStarted) {
+                                    val p = follower.pose()
+                                    if (hypot(p.x() - gardenCornerPose.x(), p.y() - gardenCornerPose.y()) <= 26.0) {
+                                        gardenIntakeStarted = true
+                                        hooks.setIntakeForward()
+                                    }
                                 }
                             }
                         }
-                    } else null
+                        flowerApproachPose != null -> {
+                            {
+                                if (scooperPreLoweredAtMs == null) {
+                                    val p = follower.pose()
+                                    if (hypot(p.x() - flowerApproachPose.x(), p.y() - flowerApproachPose.y()) <= 8.0) {
+                                        scooperPreLoweredAtMs = clock()
+                                        engagedScoopFlower = cycleConfig.target
+                                        hooks.setStep(pickupTraverseLabel, AutoActivityKind.TRAVERSE, cycleConfig.target)
+                                        hooks.setScooperDown()
+                                        hooks.setIntakeForward()
+                                    }
+                                }
+                            }
+                        }
+                        else -> null
+                    }
                 ) { from ->
                     AutoRoutePlanner.planToPickupSegments(from, config.alliance, cycleConfig.target, cycleConfig.route)
                 }

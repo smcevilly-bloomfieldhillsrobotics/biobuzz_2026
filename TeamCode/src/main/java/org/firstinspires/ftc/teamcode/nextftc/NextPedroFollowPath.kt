@@ -54,7 +54,9 @@ class NextPedroFollowPath(
 
     override fun end(interrupted: Boolean) {
         onPassThroughModeChange?.invoke(PassThroughMode.NONE)
-        val isBlending = (passThroughMode == PassThroughMode.FAST || passThroughMode == PassThroughMode.ALIGNED)
+        val isBlending = (passThroughMode == PassThroughMode.FAST) ||
+            (passThroughMode == PassThroughMode.ALIGNED) ||
+            (passThroughMode == PassThroughMode.GARDEN_ALIGN)
         if (interrupted || timedOut || !isBlending) {
             follower.stop()
         }
@@ -82,7 +84,10 @@ fun followPath(
     passThroughMode = passThroughMode,
     onPassThroughModeChange = { mode ->
         onPassThroughModeChange?.invoke(mode)
-        onPassThroughChange?.invoke(mode == PassThroughMode.FAST || mode == PassThroughMode.ALIGNED)
+        val blending = (mode == PassThroughMode.FAST) ||
+            (mode == PassThroughMode.ALIGNED) ||
+            (mode == PassThroughMode.GARDEN_ALIGN)
+        onPassThroughChange?.invoke(blending)
     },
     onProgress = onProgress,
     onTimeout = onTimeout

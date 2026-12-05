@@ -1149,7 +1149,7 @@ const RoutePlanner = {
     if (target === "NONE") return [];
     const staging = this.getPickupStaging(alliance, target);
     const isGarden = target === "GARDEN";
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "ALIGNED" : "NONE");
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "GARDEN_ALIGN" : "NONE");
     if (isGarden) {
       waypoints.push(this.getGardenPlunge(alliance));
       modes.push("NONE");
@@ -1266,11 +1266,11 @@ function simulateAuto(rawCfg, tagScenario) {
     while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
     const finalHErrDeg = Math.abs(radToDeg(finalHErr));
     const mode = activeSeg.mode || "NONE";
-    const posTol = mode === "FAST" ? 2.40 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : 0.50));
-    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "ALIGNED" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0));
+    const posTol = mode === "FAST" ? 2.40 : (mode === "GARDEN_ALIGN" ? 2.00 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : 0.50)));
+    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "GARDEN_ALIGN" ? 7.5 : (mode === "ALIGNED" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0)));
     if (distToEnd < posTol && finalHErrDeg < headTolDeg) {
       segBusy = false;
-      if (mode !== "FAST" && mode !== "ALIGNED") { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
+      if (mode !== "FAST" && mode !== "ALIGNED" && mode !== "GARDEN_ALIGN") { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
       return;
     }
     const vx = activeSeg.x1 - activeSeg.x0, vy = activeSeg.y1 - activeSeg.y0;
@@ -1299,6 +1299,9 @@ function simulateAuto(rawCfg, tagScenario) {
     if (mode === "FAST") {
       const fastCrawl = 0.65 * scale;
       speedFactor = distToEnd > 5.5 ? maxP : fastCrawl + (maxP - fastCrawl) * Math.max(0, Math.min(1, distToEnd / 5.5));
+    } else if (mode === "GARDEN_ALIGN" && finalHErrDeg < 14.0) {
+      const gdnCrawl = 0.44 * scale;
+      speedFactor = distToEnd > 6.5 ? maxP : gdnCrawl + (maxP - gdnCrawl) * Math.max(0, Math.min(1, distToEnd / 6.5));
     } else if (mode === "ALIGNED" && finalHErrDeg < 10.0) {
       const alignCrawl = 0.38 * scale;
       speedFactor = distToEnd > 7.0 ? maxP : alignCrawl + (maxP - alignCrawl) * Math.max(0, Math.min(1, distToEnd / 7.0));
@@ -1394,7 +1397,7 @@ function simulateAuto(rawCfg, tagScenario) {
               return !segBusy || timedOut;
             },
             end(interrupted) {
-              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED";
+              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED" || seg.mode === "GARDEN_ALIGN";
               if (interrupted || !isBlending) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; }
             }
           };
@@ -1492,21 +1495,28 @@ function simulateAuto(rawCfg, tagScenario) {
     if (cc.target === "NONE") return;
     const isGarden = cc.target === "GARDEN";
     const flowerApproach = !isGarden ? RoutePlanner.getFlowerApproach(cc.target) : null;
+    const gardenCorner = isGarden ? RoutePlanner.getGardenCorner(cfg.alliance) : null;
     const pickupLabel = `C${num}: Traversing via ${cc.route} to ${cc.target}...`;
     let scoopPreLoweredAt = null;
+    let gdnIntakeStarted = false;
     routine.push(instant(() => {
       scoopPreLoweredAt = null;
+      gdnIntakeStarted = false;
       targetFw = 0;
       servosOpen = false;
-      if (isGarden) intakeOn = true;
     }));
     routine.push(followDynamic(
       pickupLabel,
       "TRAVERSE",
       null,
       from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route),
-      isGarden ? 1200 : 6000,
-      !isGarden && flowerApproach ? () => {
+      isGarden ? 550 : 6000,
+      isGarden && gardenCorner ? () => {
+        if (!gdnIntakeStarted && Math.hypot(plant.x - gardenCorner.x, plant.y - gardenCorner.y) <= 26.0) {
+          gdnIntakeStarted = true;
+          intakeOn = true;
+        }
+      } : (!isGarden && flowerApproach ? () => {
         if (scoopPreLoweredAt === null && Math.hypot(plant.x - flowerApproach.x, plant.y - flowerApproach.y) <= 8.0) {
           scoopPreLoweredAt = nowMs;
           engagedScoopFlower = cc.target;
@@ -1514,7 +1524,7 @@ function simulateAuto(rawCfg, tagScenario) {
           scooperDown = true;
           intakeOn = true;
         }
-      } : null
+      } : null)
     ));
     if (isGarden) {
       const targetCornerRad = degToRad(cfg.alliance === "BLUE" ? 90.0 : 270.0);
@@ -1531,7 +1541,7 @@ function simulateAuto(rawCfg, tagScenario) {
           while (hErr < -Math.PI) hErr += 2 * Math.PI;
           gardenSeatCmd = { fwd: 0.22, str: -0.22, turn: Math.max(-0.25, Math.min(0.25, hErr * HEADING_P)) };
         },
-        isFinished: () => nowMs - gt0 >= 450,
+        isFinished: () => nowMs - gt0 >= 280,
         end(interrupted) { gardenSeatCmd = null; if (interrupted) intakeOn = false; }
       });
     } else {
@@ -1584,7 +1594,7 @@ function simulateAuto(rawCfg, tagScenario) {
       routine.push({
         start() { exitT0 = nowMs; exitIntakeStopped = false; returnCmd.start(); },
         execute() {
-          if (!exitIntakeStopped && nowMs - exitT0 >= 850) { intakeOn = false; exitIntakeStopped = true; }
+          if (!exitIntakeStopped && nowMs - exitT0 >= 550) { intakeOn = false; exitIntakeStopped = true; }
           returnCmd.execute();
         },
         isFinished: () => returnCmd.isFinished(),
