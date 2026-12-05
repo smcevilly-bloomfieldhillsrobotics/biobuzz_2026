@@ -226,14 +226,15 @@ object UniversalAutoProgram {
                     if (prim.abortedNoTag && effectiveMode == AprilTagMode.REROUTE) {
                         val oppositeSide = if (intendedSide == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
                         val oppositeShoot = AutoRoutePlanner.getShootPose(config.alliance, shootType, oppositeSide)
+                        val routeDesc = config.describeRoute(recoveryRoute)
 
                         val seq = series(
                             instant { hooks.preSpinFlywheels() },
                             followSegmentsDynamic(
-                                "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via ${recoveryRoute.name} to ${oppositeSide.name}...",
+                                "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via $routeDesc to ${oppositeSide.name}...",
                                 AutoActivityKind.TAG_RECOVERY_TRAVERSE
                             ) { from ->
-                                AutoRoutePlanner.planToShootSegments(from, config.alliance, recoveryRoute, oppositeShoot)
+                                AutoRoutePlanner.planToShootSegments(from, config.alliance, recoveryRoute, oppositeShoot, config.pathMode)
                             },
                             makeLaunchCmd(
                                 labelPrefix = "$cycleLabel (Opposite Recovery)",
@@ -309,7 +310,8 @@ object UniversalAutoProgram {
             var scooperPreLoweredAtMs: Long? = null
             var scoopStalledOnWall = false
             var gardenIntakeStarted = false
-            val pickupTraverseLabel = "C$cycleNum: Traversing via ${cycleConfig.route.name} to ${cycleConfig.target.name} ($ballDesc)..."
+            val cycleRouteDesc = config.describeRoute(cycleConfig.route)
+            val pickupTraverseLabel = "C$cycleNum: Traversing via $cycleRouteDesc to ${cycleConfig.target.name} ($ballDesc)..."
 
             // 3a. Traverse dynamically from live pose to Garden or Flower staging.
             //     - For GARDEN pickups: spin up intake within 26.0" of the corner so total intake window stays <= 1500ms.
@@ -359,7 +361,7 @@ object UniversalAutoProgram {
                         else -> null
                     }
                 ) { from ->
-                    AutoRoutePlanner.planToPickupSegments(from, config.alliance, cycleConfig.target, cycleConfig.route)
+                    AutoRoutePlanner.planToPickupSegments(from, config.alliance, cycleConfig.target, cycleConfig.route, config.pathMode)
                 }
             )
 
@@ -559,10 +561,10 @@ object UniversalAutoProgram {
             routine.add(instant { hooks.preSpinFlywheels() })
             val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
             val returnToShootCmd = followSegmentsDynamic(
-                stepLabel = "C$cycleNum: Returning via ${cycleConfig.route.name} to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
+                stepLabel = "C$cycleNum: Returning via $cycleRouteDesc to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
                 activity = AutoActivityKind.TRAVERSE
             ) { from ->
-                AutoRoutePlanner.planToShootSegments(from, config.alliance, cycleConfig.route, nextShoot)
+                AutoRoutePlanner.planToShootSegments(from, config.alliance, cycleConfig.route, nextShoot, config.pathMode)
             }
             if (isGarden) {
                 routine.add(object : NextCommand {
@@ -663,15 +665,16 @@ object UniversalAutoProgram {
                 }
 
                 if (config.parkTarget != ParkTarget.NONE) {
+                    val parkRouteDesc = config.describeRoute(config.parkRoute)
                     val label = if (emergency) {
-                        "26.5s Cutoff! Preempting cycle -> Safe Park (${config.parkTarget.name} via ${config.parkRoute.name})..."
+                        "26.5s Cutoff! Preempting cycle -> Safe Park (${config.parkTarget.name} via $parkRouteDesc)..."
                     } else {
-                        "Cycles complete! Parking (${config.parkTarget.name} via ${config.parkRoute.name})..."
+                        "Cycles complete! Parking (${config.parkTarget.name} via $parkRouteDesc)..."
                     }
                     val kind = if (emergency) AutoActivityKind.EMERGENCY_PARK_TRAVERSE else AutoActivityKind.PARK_TRAVERSE
                     parkCommands.add(
                         followSegmentsDynamic(label, kind) { from ->
-                            AutoRoutePlanner.planSafeParkSegments(from, config.alliance, config.parkTarget, config.parkRoute)
+                            AutoRoutePlanner.planSafeParkSegments(from, config.alliance, config.parkTarget, config.parkRoute, config.pathMode)
                         }
                     )
                     parkCommands.add(instant {
@@ -704,7 +707,8 @@ object UniversalAutoProgram {
                             alliance = config.alliance,
                             parkTarget = config.parkTarget,
                             parkRoute = config.parkRoute,
-                            scooperDown = (engagedScoopFlower != null)
+                            scooperDown = (engagedScoopFlower != null),
+                            pathMode = config.pathMode
                         )
                     }
                     val dynamicCutoffMs = (MATCH_DURATION_MS - reserveMs).coerceAtMost(EMERGENCY_PARK_CUTOFF_MS)

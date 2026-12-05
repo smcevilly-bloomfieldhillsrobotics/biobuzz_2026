@@ -717,24 +717,19 @@ object AutoManualPdfGenerator {
 
         val menuRows = listOf(
             listOf("0", "Alliance", "RED, BLUE (or LOCKED)", "Sets alliance, TeleOp transition & allowed alliance flowers"),
-            listOf("1", "Start Side", "AUDIENCE, FAR_SIDE", "Starting wall: Audience (Y=8.5\", 90°) or Far Side (Y=135.5\", 270°)"),
-            listOf("2", "C1 Start Delay", "0s .. 15s (1s steps)", "Wait on wall before C1 move to clear an alliance partner's path"),
-            listOf("3", "C1 Shoot Pos", "ANGLED, STRAIGHT", "Selects both your physical starting tile AND C1 preload shot pose"),
-            listOf("4", "C2 Target", "GARDEN, 2x Alliance Flowers, NONE", "Balls to collect in Cycle 2 (NONE hides C3 & C4 -> 11-item menu)"),
-            listOf("5", "C2 Route", "CORRIDOR, CENTER", "Highway used for C2 (CORRIDOR = X=26.5/117.5; CENTER = X=72.0)"),
-            listOf("6", "C2 Side", "AUDIENCE, FAR_SIDE", "Field side to return & shoot collected C2 balls"),
-            listOf("7", "C2 Shoot Pos", "STRAIGHT, ANGLED", "Shooting pocket geometry on C2 return side"),
-            listOf("8*", "C3 Target", "NONE, GARDEN, 2x Alliance Flowers", "Cycle 3 pickup (NONE hides C4 -> 15-item menu; active -> 19 items)"),
-            listOf("9*", "C3 Route", "CENTER, CORRIDOR", "Highway used for Cycle 3 pickup & return"),
-            listOf("10*", "C3 Side", "AUDIENCE, FAR_SIDE", "Field side to return & shoot collected C3 balls"),
-            listOf("11*", "C3 Shoot Pos", "STRAIGHT, ANGLED", "Shooting pocket geometry on C3 return side"),
+            listOf("1", "Path Mode", "FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE", "Global routing (default FASTEST); FORCE_CENTER/CORRIDOR overrides routes"),
+            listOf("2", "Start Side", "AUDIENCE, FAR_SIDE", "Starting wall: Audience (Y=8.5\", 90°) or Far Side (Y=135.5\", 270°)"),
+            listOf("3", "C1 Start Delay", "0s .. 15s (1s steps)", "Wait on wall before C1 move to clear an alliance partner's path"),
+            listOf("4", "C1 Shoot Pos", "ANGLED, STRAIGHT", "Selects both your physical starting tile AND C1 preload shot pose"),
+            listOf("5", "C2 Target", "GARDEN, 2x Alliance Flowers, NONE", "Balls to collect in Cycle 2 (NONE hides C3 & C4)"),
+            listOf("6+", "C2 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C2 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
+            listOf("8*", "C3 Target", "NONE, GARDEN, 2x Alliance Flowers", "Cycle 3 pickup (shown automatically when C2 != NONE)"),
+            listOf("9*", "C3 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C3 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
             listOf("12**", "C4 Target", "NONE, GARDEN, 2x Alliance Flowers", "4th scoring cycle! Shown automatically when C2 & C3 != NONE"),
-            listOf("13**", "C4 Route", "CORRIDOR, CENTER", "Highway used for Cycle 4 pickup & return"),
-            listOf("14**", "C4 Side", "FAR_SIDE, AUDIENCE", "Field side to return & shoot collected C4 balls"),
-            listOf("15**", "C4 Shoot Pos", "ANGLED, STRAIGHT", "Shooting pocket geometry on C4 return side"),
+            listOf("13**", "C4 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C4 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
             listOf("Last-2", "AprilTag Mode", "REROUTE, WAIT_IN_PLACE, OFF", "REROUTE = cross-field recovery; WAIT_IN_PLACE = hold for tag (<=26.5s park); OFF = blind"),
             listOf("Last-1", "End Game Park", "BOTTOM_HALF, TOP_HALF, NONE", "Selects outer corner of 12\"×24\" park away from partner robot"),
-            listOf("Last", "End Game Route", "CORRIDOR, CENTER", "Transit lane into X=33\"/111\" partner-bypass park approach")
+            listOf("Last", "End Game Route", "CORRIDOR, CENTER (if PER_CYCLE)", "Park transit lane when Path Mode = PER_CYCLE")
         )
         y = drawTable(
             g = g,

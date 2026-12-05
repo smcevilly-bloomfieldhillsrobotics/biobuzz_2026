@@ -775,7 +775,8 @@ object AutoSimulationEngine {
             "__C4_${c.cycle4.target}_${c.cycle4.route}_${c.cycle4.side}_${c.cycle4.shootPos}"
         }
         val pkStr = if (c.parkTarget == ParkTarget.NONE) "PK_NONE" else "PK_${c.parkTarget}_${c.parkRoute}"
+        val pmPrefix = if (c.pathMode == PathMode.PER_CYCLE) "" else "${c.pathMode.name}_"
         val scenSuffix = if (scenario == TagScenario.ALWAYS_VISIBLE) "" else "__${scenario.name}"
-        return "${c.alliance}_${c.startSide}_C1_${c.c1Shoot}__${c2Str}__${c3Str}${c4Str}__${pkStr}$scenSuffix"
+        return "${c.alliance}_${pmPrefix}${c.startSide}_C1_${c.c1Shoot}__${c2Str}__${c3Str}${c4Str}__${pkStr}$scenSuffix"
     }
 }

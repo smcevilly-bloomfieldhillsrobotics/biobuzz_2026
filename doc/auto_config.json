@@ -1,5 +1,6 @@
 {
     "alliance": "RED",
+    "pathMode": "FASTEST",
     "startSide": "AUDIENCE",
     "startDelay": 0,
     "c1Shoot": "ANGLED",

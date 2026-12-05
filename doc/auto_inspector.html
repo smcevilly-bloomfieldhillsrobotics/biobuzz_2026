@@ -320,6 +320,15 @@
       </select>
     </div>
     <div class="form-group">
+      <label>Path Mode</label>
+      <select id="cfgPathMode">
+        <option value="FASTEST" selected>FASTEST (Shortest Safe Path)</option>
+        <option value="FORCE_CENTER">FORCE_CENTER (Center Tunnel X=72)</option>
+        <option value="FORCE_CORRIDOR">FORCE_CORRIDOR (Outer X=26.5/117.5)</option>
+        <option value="PER_CYCLE">PER_CYCLE (Use C2/C3/C4/Park Route)</option>
+      </select>
+    </div>
+    <div class="form-group">
       <label>Start Side</label>
       <select id="cfgStartSide">
         <option value="AUDIENCE">AUDIENCE (Bottom Y=8.5")</option>
@@ -456,6 +465,8 @@
         <option value="MATCH_RESET_TIP_SWAP">Match Reset + Hive Tip-Swap</option>
         <option value="FORCE_C1_TAG_MISSING">Force C1 Tag Missing</option>
         <option value="FORCE_C2_TAG_MISSING">Force C2 Tag Missing</option>
+        <option value="FORCE_C3_TAG_MISSING">Force C3 Tag Missing</option>
+        <option value="FORCE_C4_TAG_MISSING">Force C4 Tag Missing</option>
       </select>
     </div>
     <div class="form-group">
@@ -476,7 +487,8 @@
 
     <div class="section-tag">Visual Overlays</div>
     <div class="checkbox-row">
-      <label><input type="checkbox" id="chkSwept" checked /> Swept Chassis Envelope</label>
+      <label><input type="checkbox" id="chkSwept" checked /> Swept Envelope</label>
+      <label><input type="checkbox" id="chkReroute" checked /> Reroute Paths</label>
       <label><input type="checkbox" id="chkHighways" checked /> Highways/Crosswalks</label>
       <label><input type="checkbox" id="chkSightline" checked /> Limelight FOV</label>
     </div>
@@ -1008,22 +1020,24 @@ const RoutePlanner = {
       ? { minX: 0.0, minY: 96.0, maxX: 18.0, maxY: 114.0, req: PARTNER_SPIN_CLEARANCE }
       : { minX: 126.0, minY: 24.0, maxX: 144.0, maxY: 42.0, req: PARTNER_SPIN_CLEARANCE };
   },
-  findShortestSpinSafePath(sx, sy, dx, dy, alliance, route, extraObs) {
+  findShortestSpinSafePath(sx, sy, dx, dy, alliance, route, extraObs, pathMode = "PER_CYCLE") {
     if (Math.hypot(dx - sx, dy - sy) <= 0.25) return [[sx, sy], [dx, dy]];
     const physObs = extraObs ? BASE_OBSTACLES.concat([extraObs]) : BASE_OBSTACLES;
+    let effRoute = route;
+    if (pathMode === "FASTEST") effRoute = null;
+    else if (pathMode === "FORCE_CENTER") effRoute = "CENTER";
+    else if (pathMode === "FORCE_CORRIDOR") effRoute = "CORRIDOR";
+
+    const crossesMidline = (sy < 67.0 && dy > 77.0) || (sy > 77.0 && dy < 67.0);
     const gates = [];
-    const inMid = y => y >= 47.0 && y <= 97.0;
-    if (!inMid(sy) && !inMid(dy)) {
-      if (route === "CORRIDOR") {
+    if (effRoute && crossesMidline) {
+      if (effRoute === "CORRIDOR") {
         gates.push({ minX: 48.0, minY: 68.0, maxX: 96.0, maxY: 76.0, req: 0.5 });
         if (alliance === "RED") gates.push({ minX: 96.0, minY: 68.0, maxX: 144.0, maxY: 76.0, req: 0.5 });
         else gates.push({ minX: 0.0, minY: 68.0, maxX: 48.0, maxY: 76.0, req: 0.5 });
       } else {
-        const crosses = (sy < 60.0 && dy > 84.0) || (sy > 84.0 && dy < 60.0);
-        if (crosses) {
-          gates.push({ minX: 0.0, minY: 68.0, maxX: 48.0, maxY: 76.0, req: 0.5 });
-          gates.push({ minX: 96.0, minY: 68.0, maxX: 144.0, maxY: 76.0, req: 0.5 });
-        }
+        gates.push({ minX: 0.0, minY: 68.0, maxX: 48.0, maxY: 76.0, req: 0.5 });
+        gates.push({ minX: 96.0, minY: 68.0, maxX: 144.0, maxY: 76.0, req: 0.5 });
       }
     }
     if (gates.length) {
@@ -1032,7 +1046,7 @@ const RoutePlanner = {
     }
     return runVisibilityDijkstra(sx, sy, dx, dy, physObs) || [[sx, sy], [dx, dy]];
   },
-  buildVisibilityTransit(fromPose, destPose, alliance, route, finalMode, extraObs = null) {
+  buildVisibilityTransit(fromPose, destPose, alliance, route, finalMode, extraObs = null, pathMode = "PER_CYCLE") {
     const waypoints = [fromPose];
     const modes = [];
     let cx = fromPose.x, cy = fromPose.y, curDeg = normDeg360(fromPose.deg);
@@ -1083,11 +1097,11 @@ const RoutePlanner = {
     if (ptRectDist(sdx, sdy, 45.0, 139.0, 51.0, 144.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdy > 122.4) sdy = 122.4;
     if (ptRectDist(sdx, sdy, 139.0, 93.0, 144.0, 99.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdx > 122.4) sdx = 122.4;
     if (ptRectDist(sdx, sdy, 93.0, 0.0, 99.0, 5.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdy < 21.6) sdy = 21.6;
-    if (ptRectDist(sdx, sdy, 0.0, 45.0, 5.0, 51.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdx < 21.6) sdx = 21.6;
+    if (ptRectDist(sdx, sdy, 0.0, 45.0, 5.0, 51.0) < FLOWER_SPIN_CLEARANCE - 0.05 && exOrSdxCheck(sdx)) sdx = 21.6;
     const hasDestPocketSlide = Math.hypot(destPose.x - sdx, destPose.y - sdy) > 0.30;
     const safeFinalMode = hasDestPocketSlide ? "ALIGNED" : finalMode;
 
-    const xyPath = this.findShortestSpinSafePath(cx, cy, sdx, sdy, alliance, route, extraObs);
+    const xyPath = this.findShortestSpinSafePath(cx, cy, sdx, sdy, alliance, route, extraObs, pathMode);
     let totalSafeLen = 0;
     for (let i = 1; i < xyPath.length; i++) {
       totalSafeLen += Math.hypot(xyPath[i][0] - xyPath[i - 1][0], xyPath[i][1] - xyPath[i - 1][1]);
@@ -1162,11 +1176,11 @@ const RoutePlanner = {
     }
     return this.buildPlannedSegments([startP, pose(shootP.x, shootP.y, startP.deg), shootP], ["ALIGNED", "SHOOT_STOP"]);
   },
-  planToPickup(fromP, alliance, target, route) {
+  planToPickup(fromP, alliance, target, route, pathMode = "PER_CYCLE") {
     if (target === "NONE") return [];
     const staging = this.getPickupStaging(alliance, target);
     const isGarden = target === "GARDEN";
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "GARDEN_ALIGN" : "NONE");
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "GARDEN_ALIGN" : "NONE", null, pathMode);
     if (isGarden) {
       waypoints.push(this.getGardenPlunge(alliance));
       modes.push("NONE");
@@ -1181,27 +1195,27 @@ const RoutePlanner = {
     const ap = this.getFlowerApproach(target);
     return this.buildPlannedSegments([fromP, ap], ["NONE"], true);
   },
-  planToShoot(fromP, alliance, route, shootP) {
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, shootP, alliance, route, "SHOOT_STOP");
+  planToShoot(fromP, alliance, route, shootP, pathMode = "PER_CYCLE") {
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, shootP, alliance, route, "SHOOT_STOP", null, pathMode);
     return this.buildPlannedSegments(waypoints, modes);
   },
-  buildParkTransit(fromP, alliance, parkTarget, parkRoute) {
+  buildParkTransit(fromP, alliance, parkTarget, parkRoute, pathMode = "PER_CYCLE") {
     if (parkTarget === "NONE") return { waypoints: [], modes: [] };
     const parkP = this.getParkPose(alliance, parkTarget);
     const staging = this.getParkPocketStaging(alliance, parkTarget);
     const partnerObs = this.getOppositePartnerObs(alliance, parkTarget);
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, parkRoute, "ALIGNED", partnerObs);
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, parkRoute, "ALIGNED", partnerObs, pathMode);
     waypoints.push(parkP);
     modes.push("NONE");
     return { waypoints, modes };
   },
-  planSafePark(fromP, alliance, parkTarget, parkRoute) {
-    const { waypoints, modes } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute);
+  planSafePark(fromP, alliance, parkTarget, parkRoute, pathMode = "PER_CYCLE") {
+    const { waypoints, modes } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute, pathMode);
     return this.buildPlannedSegments(waypoints, modes);
   },
-  estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute, scooperDown = false) {
+  estimateSafeParkTimeMs(fromP, alliance, parkTarget, parkRoute, scooperDown = false, pathMode = "PER_CYCLE") {
     if (parkTarget === "NONE") return 0;
-    const { waypoints } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute);
+    const { waypoints } = this.buildParkTransit(fromP, alliance, parkTarget, parkRoute, pathMode);
     let dist = 0, segs = 0;
     for (let i = 1; i < waypoints.length; i++) {
       const d = Math.hypot(waypoints[i].x - waypoints[i - 1].x, waypoints[i].y - waypoints[i - 1].y);
@@ -1211,6 +1225,7 @@ const RoutePlanner = {
     return Math.max(3500, Math.min(scooperDown ? 6900 : 6600, ms));
   }
 };
+function exOrSdxCheck(v) { return v < 21.6; }
 
 // --- Alliance Flower Target Filtering & Symmetric Coercion ---
 function coerceTargetForAlliance(target, alliance) {
@@ -1353,6 +1368,13 @@ function simulateAuto(rawCfg, tagScenario) {
     else if (act === "SCOOP_FLOWER_POLLEN") currentBalls = `4x Yellow Pollen (${fl})`;
     else if (act === "AIM_AND_SHOOT" && txt.includes("Spinning up")) shotAttempts++;
   };
+  const effPathMode = cfg.pathMode || "FASTEST";
+  const describeRoute = r => {
+    if (effPathMode === "FASTEST") return "FASTEST";
+    if (effPathMode === "FORCE_CENTER") return "CENTER (Forced)";
+    if (effPathMode === "FORCE_CORRIDOR") return "CORRIDOR (Forced)";
+    return r;
+  };
   const isTagVisible = () => {
     const angToHive = Math.atan2(72.0 - plant.y, 72.0 - plant.x);
     let d = angToHive - plant.hRad;
@@ -1360,10 +1382,13 @@ function simulateAuto(rawCfg, tagScenario) {
     while (d < -Math.PI) d += 2 * Math.PI;
     if (Math.abs(radToDeg(d)) > 42.0) return false;
     const side = plant.y < 72.0 ? "AUDIENCE" : "FAR_SIDE";
+    const isRecovery = currentStep.includes("(Opposite Recovery)");
     if (tagScenario === "ALWAYS_VISIBLE") return true;
     if (tagScenario === "MATCH_RESET_TIP_SWAP") return side === uprightSide;
-    if (tagScenario === "FORCE_C1_TAG_MISSING") return !(shotAttempts === 1 && side === cfg.startSide);
-    if (tagScenario === "FORCE_C2_TAG_MISSING") return !(shotAttempts === 2 && side === cfg.cycle2.side);
+    if (tagScenario === "FORCE_C1_TAG_MISSING") return !(currentStep.startsWith("C1 (Preload):") && !isRecovery && side === cfg.startSide);
+    if (tagScenario === "FORCE_C2_TAG_MISSING") return !(currentStep.startsWith("C2:") && !isRecovery && side === cfg.cycle2.side);
+    if (tagScenario === "FORCE_C3_TAG_MISSING") return !(currentStep.startsWith("C3:") && !isRecovery && side === cfg.cycle3.side);
+    if (tagScenario === "FORCE_C4_TAG_MISSING") return !(currentStep.startsWith("C4:") && !isRecovery && side === cfg.cycle4.side);
     return true;
   };
   const getScaledVel = () => {
@@ -1503,10 +1528,11 @@ function simulateAuto(rawCfg, tagScenario) {
         if (prim.abortedNoTag && mode === "REROUTE") {
           const opp = side === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
           const oppPose = RoutePlanner.getShootPose(cfg.alliance, shootType, opp);
+          const rDesc = describeRoute(recRoute);
           rec = series([
             instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }),
-            followDynamic(`${label}: No tag on ${side}! Rerouting via ${recRoute} to ${opp}...`, "TAG_RECOVERY_TRAVERSE", null,
-              from => RoutePlanner.planToShoot(from, cfg.alliance, recRoute, oppPose)),
+            followDynamic(`${label}: No tag on ${side}! Rerouting via ${rDesc} to ${opp}...`, "TAG_RECOVERY_TRAVERSE", null,
+              from => RoutePlanner.planToShoot(from, cfg.alliance, recRoute, oppPose, effPathMode)),
             makeLaunch(`${label} (Opposite Recovery)`, 25000, "WAIT_IN_PLACE", feedMs)
           ]);
           rec.start();
@@ -1536,7 +1562,8 @@ function simulateAuto(rawCfg, tagScenario) {
     const isGarden = cc.target === "GARDEN";
     const flowerApproach = !isGarden ? RoutePlanner.getFlowerApproach(cc.target) : null;
     const gardenCorner = isGarden ? RoutePlanner.getGardenCorner(cfg.alliance) : null;
-    const pickupLabel = `C${num}: Traversing via ${cc.route} to ${cc.target}...`;
+    const rDesc = describeRoute(cc.route);
+    const pickupLabel = `C${num}: Traversing via ${rDesc} to ${cc.target}...`;
     let scoopPreLoweredAt = null;
     let gdnIntakeStarted = false;
     routine.push(instant(() => {
@@ -1549,7 +1576,7 @@ function simulateAuto(rawCfg, tagScenario) {
       pickupLabel,
       "TRAVERSE",
       null,
-      from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route),
+      from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route, effPathMode),
       isGarden ? 550 : 6000,
       isGarden && gardenCorner ? () => {
         if (!gdnIntakeStarted && Math.hypot(plant.x - gardenCorner.x, plant.y - gardenCorner.y) <= 26.0) {
@@ -1677,10 +1704,10 @@ function simulateAuto(rawCfg, tagScenario) {
     routine.push(instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }));
     const sPose = RoutePlanner.getShootPose(cfg.alliance, cc.shootPos, cc.side);
     const returnCmd = followDynamic(
-      `C${num}: Returning via ${cc.route} to ${cc.side} ${cc.shootPos} Shoot...`,
+      `C${num}: Returning via ${rDesc} to ${cc.side} ${cc.shootPos} Shoot...`,
       "TRAVERSE",
       null,
-      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose)
+      from => RoutePlanner.planToShoot(from, cfg.alliance, cc.route, sPose, effPathMode)
     );
     if (cc.target === "GARDEN") {
       let exitT0 = 0, exitIntakeStopped = false;
@@ -1703,7 +1730,7 @@ function simulateAuto(rawCfg, tagScenario) {
   addCycle(2, cfg.cycle2);
   if (cfg.cycle2.target !== "NONE") {
     addCycle(3, cfg.cycle3);
-    if (cfg.cycle3.target !== "NONE") {
+    if (cfg.cycle3.target !== "NONE" && cfg.cycle4) {
       addCycle(4, cfg.cycle4);
     }
   }
@@ -1725,11 +1752,12 @@ function simulateAuto(rawCfg, tagScenario) {
       pCmds.push(instant(() => { engagedScoopFlower = null; scooperDown = false; }));
     }
     if (cfg.parkTarget !== "NONE") {
+      const pkRouteDesc = describeRoute(cfg.parkRoute);
       pCmds.push(followDynamic(
-        emergency ? `Dynamic Cutoff! Preempting cycle → Safe Park (${cfg.parkTarget} via ${cfg.parkRoute})...`
-                  : `Cycles complete! Parking (${cfg.parkTarget} via ${cfg.parkRoute})...`,
+        emergency ? `Dynamic Cutoff! Preempting cycle → Safe Park (${cfg.parkTarget} via ${pkRouteDesc})...`
+                  : `Cycles complete! Parking (${cfg.parkTarget} via ${pkRouteDesc})...`,
         emergency ? "EMERGENCY_PARK_TRAVERSE" : "PARK_TRAVERSE", null,
-        from => RoutePlanner.planSafePark(from, cfg.alliance, cfg.parkTarget, cfg.parkRoute)
+        from => RoutePlanner.planSafePark(from, cfg.alliance, cfg.parkTarget, cfg.parkRoute, effPathMode)
       ));
       pCmds.push(instant(() => setStep(`Autonomous Complete & Parked (${cfg.parkTarget})!`, "PARKED")));
     } else {
@@ -1750,7 +1778,7 @@ function simulateAuto(rawCfg, tagScenario) {
     const preX = plant.x, preY = plant.y, preH = normDeg360(radToDeg(plant.hRad));
     if (completionMs === null) {
       if (!isParking && cfg.parkTarget !== "NONE") {
-        const reserve = RoutePlanner.estimateSafeParkTimeMs(livePose(), cfg.alliance, cfg.parkTarget, cfg.parkRoute, engagedScoopFlower !== null);
+        const reserve = RoutePlanner.estimateSafeParkTimeMs(livePose(), cfg.alliance, cfg.parkTarget, cfg.parkRoute, engagedScoopFlower !== null, effPathMode);
         const cutoff = Math.min(26500, 30000 - reserve);
         if (elapsedMs >= cutoff) {
           activeSeq.end(true); isParking = true; preempted = true;
@@ -1877,8 +1905,43 @@ function simulateAuto(rawCfg, tagScenario) {
       plc.isInsidePark && plc.avoidsOppositeHalf && plc.overlapArea >= 20.0 && plc.overlapArea <= 52.0;
   }
 
+  // Precompute planned "What-If" AprilTag Reroute polylines for every active shooting cycle
+  const reroutePreviews = [];
+  if (resolveTagMode() === "REROUTE") {
+    const candCycles = [
+      { tag: "C1", side: cfg.startSide, shootPos: cfg.c1Shoot, route: cfg.cycle2.route }
+    ];
+    if (cfg.cycle2.target !== "NONE") {
+      candCycles.push({ tag: "C2", side: cfg.cycle2.side, shootPos: cfg.cycle2.shootPos, route: cfg.cycle2.route });
+      if (cfg.cycle3.target !== "NONE") {
+        candCycles.push({ tag: "C3", side: cfg.cycle3.side, shootPos: cfg.cycle3.shootPos, route: cfg.cycle3.route });
+        if (cfg.cycle4 && cfg.cycle4.target !== "NONE") {
+          candCycles.push({ tag: "C4", side: cfg.cycle4.side, shootPos: cfg.cycle4.shootPos, route: cfg.cycle4.route });
+        }
+      }
+    }
+    const byKey = new Map();
+    for (const cyc of candCycles) {
+      const fromP = RoutePlanner.getShootPose(cfg.alliance, cyc.shootPos, cyc.side);
+      const oppSide = cyc.side === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
+      const oppP = RoutePlanner.getShootPose(cfg.alliance, cyc.shootPos, oppSide);
+      const segs = RoutePlanner.planToShoot(fromP, cfg.alliance, cyc.route, oppP, effPathMode);
+      if (!segs.length) continue;
+      const pts = [[segs[0].x0, segs[0].y0]];
+      for (const sg of segs) pts.push([sg.x1, sg.y1]);
+      const key = pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join("|");
+      if (byKey.has(key)) {
+        byKey.get(key).tags.push(cyc.tag);
+      } else {
+        byKey.set(key, { tags: [cyc.tag], pts, dest: oppP });
+      }
+    }
+    byKey.forEach(v => reroutePreviews.push(v));
+  }
+
   return {
     cfg, tagScenario, frames, spans, ballsScored, collisions, pathTimeouts,
+    reroutePreviews,
     completionSec: lastF.t, totalDist, minWall, minHive, minFlower,
     preempted, parkedCleanly,
     healthy: collisions.length === 0 && pathTimeouts.length === 0 && completionMs !== null && completionMs <= 30000 && parkedCleanly
@@ -1899,9 +1962,22 @@ let playTimeSec = 0;
 let playing = false;
 let lastTickMs = null;
 
+function syncRouteControlsForPathMode() {
+  const pm = document.getElementById("cfgPathMode").value;
+  const perCycle = pm === "PER_CYCLE";
+  ["cfgC2Route", "cfgC3Route", "cfgC4Route", "cfgParkRoute"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = !perCycle;
+    el.style.opacity = perCycle ? "1.0" : "0.45";
+    el.title = perCycle ? "" : `Overridden globally by Path Mode = ${pm}`;
+  });
+}
+
 function readConfigFromUI() {
   return {
     alliance: document.getElementById("cfgAlliance").value,
+    pathMode: document.getElementById("cfgPathMode").value,
     startSide: document.getElementById("cfgStartSide").value,
     startDelay: parseInt(document.getElementById("cfgStartDelay").value || "0", 10),
     c1Shoot: document.getElementById("cfgC1Shoot").value,
@@ -1933,7 +2009,9 @@ function readConfigFromUI() {
 function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   const c4 = c.cycle4 || { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" };
   document.getElementById("cfgAlliance").value = c.alliance;
+  document.getElementById("cfgPathMode").value = c.pathMode || "FASTEST";
   syncTargetOptionsForAlliance();
+  syncRouteControlsForPathMode();
   document.getElementById("cfgStartSide").value = c.startSide;
   document.getElementById("cfgStartDelay").value = c.startDelay;
   document.getElementById("cfgC1Shoot").value = c.c1Shoot;
@@ -1957,6 +2035,7 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
 
 function recomputeSimulation() {
   syncTargetOptionsForAlliance();
+  syncRouteControlsForPathMode();
   const cfg = readConfigFromUI();
   const scen = document.getElementById("cfgTagScenario").value;
   sim = simulateAuto(cfg, scen);
@@ -2198,6 +2277,64 @@ function renderCurrentFrame() {
     }
   }
 
+  // Planned "What-If" AprilTag Reroute Paths Overlay (dashed orange polylines + arrowheads + labels)
+  const chkRerouteEl = document.getElementById("chkReroute");
+  if (chkRerouteEl && chkRerouteEl.checked && sim.reroutePreviews && sim.reroutePreviews.length) {
+    sim.reroutePreviews.forEach((rp, idx) => {
+      const pts = rp.pts;
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = "rgba(251,146,60,0.82)";
+      ctx.lineWidth = 2.1;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      pts.forEach(([px, py], k) => {
+        if (k === 0) ctx.moveTo(fx(px), fy(py));
+        else ctx.lineTo(fx(px), fy(py));
+      });
+      ctx.stroke();
+
+      // Opposite-side recovery shoot pose ghost ring
+      ctx.beginPath();
+      ctx.arc(fx(rp.dest.x), fy(rp.dest.y), 5.5, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(251,146,60,0.9)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Directional arrowhead & compact cycle badge on the longest chord
+      let bestI = 1, bestLen = 0;
+      for (let k = 1; k < pts.length; k++) {
+        const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        if (d > bestLen) { bestLen = d; bestI = k; }
+      }
+      const [ax0, ay0] = pts[bestI - 1], [ax1, ay1] = pts[bestI];
+      const tMid = Math.min(0.68, Math.max(0.32, 0.45 + (idx % 3 - 1) * 0.12));
+      const mx = fx(ax0 + (ax1 - ax0) * tMid), my = fy(ay0 + (ay1 - ay0) * tMid);
+      const ang = Math.atan2(fy(ay1) - fy(ay0), fx(ax1) - fx(ax0));
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.moveTo(mx + 7 * Math.cos(ang), my + 7 * Math.sin(ang));
+      ctx.lineTo(mx - 6 * Math.cos(ang - 0.55), my - 6 * Math.sin(ang - 0.55));
+      ctx.lineTo(mx - 6 * Math.cos(ang + 0.55), my - 6 * Math.sin(ang + 0.55));
+      ctx.closePath();
+      ctx.fill();
+
+      const lbl = `${rp.tags.join("·")} Reroute`;
+      ctx.font = "bold 9.5px Consolas, monospace";
+      const tw = ctx.measureText(lbl).width + 10;
+      ctx.fillStyle = "rgba(15,23,42,0.88)";
+      ctx.fillRect(mx - tw / 2, my - 19, tw, 14);
+      ctx.strokeStyle = "rgba(251,146,60,0.85)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - tw / 2, my - 19, tw, 14);
+      ctx.fillStyle = "#fed7aa";
+      ctx.textAlign = "center";
+      ctx.fillText(lbl, mx, my - 9);
+      ctx.restore();
+    });
+  }
+
   // Full Trajectory Centerline (colored by activity)
   for (let i = 1; i < sim.frames.length; i++) {
     const p0 = sim.frames[i - 1], p1 = sim.frames[i];
@@ -2379,14 +2516,14 @@ document.getElementById("timeSlider").oninput = e => {
 };
 
 [
-  "cfgAlliance", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
+  "cfgAlliance", "cfgPathMode", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
   "cfgC2Target", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
   "cfgC3Target", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
   "cfgC4Target", "cfgC4Route", "cfgC4Side", "cfgC4Shoot",
   "cfgStrictTag", "cfgTagScenario", "cfgParkTarget", "cfgParkRoute"
 ].forEach(id => document.getElementById(id).onchange = () => { playing = false; lastTickMs = null; updatePlayBtn(); recomputeSimulation(); });
 
-["chkSwept", "chkHighways", "chkSightline"].forEach(id => document.getElementById(id).onchange = renderCurrentFrame);
+["chkSwept", "chkReroute", "chkHighways", "chkSightline"].forEach(id => document.getElementById(id).onchange = renderCurrentFrame);
 
 canvas.onmousemove = e => {
   const rect = canvas.getBoundingClientRect();
@@ -2404,7 +2541,7 @@ document.getElementById("presetSelect").onchange = e => {
   playing = false; updatePlayBtn();
   if (v === "flagship3") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
+      alliance: "RED", pathMode: "FASTEST", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2412,7 +2549,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "ALWAYS_VISIBLE");
   } else if (v === "red4sweep") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
+      alliance: "RED", pathMode: "FASTEST", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       cycle3: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       cycle4: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2420,7 +2557,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "ALWAYS_VISIBLE");
   } else if (v === "blue4sweep") {
     applyConfigToUI({
-      alliance: "BLUE", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
+      alliance: "BLUE", pathMode: "FASTEST", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       cycle4: { target: "BLUE_PARK_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
@@ -2428,7 +2565,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "ALWAYS_VISIBLE");
   } else if (v === "blue3") {
     applyConfigToUI({
-      alliance: "BLUE", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
+      alliance: "BLUE", pathMode: "FASTEST", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
@@ -2436,7 +2573,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "ALWAYS_VISIBLE");
   } else if (v === "tipswap_red") {
     applyConfigToUI({
-      alliance: "RED", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "STRAIGHT",
+      alliance: "RED", pathMode: "FASTEST", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle3: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2444,7 +2581,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "MATCH_RESET_TIP_SWAP");
   } else if (v === "c2missing") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
+      alliance: "RED", pathMode: "PER_CYCLE", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "RED_GARDEN_SIDE", route: "CENTER", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2452,7 +2589,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "FORCE_C2_TAG_MISSING");
   } else if (v === "delay10") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 13, c1Shoot: "ANGLED",
+      alliance: "RED", pathMode: "PER_CYCLE", startSide: "AUDIENCE", startDelay: 13, c1Shoot: "ANGLED",
       cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2460,7 +2597,7 @@ document.getElementById("presetSelect").onchange = e => {
     }, "ALWAYS_VISIBLE");
   } else if (v === "dualflower") {
     applyConfigToUI({
-      alliance: "RED", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
+      alliance: "RED", pathMode: "FASTEST", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "STRAIGHT",
       cycle2: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       cycle3: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
@@ -2475,6 +2612,7 @@ document.getElementById("btnExportJson").onclick = () => {
   const c = readConfigFromUI();
   const payload = {
     alliance: c.alliance,
+    pathMode: c.pathMode,
     startSide: c.startSide,
     startDelay: c.startDelay,
     c1Shoot: c.c1Shoot,
@@ -2512,6 +2650,7 @@ document.getElementById("fileImportJson").onchange = e => {
       const obj = JSON.parse(ev.target.result);
       applyConfigToUI({
         alliance: obj.alliance || "RED",
+        pathMode: obj.pathMode || "FASTEST",
         startSide: obj.startSide || "AUDIENCE",
         startDelay: obj.startDelay || 0,
         c1Shoot: obj.c1Shoot || "STRAIGHT",

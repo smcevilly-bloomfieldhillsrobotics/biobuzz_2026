@@ -18,6 +18,7 @@ enum class AllianceColor { RED, BLUE }
 enum class StartSide { AUDIENCE, FAR_SIDE }
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
+enum class PathMode { FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE }
 enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
 enum class AprilTagMode { REROUTE, WAIT_IN_PLACE, OFF }
 enum class PickupTarget {
@@ -78,6 +79,7 @@ data class CycleConfig(
 
 data class AutoConfig(
     var alliance: AllianceColor = AllianceColor.RED,
+    var pathMode: PathMode = PathMode.FASTEST,
     var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1
     var startDelay: Int = 0,
     var c1Shoot: ShootPos = ShootPos.ANGLED,
@@ -91,6 +93,13 @@ data class AutoConfig(
 ) {
     init {
         strictAprilTag = (aprilTagMode != AprilTagMode.OFF)
+    }
+
+    fun describeRoute(cycleRoute: TraverseRoute): String = when (pathMode) {
+        PathMode.FASTEST -> "FASTEST"
+        PathMode.FORCE_CENTER -> "CENTER (Forced)"
+        PathMode.FORCE_CORRIDOR -> "CORRIDOR (Forced)"
+        PathMode.PER_CYCLE -> cycleRoute.name
     }
 
     /**
@@ -276,6 +285,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         val showC3 = config.cycle2.target != PickupTarget.NONE
         val showC4 = showC3 && config.cycle3.target != PickupTarget.NONE
+        val showPerCycleRoutes = config.pathMode == PathMode.PER_CYCLE
 
         data class MenuEntry(
             val label: String,
@@ -302,6 +312,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                     }
                 }
             ))
+            add(MenuEntry("Path Mode", { config.pathMode.name },
+                { config.pathMode = nextEnum(config.pathMode) },
+                { config.pathMode = prevEnum(config.pathMode) }))
             add(MenuEntry("Start Side", { config.startSide.name },
                 { config.startSide = nextEnum(config.startSide) },
                 { config.startSide = prevEnum(config.startSide) }))
@@ -314,9 +327,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             add(MenuEntry("C2 Target", { config.cycle2.target.name },
                 { config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance) },
                 { config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance) }))
-            add(MenuEntry("C2 Route", { config.cycle2.route.name },
-                { config.cycle2.route = nextEnum(config.cycle2.route) },
-                { config.cycle2.route = prevEnum(config.cycle2.route) }))
+            if (showPerCycleRoutes) {
+                add(MenuEntry("C2 Route", { config.cycle2.route.name },
+                    { config.cycle2.route = nextEnum(config.cycle2.route) },
+                    { config.cycle2.route = prevEnum(config.cycle2.route) }))
+            }
             add(MenuEntry("C2 Side", { config.cycle2.side.name },
                 { config.cycle2.side = nextEnum(config.cycle2.side) },
                 { config.cycle2.side = prevEnum(config.cycle2.side) }))
@@ -327,9 +342,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 add(MenuEntry("C3 Target", { config.cycle3.target.name },
                     { config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) },
                     { config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) }))
-                add(MenuEntry("C3 Route", { config.cycle3.route.name },
-                    { config.cycle3.route = nextEnum(config.cycle3.route) },
-                    { config.cycle3.route = prevEnum(config.cycle3.route) }))
+                if (showPerCycleRoutes) {
+                    add(MenuEntry("C3 Route", { config.cycle3.route.name },
+                        { config.cycle3.route = nextEnum(config.cycle3.route) },
+                        { config.cycle3.route = prevEnum(config.cycle3.route) }))
+                }
                 add(MenuEntry("C3 Side", { config.cycle3.side.name },
                     { config.cycle3.side = nextEnum(config.cycle3.side) },
                     { config.cycle3.side = prevEnum(config.cycle3.side) }))
@@ -341,9 +358,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 add(MenuEntry("C4 Target", { config.cycle4.target.name },
                     { config.cycle4.target = config.cycle4.target.nextForAlliance(config.alliance) },
                     { config.cycle4.target = config.cycle4.target.prevForAlliance(config.alliance) }))
-                add(MenuEntry("C4 Route", { config.cycle4.route.name },
-                    { config.cycle4.route = nextEnum(config.cycle4.route) },
-                    { config.cycle4.route = prevEnum(config.cycle4.route) }))
+                if (showPerCycleRoutes) {
+                    add(MenuEntry("C4 Route", { config.cycle4.route.name },
+                        { config.cycle4.route = nextEnum(config.cycle4.route) },
+                        { config.cycle4.route = prevEnum(config.cycle4.route) }))
+                }
                 add(MenuEntry("C4 Side", { config.cycle4.side.name },
                     { config.cycle4.side = nextEnum(config.cycle4.side) },
                     { config.cycle4.side = prevEnum(config.cycle4.side) }))
@@ -363,9 +382,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             add(MenuEntry("End Game Park", { config.parkTarget.name },
                 { config.parkTarget = nextEnum(config.parkTarget) },
                 { config.parkTarget = prevEnum(config.parkTarget) }))
-            add(MenuEntry("End Game Route", { config.parkRoute.name },
-                { config.parkRoute = nextEnum(config.parkRoute) },
-                { config.parkRoute = prevEnum(config.parkRoute) }))
+            if (showPerCycleRoutes) {
+                add(MenuEntry("End Game Route", { config.parkRoute.name },
+                    { config.parkRoute = nextEnum(config.parkRoute) },
+                    { config.parkRoute = prevEnum(config.parkRoute) }))
+            }
         }
 
         numMenuItems = entries.size

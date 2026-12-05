@@ -37,6 +37,7 @@ class AutoPathVerificationTest {
                                         for (parkRoute in parkRoutes) {
                                             val cfg = AutoConfig(
                                                 alliance = alliance,
+                                                pathMode = PathMode.PER_CYCLE,
                                                 startSide = startSide,
                                                 startDelay = 0,
                                                 c1Shoot = c1Shoot,
@@ -84,6 +85,7 @@ class AutoPathVerificationTest {
                                     val c3Side = if (startSide == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
                                     val cfg = AutoConfig(
                                         alliance = alliance,
+                                        pathMode = PathMode.PER_CYCLE,
                                         startSide = startSide,
                                         startDelay = 0,
                                         c1Shoot = c1Shoot,
@@ -119,6 +121,7 @@ class AutoPathVerificationTest {
                         val flower = if (alliance == AllianceColor.RED) PickupTarget.RED_GARDEN_SIDE else PickupTarget.BLUE_GARDEN_SIDE
                         val baseCfg = AutoConfig(
                             alliance = alliance,
+                            pathMode = PathMode.PER_CYCLE,
                             startSide = startSide,
                             startDelay = 0,
                             c1Shoot = c1Shoot,
@@ -709,5 +712,112 @@ class AutoPathVerificationTest {
         )
         assertTrue("Robot must complete Option A Endgame Park cleanly before 30.0s!", neverSeenC2Sim.parkedCleanly && neverSeenC2Sim.finishedBefore30Sec)
         assertEquals(0, neverSeenC2Sim.collisions.size)
+    }
+
+    @Test
+    fun pathModeFastestForceCenterAndForceCorridorTest() {
+        // 1. Default PathMode must be FASTEST
+        assertEquals(PathMode.FASTEST, AutoConfig().pathMode)
+
+        // 2. User scenario: RED starting FAR_SIDE, C2 -> RED_PARK_SIDE (Flower 1 Top),
+        //    C3 -> RED_GARDEN_SIDE (Flower 4 Left), returning to FAR_SIDE shoot & parking.
+        //    Even when cycle2.route / cycle3.route say CORRIDOR:
+        //    - Under FORCE_CENTER:
+        //      a) Same-half move (Far-Side Shoot -> Flower 1 RED_PARK_SIDE) stays direct on the North end (Y > 105").
+        //      b) Cross-half moves (Far-Side Shoot -> Flower 4 RED_GARDEN_SIDE and return -> Far-Side Shoot)
+        //         MUST traverse through the Center Tunnel (X in [50", 94"] across Y in [66", 78"]),
+        //         never entering the West Corridor (X < 47") across Y in [66", 78"]!
+        val redFarCenterCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            pathMode = PathMode.FORCE_CENTER,
+            startSide = StartSide.FAR_SIDE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(PickupTarget.RED_PARK_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+            cycle3 = CycleConfig(PickupTarget.RED_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+            cycle4 = CycleConfig(PickupTarget.NONE),
+            parkTarget = ParkTarget.TOP_HALF,
+            parkRoute = TraverseRoute.CORRIDOR
+        )
+        val centerSim = AutoSimulationEngine.simulate(
+            config = redFarCenterCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 40L
+        )
+        assertEquals("FORCE_CENTER run must have 0 collisions (${centerSim.collisions})", 0, centerSim.collisions.size)
+        assertEquals("FORCE_CENTER run must have 0 path timeouts (${centerSim.pathTimeouts})", 0, centerSim.pathTimeouts.size)
+        assertTrue("FORCE_CENTER run must complete & park cleanly!", centerSim.parkedCleanly && centerSim.finishedBefore30Sec)
+        assertEquals("Expected all 3 cycles (Preload + Flower 1 + Flower 4) to score!", 3, centerSim.shotsCompleted)
+
+        // Same-half check: before C2 finishes shooting (t <= C2 AIM_AND_SHOOT end), Y must stay on North half (> 105")
+        val c2ShootEndSec = centerSim.activityTimeline.filter { it.activity == AutoActivityKind.AIM_AND_SHOOT }[1].endSec
+        val sameHalfMinY = centerSim.frames.filter { it.timeSec <= c2ShootEndSec }.minOf { it.y }
+        assertTrue(
+            "Same-half Far-Side -> Flower 1 move under FORCE_CENTER must stay direct on North side (minY=$sameHalfMinY)",
+            sameHalfMinY > 105.0
+        )
+
+        // Cross-half check: every midline crossing (Y in 66..78) during C3 must pass through Center Tunnel (X in 50..94)
+        val midlineFramesCenter = centerSim.frames.filter { it.y in 66.0..78.0 }
+        assertTrue("C3 must cross the Y=72 midline going to/from RED_GARDEN_SIDE!", midlineFramesCenter.size >= 4)
+        assertTrue(
+            "Under FORCE_CENTER, ALL midline crossings must stay inside Center Tunnel X in [50, 94] (got X=${midlineFramesCenter.map { it.x }})",
+            midlineFramesCenter.all { it.x in 50.0..94.0 }
+        )
+
+        // 3. Under FORCE_CORRIDOR (even when cycle2/cycle3/park routes say CENTER):
+        //    All midline crossings (Y in 66..78) for RED must stay in the West Outer Corridor (X < 47")!
+        val redFarCorridorCfg = redFarCenterCfg.copy(
+            pathMode = PathMode.FORCE_CORRIDOR,
+            cycle2 = redFarCenterCfg.cycle2.copy(route = TraverseRoute.CENTER),
+            cycle3 = redFarCenterCfg.cycle3.copy(route = TraverseRoute.CENTER),
+            parkRoute = TraverseRoute.CENTER
+        )
+        val corridorSim = AutoSimulationEngine.simulate(
+            config = redFarCorridorCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 40L
+        )
+        assertEquals(0, corridorSim.collisions.size)
+        assertEquals(0, corridorSim.pathTimeouts.size)
+        assertTrue(corridorSim.parkedCleanly && corridorSim.finishedBefore30Sec)
+        val midlineFramesCorridor = corridorSim.frames.filter { it.y in 66.0..78.0 }
+        assertTrue(midlineFramesCorridor.size >= 4)
+        assertTrue(
+            "Under FORCE_CORRIDOR, ALL Red midline crossings must use West Corridor X < 47\" (got X=${midlineFramesCorridor.map { it.x }})",
+            midlineFramesCorridor.all { it.x < 47.0 }
+        )
+
+        // 4. Symmetric BLUE scenario (AUDIENCE Start -> C2 BLUE_PARK_SIDE -> C3 BLUE_GARDEN_SIDE) under FORCE_CENTER & FASTEST
+        val blueAudCenterCfg = AutoConfig(
+            alliance = AllianceColor.BLUE,
+            pathMode = PathMode.FORCE_CENTER,
+            startSide = StartSide.AUDIENCE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(PickupTarget.BLUE_PARK_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle3 = CycleConfig(PickupTarget.BLUE_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle4 = CycleConfig(PickupTarget.NONE),
+            parkTarget = ParkTarget.BOTTOM_HALF,
+            parkRoute = TraverseRoute.CORRIDOR
+        )
+        val blueCenterSim = AutoSimulationEngine.simulate(blueAudCenterCfg, dtMs = 10L, frameSampleEveryMs = 40L)
+        assertEquals(0, blueCenterSim.collisions.size)
+        assertTrue(blueCenterSim.parkedCleanly && blueCenterSim.finishedBefore30Sec)
+        val blueMidline = blueCenterSim.frames.filter { it.y in 66.0..78.0 }
+        assertTrue(blueMidline.size >= 4 && blueMidline.all { it.x in 50.0..94.0 })
+
+        val fastestSim = AutoSimulationEngine.simulate(
+            config = redFarCenterCfg.copy(pathMode = PathMode.FASTEST),
+            dtMs = 10L,
+            frameSampleEveryMs = 40L
+        )
+        assertEquals(0, fastestSim.collisions.size)
+        assertEquals(0, fastestSim.pathTimeouts.size)
+        assertTrue(fastestSim.parkedCleanly && fastestSim.finishedBefore30Sec)
+        assertTrue(
+            "FASTEST mode should finish faster than or equal to FORCE_CENTER (${fastestSim.completionTimeSec}s vs ${centerSim.completionTimeSec}s)",
+            fastestSim.completionTimeSec <= centerSim.completionTimeSec + 0.05
+        )
     }
 }

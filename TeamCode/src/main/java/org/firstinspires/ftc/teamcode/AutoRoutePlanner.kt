@@ -271,7 +271,8 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         target: PickupTarget,
-        route: TraverseRoute
+        route: TraverseRoute,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): List<PlannedSegment> {
         if (target == PickupTarget.NONE) return emptyList()
         val staging = getPickupStagingPose(alliance, target)
@@ -281,7 +282,8 @@ object AutoRoutePlanner {
             destPose = staging,
             alliance = alliance,
             route = route,
-            finalMode = if (isGarden) PassThroughMode.GARDEN_ALIGN else PassThroughMode.NONE
+            finalMode = if (isGarden) PassThroughMode.GARDEN_ALIGN else PassThroughMode.NONE,
+            pathMode = pathMode
         )
 
         if (isGarden) {
@@ -295,8 +297,9 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         target: PickupTarget,
-        route: TraverseRoute
-    ): List<Path> = planToPickupSegments(fromPose, alliance, target, route).map { it.path }
+        route: TraverseRoute,
+        pathMode: PathMode = PathMode.PER_CYCLE
+    ): List<Path> = planToPickupSegments(fromPose, alliance, target, route, pathMode).map { it.path }
 
     /**
      * Straight constant-heading 14.0" scoop advance into the Flower's Pollen retrieval opening.
@@ -338,14 +341,16 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         route: TraverseRoute,
-        targetShootPose: Pose
+        targetShootPose: Pose,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): List<PlannedSegment> {
         val (waypoints, modes) = buildVisibilityTransit(
             fromPose = fromPose,
             destPose = targetShootPose,
             alliance = alliance,
             route = route,
-            finalMode = PassThroughMode.SHOOT_STOP
+            finalMode = PassThroughMode.SHOOT_STOP,
+            pathMode = pathMode
         )
         return buildPlannedSegments(waypoints, modes)
     }
@@ -354,8 +359,9 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         route: TraverseRoute,
-        targetShootPose: Pose
-    ): List<Path> = planToShootSegments(fromPose, alliance, route, targetShootPose).map { it.path }
+        targetShootPose: Pose,
+        pathMode: PathMode = PathMode.PER_CYCLE
+    ): List<Path> = planToShootSegments(fromPose, alliance, route, targetShootPose, pathMode).map { it.path }
 
     private fun getOppositePartnerObstacle(
         alliance: AllianceColor,
@@ -394,7 +400,8 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         parkTarget: ParkTarget,
-        parkRoute: TraverseRoute
+        parkRoute: TraverseRoute,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): Pair<MutableList<Pose>, MutableList<PassThroughMode>> {
         if (parkTarget == ParkTarget.NONE) return Pair(mutableListOf(), mutableListOf())
         val parkPose = getParkPose(alliance, parkTarget)
@@ -407,7 +414,8 @@ object AutoRoutePlanner {
             alliance = alliance,
             route = parkRoute,
             finalMode = PassThroughMode.ALIGNED,
-            extraObstacle = partnerObs
+            extraObstacle = partnerObs,
+            pathMode = pathMode
         )
         waypoints.add(parkPose)
         modes.add(PassThroughMode.NONE)
@@ -421,9 +429,10 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         parkTarget: ParkTarget,
-        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
+        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): List<PlannedSegment> {
-        val (waypoints, modes) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute)
+        val (waypoints, modes) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute, pathMode)
         return buildPlannedSegments(waypoints, modes)
     }
 
@@ -431,8 +440,9 @@ object AutoRoutePlanner {
         fromPose: Pose,
         alliance: AllianceColor,
         parkTarget: ParkTarget,
-        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
-    ): List<Path> = planSafeParkSegments(fromPose, alliance, parkTarget, parkRoute).map { it.path }
+        parkRoute: TraverseRoute = TraverseRoute.CORRIDOR,
+        pathMode: PathMode = PathMode.PER_CYCLE
+    ): List<Path> = planSafeParkSegments(fromPose, alliance, parkTarget, parkRoute, pathMode).map { it.path }
 
     /**
      * Estimates conservative closed-loop travel time (ms) required to reach [parkTarget] safely
@@ -443,10 +453,11 @@ object AutoRoutePlanner {
         alliance: AllianceColor,
         parkTarget: ParkTarget,
         parkRoute: TraverseRoute,
-        scooperDown: Boolean = false
+        scooperDown: Boolean = false,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): Long {
         if (parkTarget == ParkTarget.NONE) return 0L
-        val (wps, _) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute)
+        val (wps, _) = buildParkTransit(fromPose, alliance, parkTarget, parkRoute, pathMode)
 
         var dist = 0.0
         var segments = 0
@@ -466,7 +477,7 @@ object AutoRoutePlanner {
      * to [destPose] (which sits inside spin-safe space):
      * 1. Escapes any tight wall/garden/flower/hive pocket at CONSTANT current heading into spin-safe space.
      * 2. Solves exact 2D visibility-graph Dijkstra around Hive Legs, Flowers, optional Partner box,
-     *    and CORRIDOR/CENTER route gates.
+     *    and global/per-cycle CORRIDOR/CENTER route gates.
      * 3. Distributes holonomic rotation smoothly across spin-safe travel so heading finishes early.
      */
     private fun buildVisibilityTransit(
@@ -475,7 +486,8 @@ object AutoRoutePlanner {
         alliance: AllianceColor,
         route: TraverseRoute,
         finalMode: PassThroughMode,
-        extraObstacle: ClearanceObstacle? = null
+        extraObstacle: ClearanceObstacle? = null,
+        pathMode: PathMode = PathMode.PER_CYCLE
     ): Pair<MutableList<Pose>, MutableList<PassThroughMode>> {
         val waypoints = mutableListOf(fromPose)
         val modes = mutableListOf<PassThroughMode>()
@@ -556,6 +568,7 @@ object AutoRoutePlanner {
             dest = safeDestXY,
             alliance = alliance,
             route = route,
+            pathMode = pathMode,
             extraObstacle = extraObstacle
         )
 
@@ -609,6 +622,7 @@ object AutoRoutePlanner {
         dest: XY,
         alliance: AllianceColor,
         route: TraverseRoute,
+        pathMode: PathMode,
         extraObstacle: ClearanceObstacle?
     ): List<XY> {
         if (hypot(dest.x - start.x, dest.y - start.y) <= 0.25) {
@@ -617,11 +631,22 @@ object AutoRoutePlanner {
 
         val physicalObstacles = if (extraObstacle != null) BASE_OBSTACLES + extraObstacle else BASE_OBSTACLES
 
-        // Virtual route-selection gates across Y in [68, 76] to honor CORRIDOR vs CENTER choice
+        val effectiveGateRoute: TraverseRoute? = when (pathMode) {
+            PathMode.FASTEST -> null
+            PathMode.FORCE_CENTER -> TraverseRoute.CENTER
+            PathMode.FORCE_CORRIDOR -> TraverseRoute.CORRIDOR
+            PathMode.PER_CYCLE -> route
+        }
+
+        // Virtual route-selection gates across Y in [68, 76]:
+        // - Applied whenever start and dest lie on opposite sides of the Y in [68, 76] midline strip
+        //   (so Flower 4 at Y=48.0, Flower 2 at Y=96.0, Red Park at Y>=91.7, and Blue Park at Y<=52.3
+        //   all honor FORCE_CENTER / FORCE_CORRIDOR / per-cycle CENTER/CORRIDOR!).
+        // - Same-half moves (both Y < 67 or both Y > 77) stay direct without detouring to center.
+        val crossesMidline = (start.y < 67.0 && dest.y > 77.0) || (start.y > 77.0 && dest.y < 67.0)
         val routeGates = mutableListOf<ClearanceObstacle>()
-        val inMidBand = { p: XY -> p.y in 47.0..97.0 }
-        if (!inMidBand(start) && !inMidBand(dest)) {
-            if (route == TraverseRoute.CORRIDOR) {
+        if (effectiveGateRoute != null && crossesMidline) {
+            if (effectiveGateRoute == TraverseRoute.CORRIDOR) {
                 routeGates.add(ClearanceObstacle(48.0, 68.0, 96.0, 76.0, 0.5))
                 if (alliance == AllianceColor.RED) {
                     routeGates.add(ClearanceObstacle(96.0, 68.0, 144.0, 76.0, 0.5))
@@ -629,11 +654,8 @@ object AutoRoutePlanner {
                     routeGates.add(ClearanceObstacle(0.0, 68.0, 48.0, 76.0, 0.5))
                 }
             } else {
-                val crossesNorthSouth = (start.y < 60.0 && dest.y > 84.0) || (start.y > 84.0 && dest.y < 60.0)
-                if (crossesNorthSouth) {
-                    routeGates.add(ClearanceObstacle(0.0, 68.0, 48.0, 76.0, 0.5))
-                    routeGates.add(ClearanceObstacle(96.0, 68.0, 144.0, 76.0, 0.5))
-                }
+                routeGates.add(ClearanceObstacle(0.0, 68.0, 48.0, 76.0, 0.5))
+                routeGates.add(ClearanceObstacle(96.0, 68.0, 144.0, 76.0, 0.5))
             }
         }
 

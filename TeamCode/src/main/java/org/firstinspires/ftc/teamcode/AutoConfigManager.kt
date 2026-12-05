@@ -15,6 +15,7 @@ object AutoConfigManager {
         val editor = prefs.edit()
         
         editor.putString("alliance", config.alliance.name)
+        editor.putString("pathMode", config.pathMode.name)
         editor.putString("startSide", config.startSide.name)
         editor.putInt("startDelay", config.startDelay)
         editor.putString("c1Shoot", config.c1Shoot.name)
@@ -54,6 +55,11 @@ object AutoConfigManager {
                 val obj = JSONObject(jsonString)
                 
                 config.alliance = AllianceColor.valueOf(obj.getString("alliance"))
+                val pathModeStr = obj.optString("pathMode", "")
+                if (pathModeStr.isNotEmpty()) {
+                    config.pathMode = runCatching { PathMode.valueOf(pathModeStr) }
+                        .getOrDefault(PathMode.FASTEST)
+                }
                 config.startSide = StartSide.valueOf(obj.getString("startSide"))
                 config.startDelay = obj.getInt("startDelay")
                 config.c1Shoot = ShootPos.valueOf(obj.getString("c1Shoot"))
@@ -102,6 +108,11 @@ object AutoConfigManager {
         try {
             if (prefs.contains("alliance")) {
                 config.alliance = AllianceColor.valueOf(prefs.getString("alliance", config.alliance.name)!!)
+                val savedPathMode = prefs.getString("pathMode", null)
+                if (!savedPathMode.isNullOrEmpty()) {
+                    config.pathMode = runCatching { PathMode.valueOf(savedPathMode) }
+                        .getOrDefault(PathMode.FASTEST)
+                }
                 config.startSide = StartSide.valueOf(prefs.getString("startSide", config.startSide.name)!!)
                 config.startDelay = prefs.getInt("startDelay", config.startDelay)
                 config.c1Shoot = ShootPos.valueOf(prefs.getString("c1Shoot", config.c1Shoot.name)!!)
