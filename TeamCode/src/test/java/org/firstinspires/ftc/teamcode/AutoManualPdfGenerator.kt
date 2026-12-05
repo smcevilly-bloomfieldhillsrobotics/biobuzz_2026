@@ -319,7 +319,7 @@ object AutoManualPdfGenerator {
         // Footer
         g.drawLine(MARGIN, PAGE_H - 58, PAGE_W - MARGIN, PAGE_H - 58, C_BORDER, 1.5)
         val footFont = fontSans(false, 17)
-        g.drawString("FTC BIOBUZZ • Universal Configurable Autonomous Operations Manual (17.5\"W × 17.0\"L + 3.0\" Scoop)", MARGIN, PAGE_H - 28, footFont, C_MUTED)
+        g.drawString("FTC BIOBUZZ • Universal Configurable Autonomous Operations Manual (17.5\"W × 17.0\"L + 4.0\" Scoop)", MARGIN, PAGE_H - 28, footFont, C_MUTED)
         val rightFoot = "Pinpoint Odometry • Pedro Pathing • Limelight 3A"
         g.drawString(rightFoot, PAGE_W - MARGIN - footFont.stringWidth(rightFoot), PAGE_H - 28, footFont, C_MUTED)
         return g
@@ -604,7 +604,7 @@ object AutoManualPdfGenerator {
             g,
             "Every alliance has 4 autonomous scoring loads on the field: C1 Preload (4x Yellow Pollen) + Alliance Garden (4x Yellow Pollen) + " +
                 "Alliance Flower A (4x Yellow Pollen) + Alliance Flower B (4x Yellow Pollen) = 16 Yellow Pollen. With flywheel pre-spin and fast " +
-                "+3.0\" wall-seated scooping, our 4-cycle sweep finishes all 4 shots at ${String.format(Locale.US, "%.2fs", c4ShotDoneSec)} " +
+                "+4.0\" wall-seated scooping, our 4-cycle sweep finishes all 4 shots at ${String.format(Locale.US, "%.2fs", c4ShotDoneSec)} " +
                 "(ahead of the unchanged <= 26.50s park cutoff!) and settles parked at ${String.format(Locale.US, "%.2fs", fourCycle.redSweep.completionTimeSec)}. " +
                 "Closed-loop physics verified across $totalVerifiedRuns trajectories with 0 collisions and 100% timely parking.",
             MARGIN + 28, y + 74, fullW - 52, 27, fontSans(false, 18), C_SLATE
@@ -948,13 +948,13 @@ object AutoManualPdfGenerator {
     }
 
     // =========================================================================================
-    // PAGE 5: PICKUP TARGETS (GARDEN & +3.0" FLOWERS) & SAFE HIGHWAY ROUTING
+    // PAGE 5: PICKUP TARGETS (GARDEN & +4.0" FLOWERS) & SAFE HIGHWAY ROUTING
     // =========================================================================================
     private fun renderPage5PickupsAndRouting(): PdfCanvas {
         val g = newPageCanvas(
             5, 7,
             "BALL PICKUPS & OBSTACLE-SAFE HIGHWAY ROUTING",
-            "Flush Two-Wall Corner Gardens • +3.0\" Wall-Seated Flower Scoops • Highway & Crosswalk Lanes"
+            "Flush Two-Wall Corner Gardens • +4.0\" Wall-Seated Flower Scoops • Wide Clearance Routing"
         )
         var y = 158
         val fullW = PAGE_W - 2 * MARGIN
@@ -996,8 +996,8 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, y, rightW, 402, accent = C_AMBER)
         g.drawString("Flush Wall-Seated Pickup Mechanics", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val mechText = listOf(
-            "• Corner Gardens (Pre-Running Intake + 0.75\" Cushion + 0.45s Seat + Exit Intake): Intake starts immediately on GARDEN transit (servos closed), sweeps diagonally through (14.5, 19.5, 270°) / (129.5, 124.5, 90°) into a 0.75\" cushioned plunge, seats FLUSH (+0.22 fwd, -0.22 str) for 0.45s, and keeps intake running during exit!",
-            "• Perimeter Flowers (+3.0\" Scoop, 8.5\" Stroke): Scooper deploys on the move within 8\" of staging (20.0\" off wall), advances 8.5\" straight (0.72× speed) to 11.50\" from the wall so the scoop reaches FLUSH (0.00\") against the wall (700ms dwell at +0.18 fwd), then backs out 8.5\" (0.85× speed)!"
+            "• Corner Gardens (Pre-Running Intake + 0.75\" Cushion + 0.28s Seat + Exit Intake): Intake starts within 26\" of corner (servos closed), sweeps through (14.5, 19.5, 270°) / (129.5, 124.5, 90°) into a 0.75\" cushioned plunge, seats FLUSH (+0.22 fwd, -0.22 str) for 0.28s, and keeps intake running during exit!",
+            "• Perimeter Flowers (+4.0\" Scoop, 14.0\" High-Clearance Stroke): Stages 26.5\" off the wall (+21.5\" from Flower), lowers +4.0\" scoop once aligned within 5.5\", advances 14.0\" straight to 12.50\" off the wall (1.20s clean dwell, or 0.50s/0.20s early-exit on wall stall), then backs out 14.0\" clear!"
         )
         var my = y + 68
         for (m in mechText) {
@@ -1008,7 +1008,7 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, rCard2Y, rightW, mapSize - 418, accent = C_TEAL)
         g.drawString("Visibility-Graph Tangent Routing", rx + 24, rCard2Y + 36, fontSans(true, 21), C_NAVY)
         val routeText = listOf(
-            "• Shortest Tangent Chords (CORRIDOR vs CENTER): Solves exact 2D visibility-graph shortest paths around inflated Hive Legs (X=48\"/96\") and Flowers (5.0\"), cutting diagonal chords while keeping CORRIDOR (outer lane) or CENTER (X=64\"..80\" tunnel) separation!",
+            "• Shortest Tangent Chords (CORRIDOR vs CENTER): Solves exact 2D visibility-graph shortest paths around inflated Hive Legs (X=48\"/96\") and wide 16.5\" Flower keep-out buffers, keeping CORRIDOR or CENTER separation!",
             "• Multi-Mode Pass-Throughs (FAST / ALIGNED / SHOOT_STOP): Spin-safe tangent waypoints blend at 65% speed with zero turn-wait; pocket entries align within 3.5° before plunging.",
             "• Concurrent Holonomic Turns: Rotations schedule proportionally across spin-safe travel and finish early mid-segment."
         )
@@ -1023,11 +1023,11 @@ object AutoManualPdfGenerator {
 
         val targetRows = listOf(
             listOf("GARDEN (Red)", "RED", "(14.5\", 19.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Flush X=0, Y=0)"),
-            listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(20.0\", 47.0\", 180°)", "(11.50\", 47.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+3.0\" scoop flush X=0)"),
-            listOf("RED_PARK_SIDE (Flower 1)", "RED", "(46.8\", 124.0\", 90°)", "(46.8\", 132.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+3.0\" scoop flush Y=144)"),
+            listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(26.5\", 48.0\", 180°)", "(12.50\", 48.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+4.0\" scoop flush X=0)"),
+            listOf("RED_PARK_SIDE (Flower 1)", "RED", "(48.0\", 117.5\", 90°)", "(48.0\", 131.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+4.0\" scoop flush Y=144)"),
             listOf("GARDEN (Blue)", "BLUE", "(129.5\", 124.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Flush X=144, Y=144)"),
-            listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(124.0\", 94.8\", 0°)", "(132.50\", 94.8\", 0°)", "4x Yellow Pollen — Right Wall Flower (+3.0\" scoop flush X=144)"),
-            listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(94.5\", 20.0\", 270°)", "(94.5\", 11.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+3.0\" scoop flush Y=0)")
+            listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(117.5\", 96.0\", 0°)", "(131.50\", 96.0\", 0°)", "4x Yellow Pollen — Right Wall Flower (+4.0\" scoop flush X=144)"),
+            listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(96.0\", 26.5\", 270°)", "(96.0\", 12.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+4.0\" scoop flush Y=0)")
         )
 
         drawTable(

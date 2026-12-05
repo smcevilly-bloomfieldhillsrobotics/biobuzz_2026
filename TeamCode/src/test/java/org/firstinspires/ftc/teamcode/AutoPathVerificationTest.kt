@@ -267,7 +267,7 @@ class AutoPathVerificationTest {
             }
         }
 
-        // Verify that every completed Flower scoop seats the +3.0" front scoop (11.5" from center)
+        // Verify that every completed Flower scoop seats the +4.0" front scoop (12.5" from center)
         // flush (0.00" +/- 0.12") against the perimeter wall through the Flower's floor gap!
         val unseatedFlowerRuns = allResults.filter { res ->
             val timeline = res.activityTimeline
@@ -280,10 +280,10 @@ class AutoPathVerificationTest {
             }
             completedScoopSpans.any { sp ->
                 when {
-                    sp.stepText.contains("RED_PARK_SIDE") -> kotlin.math.abs(sp.endY - 132.50) > 0.12
-                    sp.stepText.contains("BLUE_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 132.50) > 0.12
-                    sp.stepText.contains("BLUE_PARK_SIDE") -> kotlin.math.abs(sp.endY - 11.50) > 0.12
-                    sp.stepText.contains("RED_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 11.50) > 0.12
+                    sp.stepText.contains("RED_PARK_SIDE") -> kotlin.math.abs(sp.endY - 131.50) > 0.12
+                    sp.stepText.contains("BLUE_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 131.50) > 0.12
+                    sp.stepText.contains("BLUE_PARK_SIDE") -> kotlin.math.abs(sp.endY - 12.50) > 0.12
+                    sp.stepText.contains("RED_GARDEN_SIDE") -> kotlin.math.abs(sp.endX - 12.50) > 0.12
                     else -> false
                 }
             }
@@ -359,7 +359,7 @@ class AutoPathVerificationTest {
         assertEquals("Expected positive clearance (>= 0.45\") even to an 18\"x18\" partner protruding 6\" across midline!", 0, partnerCollisionRuns.size)
         assertEquals("Expected Option B park coverage within [20..52] sq in (~35 sq in nominal)!", 0, outOfBoundsParkCoverageRuns.size)
         assertEquals("Expected ALL Garden pickups to seat perimeter flush against x=0,y=0 (Red) or x=144,y=144 (Blue)!", 0, unseatedGardenRuns.size)
-        assertEquals("Expected ALL Flower scoops (+3.0\" scoop = 11.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
+        assertEquals("Expected ALL Flower scoops (+4.0\" scoop = 12.5\" ahead of center) to seat flush against wall!", 0, unseatedFlowerRuns.size)
         assertEquals("Expected ZERO cross-alliance flower selections!", 0, crossAllianceFlowerRuns.size)
         assertTrue("Expected >= 36 of 96 4-cycle sweep variants to fire all 4 shots!", fullFourShotRuns.size >= 36)
         assertTrue("Expected optimal Red & Blue 4-cycle sweeps to finish all 4 shots + full feed before <=26.5s park cutoff!", nonPreemptedFourShotRuns.size >= 4)
@@ -552,4 +552,83 @@ class AutoPathVerificationTest {
             fourCycleSummary = fourSummary
         )
     }
+
+    @Test
+    fun flowerIntakeDurationAndWallStallShorteningTest() {
+        val cfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            startSide = StartSide.AUDIENCE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(PickupTarget.RED_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle3 = CycleConfig(PickupTarget.NONE),
+            strictAprilTag = true,
+            parkTarget = ParkTarget.TOP_HALF,
+            parkRoute = TraverseRoute.CORRIDOR
+        )
+
+        // 1. Clean Flower pickup ("no issues"): 1,200ms dwell (+0.50s longer than previous 700ms)
+        val cleanSim = AutoSimulationEngine.simulate(
+            config = cfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L,
+            flowerStopWallOffsetIn = 0.0
+        )
+        val cleanScoopSpan = cleanSim.activityTimeline.first { it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN }
+        val cleanDurationSec = cleanScoopSpan.endSec - cleanScoopSpan.startSec
+        assertEquals(0, cleanSim.pathTimeouts.size)
+        assertTrue(
+            "Clean Flower scoop + 1.20s dwell should last ~1.55s-1.75s (got ${cleanDurationSec}s)",
+            cleanDurationSec in 1.50..1.80
+        )
+        assertTrue(
+            "Clean Flower pickup should run normal flush dwell without wall-stall step (${cleanSim.frames.map { it.stepText }.distinct()})",
+            cleanSim.frames.any { it.stepText.contains("Scoop flush against wall") } &&
+                cleanSim.frames.none { it.stepText.contains("Wall contact detected") || it.stepText.contains("Obstruction stall detected") }
+        )
+
+        // 2. Early wall contact (1.2" odometry offset -> stops at X=13.7" outside posTol=0.50"):
+        //    Must exit advance via low-movement detector (instead of 6.0s timeout!) and use 500ms seated dwell!
+        val earlyWallSim = AutoSimulationEngine.simulate(
+            config = cfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L,
+            flowerStopWallOffsetIn = 1.2
+        )
+        val earlyWallSpan = earlyWallSim.activityTimeline.first { it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN }
+        val earlyWallDurationSec = earlyWallSpan.endSec - earlyWallSpan.startSec
+        assertEquals(0, earlyWallSim.pathTimeouts.size)
+        assertTrue(
+            "Wall-stalled Flower scoop should be significantly shorter than clean 1.6s span and never 6s-timeout (got ${earlyWallDurationSec}s)",
+            earlyWallDurationSec in 0.85..1.25 && earlyWallDurationSec < cleanDurationSec - 0.35
+        )
+        assertTrue(
+            "Expected wall-contact quick-extract step label (${earlyWallSim.frames.map { it.stepText }.distinct()})",
+            earlyWallSim.frames.any { it.stepText.contains("Wall contact detected") }
+        )
+
+        // 3. Early bracket obstruction (>4.5" short -> stops 6.5" early at X=19.0"):
+        //    Must exit advance quickly and run brief 200ms intake before retracting cleanly!
+        val bracketStallSim = AutoSimulationEngine.simulate(
+            config = cfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L,
+            flowerStopWallOffsetIn = 6.5
+        )
+        val bracketSpan = bracketStallSim.activityTimeline.first { it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN }
+        val bracketDurationSec = bracketSpan.endSec - bracketSpan.startSec
+        assertEquals(0, bracketStallSim.pathTimeouts.size)
+        assertTrue(
+            "Early bracket stall should exit and finish dwell in ~0.50s-0.85s (got ${bracketDurationSec}s)",
+            bracketDurationSec in 0.45..0.90 && bracketDurationSec < earlyWallDurationSec
+        )
+        assertTrue(
+            "Expected obstruction-stall step label (${bracketSimStepSummary(bracketStallSim)})",
+            bracketStallSim.frames.any { it.stepText.contains("Obstruction stall detected") }
+        )
+        assertTrue("Robot should still finish and park cleanly after early Flower stall", bracketStallSim.parkedCleanly)
+    }
+
+    private fun bracketSimStepSummary(sim: AutoSimulationEngine.SimulationResult): List<String> =
+        sim.frames.map { it.stepText }.distinct()
 }

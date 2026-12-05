@@ -156,6 +156,7 @@ object AutoSimulationEngine {
         fun stepPhysics(
             dtSec: Double,
             scooperDown: Boolean,
+            extraFlowerStopOffsetIn: Double = 0.0,
             onWallContact: (wallName: String, impactSpeedInPerSec: Double, pose: Pose) -> Unit
         ) {
             val targetFwd = cmdPowers.forward().coerceIn(-1.0, 1.0) * PedroConstants.MAX_FORWARD_VELOCITY
@@ -188,37 +189,40 @@ object AutoSimulationEngine {
             val maxX = corners.maxOf { it.x }
             val minY = corners.minOf { it.y }
             val maxY = corners.maxOf { it.y }
+            val wallInset = if (scooperDown && extraFlowerStopOffsetIn > 0.0) extraFlowerStopOffsetIn else 0.0
 
             var clampedVel = false
-            if (minX < 0.0) {
+            if (minX < wallInset) {
                 val raw = poseFactory.of(nextX, nextY, nextHeadingDeg)
                 onWallContact("X=0", (-worldVx).coerceAtLeast(0.0), raw)
-                nextX += -minX
+                nextX += (wallInset - minX)
                 if (worldVx < 0.0) {
                     worldVx = 0.0
                     clampedVel = true
                 }
-            } else if (maxX > 144.0) {
+            } else if (maxX > 144.0 - wallInset) {
                 val raw = poseFactory.of(nextX, nextY, nextHeadingDeg)
                 onWallContact("X=144", worldVx.coerceAtLeast(0.0), raw)
-                nextX -= (maxX - 144.0)
+                nextX -= (maxX - (144.0 - wallInset))
                 if (worldVx > 0.0) {
                     worldVx = 0.0
                     clampedVel = true
                 }
             }
-            if (minY < 0.0) {
+            if (minY < wallInset) {
                 val raw = poseFactory.of(nextX, nextY, nextHeadingDeg)
                 onWallContact("Y=0", (-worldVy).coerceAtLeast(0.0), raw)
-                nextY += -minY
-                if (worldVy < 0.0) {
-                    worldVy = 0.0
-                    clampedVel = true
+                nextY += (wallInset - minY)
+                if (worldVx != 0.0 || worldVy < 0.0) {
+                    if (worldVy < 0.0) {
+                        worldVy = 0.0
+                        clampedVel = true
+                    }
                 }
-            } else if (maxY > 144.0) {
+            } else if (maxY > 144.0 - wallInset) {
                 val raw = poseFactory.of(nextX, nextY, nextHeadingDeg)
                 onWallContact("Y=144", worldVy.coerceAtLeast(0.0), raw)
-                nextY -= (maxY - 144.0)
+                nextY -= (maxY - (144.0 - wallInset))
                 if (worldVy > 0.0) {
                     worldVy = 0.0
                     clampedVel = true
@@ -240,7 +244,8 @@ object AutoSimulationEngine {
         config: AutoConfig,
         tagScenario: TagScenario = TagScenario.ALWAYS_VISIBLE,
         dtMs: Long = 20L,
-        frameSampleEveryMs: Long = 100L
+        frameSampleEveryMs: Long = 100L,
+        flowerStopWallOffsetIn: Double = 0.0
     ): SimulationResult {
         var nowMs = 1_000L
         val clock = { nowMs }
@@ -543,7 +548,7 @@ object AutoSimulationEngine {
             // 2. Step flywheel & Mecanum physics (including rigid perimeter wall reaction)
             val fwAlpha = 1.0 - exp(-dtSec / 0.22)
             measuredFlywheelVel += (targetFlywheelVel - measuredFlywheelVel) * fwAlpha
-            plant.stepPhysics(dtSec, scooperDown) { wallName, impactSpeed, rawPose ->
+            plant.stepPhysics(dtSec, scooperDown, flowerStopWallOffsetIn) { wallName, impactSpeed, rawPose ->
                 val isStartTouch = elapsedMs <= 250L || currentActivity == AutoActivityKind.START_DELAY
                 val isRedGardenSeat = config.alliance == AllianceColor.RED &&
                     rawPose.x() < 14.0 && rawPose.y() < 14.0 &&
@@ -556,10 +561,10 @@ object AutoSimulationEngine {
                 val isFlowerScoopSeat = scooperDown &&
                     (currentActivity == AutoActivityKind.SCOOP_FLOWER_POLLEN || currentActivity == AutoActivityKind.SCOOP_RETRACT) &&
                     when (activeFlower) {
-                        PickupTarget.RED_PARK_SIDE -> wallName == "Y=144" && abs(rawPose.x() - 46.8) < 3.0
-                        PickupTarget.BLUE_GARDEN_SIDE -> wallName == "X=144" && abs(rawPose.y() - 94.8) < 3.0
-                        PickupTarget.BLUE_PARK_SIDE -> wallName == "Y=0" && abs(rawPose.x() - 94.5) < 3.0
-                        PickupTarget.RED_GARDEN_SIDE -> wallName == "X=0" && abs(rawPose.y() - 47.0) < 3.0
+                        PickupTarget.RED_PARK_SIDE -> wallName == "Y=144" && abs(rawPose.x() - 48.0) < 3.0
+                        PickupTarget.BLUE_GARDEN_SIDE -> wallName == "X=144" && abs(rawPose.y() - 96.0) < 3.0
+                        PickupTarget.BLUE_PARK_SIDE -> wallName == "Y=0" && abs(rawPose.x() - 96.0) < 3.0
+                        PickupTarget.RED_GARDEN_SIDE -> wallName == "X=0" && abs(rawPose.y() - 48.0) < 3.0
                         else -> false
                     }
 

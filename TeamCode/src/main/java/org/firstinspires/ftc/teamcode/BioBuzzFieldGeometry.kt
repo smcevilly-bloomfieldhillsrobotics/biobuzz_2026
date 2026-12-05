@@ -20,7 +20,7 @@ object BioBuzzFieldGeometry {
     // Physical Robot Footprint (matches PedroConstants & physical chassis measurements)
     val ROBOT_WIDTH_INCHES: Double get() = PedroConstants.ROBOT_WIDTH_INCHES   // 17.5" lateral (half = 8.75")
     val ROBOT_LENGTH_INCHES: Double get() = PedroConstants.ROBOT_LENGTH_INCHES // 17.0" longitudinal (half = 8.5")
-    const val SCOOPER_EXTENSION_INCHES = 3.0 // Reaches +3.0" past front bumper (11.5" from center) flush to wall
+    const val SCOOPER_EXTENSION_INCHES = 4.0 // Reaches +4.0" past front bumper (12.5" from center) flush to wall
     const val SCOOPER_WIDTH_INCHES = 6.0
 
     val HALF_WIDTH: Double get() = ROBOT_WIDTH_INCHES / 2.0
@@ -105,27 +105,28 @@ object BioBuzzFieldGeometry {
         RectObstacle("Right Hive Leg (X=96)", 95.0, 48.0, 97.0, 96.0, ObstacleKind.HIVE_LEG)
     )
 
-    // Four perimeter wall Flower assemblies (4.9"~5.0" protrusion into field, ~6.0" width along wall)
+    // Four perimeter wall Flower assemblies (6.0" width along wall x 5.0" length into field,
+    // centered on respective tile seams at X/Y = 48.0" and 96.0"):
     // Pre-loaded with 4 Yellow Pollen balls each; bottom Retrieval Opening is 3.57" deep.
     val FLOWERS = listOf(
         RectObstacle(
             name = "Flower 1 (Top / Red Park Side)",
-            minX = 43.8, minY = 139.0, maxX = 49.8, maxY = 144.0,
+            minX = 45.0, minY = 139.0, maxX = 51.0, maxY = 144.0,
             kind = ObstacleKind.FLOWER, flowerTarget = PickupTarget.RED_PARK_SIDE
         ),
         RectObstacle(
             name = "Flower 2 (Right / Blue Garden Side)",
-            minX = 139.0, minY = 91.8, maxX = 144.0, maxY = 97.8,
+            minX = 139.0, minY = 93.0, maxX = 144.0, maxY = 99.0,
             kind = ObstacleKind.FLOWER, flowerTarget = PickupTarget.BLUE_GARDEN_SIDE
         ),
         RectObstacle(
             name = "Flower 3 (Bottom / Blue Park Side)",
-            minX = 91.5, minY = 0.0, maxX = 97.5, maxY = 5.0,
+            minX = 93.0, minY = 0.0, maxX = 99.0, maxY = 5.0,
             kind = ObstacleKind.FLOWER, flowerTarget = PickupTarget.BLUE_PARK_SIDE
         ),
         RectObstacle(
             name = "Flower 4 (Left / Red Garden Side)",
-            minX = 0.0, minY = 44.0, maxX = 5.0, maxY = 50.0,
+            minX = 0.0, minY = 45.0, maxX = 5.0, maxY = 51.0,
             kind = ObstacleKind.FLOWER, flowerTarget = PickupTarget.RED_GARDEN_SIDE
         )
     )
@@ -234,9 +235,9 @@ object BioBuzzFieldGeometry {
 
         // 3. Perimeter Wall Flowers
         // When actively scooping the target Flower at orthogonal alignment, the Flower's 3.57" deep
-        // floor Retrieval Opening + bottom wall gap allows the +3.0" scoop to go all the way flush (0.0")
-        // with the perimeter wall while the 17.0" chassis bumper stops 3.0" off the wall (1.5" clear of
-        // the Flower's 1.5" inner wall mount). Non-target Flowers enforce their full 5.0" envelope.
+        // floor Retrieval Opening + bottom wall gap allows the +4.0" scoop (12.5" from center) to go
+        // flush (0.0") with the perimeter wall while the 17.0" chassis bumper stops 4.0" off the wall
+        // (2.5" clear of the Flower's 1.5" inner wall mount). Non-target Flowers enforce their full 5.0" envelope.
         var minFlower = Double.POSITIVE_INFINITY
         for (flower in FLOWERS) {
             val isActiveScoopTarget = scooperDown && flower.flowerTarget == activeFlowerTarget

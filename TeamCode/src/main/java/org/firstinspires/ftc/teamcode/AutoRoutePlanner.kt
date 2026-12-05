@@ -48,7 +48,7 @@ object AutoRoutePlanner {
     private const val SPIN_SAFE_MIN = 14.0
     private const val SPIN_SAFE_MAX = 130.0
     private const val HIVE_SPIN_CLEARANCE = 14.65   // 12.20" circumradius + 2.45" dynamic buffer
-    private const val FLOWER_SPIN_CLEARANCE = 13.85 // 12.20" circumradius + 1.65" dynamic buffer
+    private const val FLOWER_SPIN_CLEARANCE = 16.50 // 12.20" circumradius + 4.30" wide dynamic flower buffer
     private const val PARTNER_SPIN_CLEARANCE = 13.80
 
     // Garden pickup poses:
@@ -67,20 +67,22 @@ object AutoRoutePlanner {
     const val BLUE_GARDEN_STAGING_X = 129.5
     const val BLUE_GARDEN_STAGING_Y = 124.5
 
-    // Compact 8.5" Flower approach (staging) and flush scoop poses:
-    // Approach sits 20.0" from the perimeter wall (15.0" from the 5.0" Flower face = +2.80" 360° clearance),
-    // cutting 13.0" of slow round-trip pocket travel per Flower compared to 26.5"/117.5" highway staging.
-    val FLOWER_1_APPROACH: Pose = poseFactory.of(46.8, 124.0, 90.0)   // RED_PARK_SIDE (Top Wall Y=144)
-    val FLOWER_1_SCOOP: Pose = poseFactory.of(46.8, 132.50, 90.0)
+    // High-clearance 14.0" Flower approach (staging) and +4.0" scoop wall-seated poses
+    // centered on the 6.0" x 5.0" perimeter Flowers at X/Y = 48.0" and 96.0":
+    // - Approach sits on the 26.5"/117.5" corridor centerline (26.5" from wall = 21.5" from the 5.0" Flower face,
+    //   providing +9.30" 360° chassis clearance and +9.00" scoop-tip clearance before advancing/rotating).
+    // - Scoop pose assumes +4.0" scoop past the 8.5" front bumper (12.50" from center -> stops at 12.50" / 131.50").
+    val FLOWER_1_APPROACH: Pose = poseFactory.of(48.0, 117.5, 90.0)   // RED_PARK_SIDE (Top Wall Y=144, X=48)
+    val FLOWER_1_SCOOP: Pose = poseFactory.of(48.0, 131.50, 90.0)
 
-    val FLOWER_2_APPROACH: Pose = poseFactory.of(124.0, 94.8, 0.0)    // BLUE_GARDEN_SIDE (Right Wall X=144)
-    val FLOWER_2_SCOOP: Pose = poseFactory.of(132.50, 94.8, 0.0)
+    val FLOWER_2_APPROACH: Pose = poseFactory.of(117.5, 96.0, 0.0)    // BLUE_GARDEN_SIDE (Right Wall X=144, Y=96)
+    val FLOWER_2_SCOOP: Pose = poseFactory.of(131.50, 96.0, 0.0)
 
-    val FLOWER_3_APPROACH: Pose = poseFactory.of(94.5, 20.0, 270.0)   // BLUE_PARK_SIDE (Bottom Wall Y=0)
-    val FLOWER_3_SCOOP: Pose = poseFactory.of(94.5, 11.50, 270.0)
+    val FLOWER_3_APPROACH: Pose = poseFactory.of(96.0, 26.5, 270.0)   // BLUE_PARK_SIDE (Bottom Wall Y=0, X=96)
+    val FLOWER_3_SCOOP: Pose = poseFactory.of(96.0, 12.50, 270.0)
 
-    val FLOWER_4_APPROACH: Pose = poseFactory.of(20.0, 47.0, 180.0)   // RED_GARDEN_SIDE (Left Wall X=0)
-    val FLOWER_4_SCOOP: Pose = poseFactory.of(11.50, 47.0, 180.0)
+    val FLOWER_4_APPROACH: Pose = poseFactory.of(26.5, 48.0, 180.0)   // RED_GARDEN_SIDE (Left Wall X=0, Y=48)
+    val FLOWER_4_SCOOP: Pose = poseFactory.of(12.50, 48.0, 180.0)
 
     const val RED_PARK_BYPASS_X = BioBuzzFieldGeometry.RED_PARK_BYPASS_X
     const val BLUE_PARK_BYPASS_X = BioBuzzFieldGeometry.BLUE_PARK_BYPASS_X
@@ -117,11 +119,11 @@ object AutoRoutePlanner {
         XY(79.8, 96.5), XY(80.2, 102.2), XY(88.8, 110.8),
         // Center Tunnel spine
         XY(72.0, 33.0), XY(72.0, 111.0),
-        // Flower 1..4 bypass tangent nodes
-        XY(33.5, 124.2), XY(60.1, 124.2),
-        XY(124.2, 81.5), XY(124.2, 108.1),
-        XY(81.2, 19.8), XY(107.8, 19.8),
-        XY(19.8, 33.7), XY(19.8, 60.3),
+        // Flower 1..4 wide bypass tangent nodes (18.0" clear of 6"x5" Flowers centered at 48"/96" > 16.50" spin buffer)
+        XY(32.5, 121.0), XY(63.5, 121.0),
+        XY(121.0, 80.5), XY(121.0, 111.5),
+        XY(80.5, 23.0), XY(111.5, 23.0),
+        XY(23.0, 32.5), XY(23.0, 63.5),
         // Partner bypass spine nodes
         XY(32.0, 91.7), XY(32.0, 108.0), XY(32.0, 124.3),
         XY(112.0, 19.7), XY(112.0, 36.0), XY(112.0, 52.3)
@@ -297,7 +299,7 @@ object AutoRoutePlanner {
     ): List<Path> = planToPickupSegments(fromPose, alliance, target, route).map { it.path }
 
     /**
-     * Straight constant-heading 8.5" scoop advance into the Flower's Pollen retrieval opening.
+     * Straight constant-heading 14.0" scoop advance into the Flower's Pollen retrieval opening.
      */
     fun planFlowerScoopInSegments(fromPose: Pose, target: PickupTarget): List<PlannedSegment> {
         val scoop = getFlowerScoopPose(targetToFlowerNum(target))
@@ -313,7 +315,7 @@ object AutoRoutePlanner {
         planFlowerScoopInSegments(fromPose, target).map { it.path }
 
     /**
-     * Straight constant-heading 8.5" reverse out of the Flower back to the spin-safe staging pose.
+     * Straight constant-heading 14.0" reverse out of the Flower back to the spin-safe staging pose.
      */
     fun planFlowerBackOutSegments(fromPose: Pose, target: PickupTarget): List<PlannedSegment> {
         val approach = getFlowerApproachPose(targetToFlowerNum(target))
@@ -481,7 +483,14 @@ object AutoRoutePlanner {
         var cx = fromPose.x()
         var cy = fromPose.y()
         val startHeadingDeg = normalizeDeg360(Math.toDegrees(fromPose.heading()))
+        val destDeg = normalizeDeg360(Math.toDegrees(destPose.heading()))
         var curDeg = startHeadingDeg
+
+        if (hypot(destPose.x() - cx, destPose.y() - cy) <= 0.25 &&
+            abs(normalizeDegDelta(destDeg - curDeg)) <= 0.5
+        ) {
+            return Pair(waypoints, modes)
+        }
 
         fun pushConstEscape(nx: Double, ny: Double, mode: PassThroughMode = PassThroughMode.FAST) {
             if (hypot(nx - cx, ny - cy) > 0.30) {
@@ -500,11 +509,11 @@ object AutoRoutePlanner {
         } else {
             var ex = cx.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
             var ey = cy.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
-            // Push outside Flower 360° zones if starting close to a Flower
-            if (ex in 29.8..63.8 && ey > 124.0) ey = 124.0
-            if (ey in 77.8..111.8 && ex > 124.0) ex = 124.0
-            if (ex in 77.5..111.5 && ey < 20.0 && !(abs(ex - 80.75) < 0.5 && abs(ey - 14.0) < 0.5)) ey = 20.0
-            if (ey in 30.0..64.0 && ex < 20.0) ex = 20.0
+            // Push outside wide 16.50" Flower 360° keep-out zones if starting close to a Flower
+            if (pointToRectDistance(ex, ey, 45.0, 139.0, 51.0, 144.0) < FLOWER_SPIN_CLEARANCE - 0.05 && ey > 122.4) ey = 122.4
+            if (pointToRectDistance(ex, ey, 139.0, 93.0, 144.0, 99.0) < FLOWER_SPIN_CLEARANCE - 0.05 && ex > 122.4) ex = 122.4
+            if (pointToRectDistance(ex, ey, 93.0, 0.0, 99.0, 5.0) < FLOWER_SPIN_CLEARANCE - 0.05 && ey < 21.6) ey = 21.6
+            if (pointToRectDistance(ex, ey, 0.0, 45.0, 5.0, 51.0) < FLOWER_SPIN_CLEARANCE - 0.05 && ex < 21.6) ex = 21.6
             pushConstEscape(ex, ey, PassThroughMode.FAST)
         }
 
@@ -526,20 +535,31 @@ object AutoRoutePlanner {
             }
         }
 
-        // 2. Visibility-graph shortest path from spin-safe (cx, cy) to (destX, destY)
-        val startXY = XY(cx, cy)
-        val destXY = XY(destPose.x(), destPose.y())
-        val destDeg = normalizeDeg360(Math.toDegrees(destPose.heading()))
+        // 2. If destPose sits inside a wide Flower spin zone (e.g. seam-aligned Straight Shoot poses
+        //    (80.75, 14.0, 90°) or (63.25, 130.0, 270°)), stage & finish rotation at spin-safe Y first,
+        //    then slide straight in at constant destDeg!
+        val rawDestXY = XY(destPose.x(), destPose.y())
+        var sdx = rawDestXY.x.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
+        var sdy = rawDestXY.y.coerceIn(SPIN_SAFE_MIN, SPIN_SAFE_MAX)
+        if (pointToRectDistance(sdx, sdy, 45.0, 139.0, 51.0, 144.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdy > 122.4) sdy = 122.4
+        if (pointToRectDistance(sdx, sdy, 139.0, 93.0, 144.0, 99.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdx > 122.4) sdx = 122.4
+        if (pointToRectDistance(sdx, sdy, 93.0, 0.0, 99.0, 5.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdy < 21.6) sdy = 21.6
+        if (pointToRectDistance(sdx, sdy, 0.0, 45.0, 5.0, 51.0) < FLOWER_SPIN_CLEARANCE - 0.05 && sdx < 21.6) sdx = 21.6
+        val safeDestXY = XY(sdx, sdy)
+        val hasDestPocketSlide = hypot(rawDestXY.x - safeDestXY.x, rawDestXY.y - safeDestXY.y) > 0.30
+        val safeFinalMode = if (hasDestPocketSlide) PassThroughMode.ALIGNED else finalMode
 
+        // 3. Visibility-graph shortest path from spin-safe (cx, cy) to safeDestXY
+        val startXY = XY(cx, cy)
         val xyPath = findShortestSpinSafePath(
             start = startXY,
-            dest = destXY,
+            dest = safeDestXY,
             alliance = alliance,
             route = route,
             extraObstacle = extraObstacle
         )
 
-        // 3. Schedule concurrent holonomic rotation across spin-safe travel so rotation finishes early
+        // 4. Schedule concurrent holonomic rotation across spin-safe travel so rotation finishes early
         var totalSafeLen = 0.0
         for (i in 1 until xyPath.size) {
             totalSafeLen += hypot(xyPath[i].x - xyPath[i - 1].x, xyPath[i].y - xyPath[i - 1].y)
@@ -560,20 +580,25 @@ object AutoRoutePlanner {
                 val segTargetDeg = normalizeDeg360(Math.toDegrees(startRad + totalDeltaRad * frac))
                 curDeg = segTargetDeg
                 waypoints.add(poseFactory.of(xyPath[i].x, xyPath[i].y, segTargetDeg))
-                modes.add(if (isLast) finalMode else PassThroughMode.FAST)
+                modes.add(if (isLast) safeFinalMode else PassThroughMode.FAST)
             }
         } else {
-            if (hypot(destXY.x - cx, destXY.y - cy) > 0.20) {
-                waypoints.add(poseFactory.of(destXY.x, destXY.y, destDeg))
-                modes.add(finalMode)
+            if (hypot(safeDestXY.x - cx, safeDestXY.y - cy) > 0.20) {
+                waypoints.add(poseFactory.of(safeDestXY.x, safeDestXY.y, destDeg))
+                modes.add(safeFinalMode)
                 curDeg = destDeg
             } else if (abs(normalizeDegDelta(destDeg - curDeg)) > 0.5) {
-                waypoints.add(poseFactory.of(destXY.x, destXY.y, destDeg))
-                modes.add(finalMode)
+                waypoints.add(poseFactory.of(safeDestXY.x, safeDestXY.y, destDeg))
+                modes.add(safeFinalMode)
                 curDeg = destDeg
             } else if (modes.isNotEmpty()) {
-                modes[modes.lastIndex] = finalMode
+                modes[modes.lastIndex] = safeFinalMode
             }
+        }
+
+        if (hasDestPocketSlide) {
+            waypoints.add(poseFactory.of(rawDestXY.x, rawDestXY.y, destDeg))
+            modes.add(finalMode)
         }
 
         return Pair(waypoints, modes)
