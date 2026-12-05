@@ -34,7 +34,8 @@ object AutoConfigManager {
         editor.putString("cycle4_shootPos", config.cycle4.shootPos.name)
         editor.putString("cycle4_side", config.cycle4.side.name)
         
-        editor.putBoolean("strictAprilTag", config.strictAprilTag)
+        editor.putString("aprilTagMode", config.aprilTagMode.name)
+        editor.putBoolean("strictAprilTag", config.aprilTagMode != AprilTagMode.OFF)
         editor.putString("parkTarget", config.parkTarget.name)
         editor.putString("parkRoute", config.parkRoute.name)
         
@@ -72,7 +73,15 @@ object AutoConfigManager {
                 config.cycle4.shootPos = ShootPos.valueOf(obj.optString("cycle4_shootPos", config.cycle4.shootPos.name))
                 config.cycle4.side = StartSide.valueOf(obj.optString("cycle4_side", config.cycle4.side.name))
                 
-                config.strictAprilTag = obj.getBoolean("strictAprilTag")
+                val strictFallback = obj.optBoolean("strictAprilTag", true)
+                val modeStr = obj.optString("aprilTagMode", "")
+                config.aprilTagMode = if (modeStr.isNotEmpty()) {
+                    runCatching { AprilTagMode.valueOf(modeStr) }
+                        .getOrDefault(if (strictFallback) AprilTagMode.REROUTE else AprilTagMode.OFF)
+                } else {
+                    if (strictFallback) AprilTagMode.REROUTE else AprilTagMode.OFF
+                }
+                config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
                 config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
                 config.parkRoute = TraverseRoute.valueOf(obj.getString("parkRoute"))
                 
@@ -112,7 +121,15 @@ object AutoConfigManager {
                 config.cycle4.shootPos = ShootPos.valueOf(prefs.getString("cycle4_shootPos", config.cycle4.shootPos.name)!!)
                 config.cycle4.side = StartSide.valueOf(prefs.getString("cycle4_side", config.cycle4.side.name)!!)
                 
-                config.strictAprilTag = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
+                val strictFallback = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
+                val savedMode = prefs.getString("aprilTagMode", null)
+                config.aprilTagMode = if (!savedMode.isNullOrEmpty()) {
+                    runCatching { AprilTagMode.valueOf(savedMode) }
+                        .getOrDefault(if (strictFallback) AprilTagMode.REROUTE else AprilTagMode.OFF)
+                } else {
+                    if (strictFallback) AprilTagMode.REROUTE else AprilTagMode.OFF
+                }
+                config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
                 config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)
                 config.parkRoute = TraverseRoute.valueOf(prefs.getString("parkRoute", config.parkRoute.name)!!)
             }

@@ -81,6 +81,7 @@ object UniversalAutoProgram {
     const val FLOWER_STALL_SEATED_DWELL_MS = 500L
     const val FLOWER_STALL_EARLY_DWELL_MS = 200L
     const val MIN_SPINUP_MS = 250L
+    const val TAG_WAIT_INTAKE_SETTLE_MS = 1_200L
     const val PRELOAD_LAUNCH_FEED_MS = 750L
     const val LAUNCH_FEED_MS = 1_000L
 
@@ -153,11 +154,18 @@ object UniversalAutoProgram {
             feedMs: Long = LAUNCH_FEED_MS
         ): NextCommand {
             val baseVel = hooks.getBaseTargetVelocity()
+            val effectiveMode = config.aprilTagMode
 
-            fun makeLaunchCmd(labelPrefix: String, waitMs: Long, strict: Boolean): LaunchRoutineCommand {
+            fun makeLaunchCmd(
+                labelPrefix: String,
+                mode: AprilTagMode,
+                waitMs: Long
+            ): LaunchRoutineCommand {
+                val waitForever = (mode == AprilTagMode.WAIT_IN_PLACE)
+                val requireTag = (mode != AprilTagMode.OFF)
                 return LaunchRoutineCommand(
                     robot = hooks.robot,
-                    durationMs = waitMs + feedMs + 1000L,
+                    durationMs = if (waitForever) Long.MAX_VALUE else (waitMs + feedMs + 1000L),
                     targetVelocity = baseVel,
                     minVelocity = baseVel - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS,
                     velocitySupplier = {
@@ -168,13 +176,23 @@ object UniversalAutoProgram {
                             hooks.getBaseTargetVelocity()
                         }
                     },
-                    tagValidator = if (strict) {
+                    tagValidator = if (requireTag) {
                         { hooks.isAllianceTagVisible() }
                     } else null,
                     onStatusUpdate = { msg -> hooks.setStep("$labelPrefix: $msg", AutoActivityKind.AIM_AND_SHOOT) },
-                    maxTagWaitMs = if (strict) waitMs else 1000L,
+                    maxTagWaitMs = when (mode) {
+                        AprilTagMode.WAIT_IN_PLACE -> Long.MAX_VALUE
+                        AprilTagMode.REROUTE -> waitMs
+                        AprilTagMode.OFF -> 1000L
+                    },
                     minSpinupMs = MIN_SPINUP_MS,
                     feedDurationMs = feedMs,
+                    requireLiveTagAtLaunch = waitForever,
+                    intakeHoldSettleMs = if (waitForever || waitMs > TAG_WAIT_INTAKE_SETTLE_MS) {
+                        TAG_WAIT_INTAKE_SETTLE_MS
+                    } else {
+                        Long.MAX_VALUE
+                    },
                     clockMs = clock,
                     measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.launcherMotor?.velocity ?: 0.0) },
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
@@ -188,7 +206,7 @@ object UniversalAutoProgram {
 
                 override fun start() {
                     recoverySeq = null
-                    primaryLaunch = makeLaunchCmd(cycleLabel, maxTagWaitMs, config.strictAprilTag).also { it.start() }
+                    primaryLaunch = makeLaunchCmd(cycleLabel, effectiveMode, maxTagWaitMs).also { it.start() }
                 }
 
                 override fun execute() {
@@ -205,7 +223,7 @@ object UniversalAutoProgram {
                     if (!prim.isFinished()) return false
 
                     prim.end(false)
-                    if (prim.abortedNoTag && config.strictAprilTag) {
+                    if (prim.abortedNoTag && effectiveMode == AprilTagMode.REROUTE) {
                         val oppositeSide = if (intendedSide == StartSide.AUDIENCE) StartSide.FAR_SIDE else StartSide.AUDIENCE
                         val oppositeShoot = AutoRoutePlanner.getShootPose(config.alliance, shootType, oppositeSide)
 
@@ -218,9 +236,9 @@ object UniversalAutoProgram {
                                 AutoRoutePlanner.planToShootSegments(from, config.alliance, recoveryRoute, oppositeShoot)
                             },
                             makeLaunchCmd(
-                                "$cycleLabel (Opposite Recovery)",
-                                waitMs = 25_000L, // Wait until tag seen or 26.5s park cutoff preempts
-                                strict = true
+                                labelPrefix = "$cycleLabel (Opposite Recovery)",
+                                mode = AprilTagMode.WAIT_IN_PLACE, // Wait in place on opposite side until tag seen or <=26.5s park cutoff
+                                waitMs = 25_000L
                             )
                         )
                         recoverySeq = seq
@@ -579,7 +597,7 @@ object UniversalAutoProgram {
                 routine.add(returnToShootCmd)
             }
 
-            // 3d. Score collected balls (with opposite-side AprilTag recovery if strictAprilTag is enabled)
+            // 3d. Score collected balls (REROUTE across field, WAIT_IN_PLACE until tag, or OFF blind)
             routine.add(
                 buildLaunchWithOptionalRecovery(
                     cycleLabel = "C$cycleNum",

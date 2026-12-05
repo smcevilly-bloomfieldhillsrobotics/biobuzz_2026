@@ -732,7 +732,7 @@ object AutoManualPdfGenerator {
             listOf("13**", "C4 Route", "CORRIDOR, CENTER", "Highway used for Cycle 4 pickup & return"),
             listOf("14**", "C4 Side", "FAR_SIDE, AUDIENCE", "Field side to return & shoot collected C4 balls"),
             listOf("15**", "C4 Shoot Pos", "ANGLED, STRAIGHT", "Shooting pocket geometry on C4 return side"),
-            listOf("Last-2", "Strict AprilTag", "ON, OFF", "ON = verifies upright Hive cell tag; auto-reroutes to opposite side!"),
+            listOf("Last-2", "AprilTag Mode", "REROUTE, WAIT_IN_PLACE, OFF", "REROUTE = cross-field recovery; WAIT_IN_PLACE = hold for tag (<=26.5s park); OFF = blind"),
             listOf("Last-1", "End Game Park", "BOTTOM_HALF, TOP_HALF, NONE", "Selects outer corner of 12\"×24\" park away from partner robot"),
             listOf("Last", "End Game Route", "CORRIDOR, CENTER", "Transit lane into X=33\"/111\" partner-bypass park approach")
         )
@@ -772,7 +772,7 @@ object AutoManualPdfGenerator {
             "   C1 Shoot Pos: ANGLED" to Rgb(226, 232, 240),
             "   C2 Target: GARDEN  |  C3: RED_GARDEN_SIDE" to Rgb(196, 181, 253),
             " > C4 Target: RED_PARK_SIDE <" to Rgb(74, 222, 128),
-            "   Strict AprilTag: ON  |  Park: TOP_HALF" to Rgb(226, 232, 240),
+            "   AprilTag Mode: REROUTE  |  Park: TOP_HALF" to Rgb(226, 232, 240),
             "--------------------------------" to Rgb(100, 116, 139),
             "Auto-Preselecting: BioBuzz Teleop - RED ALLIANCE" to Rgb(250, 204, 21),
             "Start Position: Tile 2, X=24\" Seam (32.75, 8.5, 90°)" to Rgb(56, 189, 248),
@@ -1097,7 +1097,7 @@ object AutoManualPdfGenerator {
         val visionPts = listOf(
             "• Zero-Wait Flywheel Pre-Spin: Flywheels spin up during C1 wall pull-out, every return-to-shoot transit, and tag-recovery reroutes (minSpinup = 250ms, feed 750ms preload / 1000ms cycles).",
             "• Alliance Upright Tag Filter: Limelight 3A accepts ONLY upright (roll < 90°) tags in 30..37 (RED) or 38..45 (BLUE) and scales RPM automatically with measured tag distance.",
-            "• Opposite-Side Auto-Recovery (Strict AprilTag = ON): Waits up to 1.0s for an upright tag on your chosen side. If that cell is tipped down, the robot aborts the shot, traverses to the OPPOSITE side (AUDIENCE <-> FAR_SIDE), locks onto the upright cell, and scores!"
+            "• REROUTE vs WAIT_IN_PLACE Modes: REROUTE waits up to 1.0s then traverses to the opposite side if your cell is tipped down; WAIT_IN_PLACE holds stationary at each cycle's shoot pose until its upright AprilTag appears (with <= 26.5s Endgame Park preemption)!"
         )
         var vy = y + 68
         for (vp in visionPts) {

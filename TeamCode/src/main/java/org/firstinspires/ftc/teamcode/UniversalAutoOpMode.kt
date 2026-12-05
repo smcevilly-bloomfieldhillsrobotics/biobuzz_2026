@@ -19,6 +19,7 @@ enum class StartSide { AUDIENCE, FAR_SIDE }
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
 enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
+enum class AprilTagMode { REROUTE, WAIT_IN_PLACE, OFF }
 enum class PickupTarget {
     NONE,
     GARDEN,
@@ -85,13 +86,19 @@ data class AutoConfig(
     var cycle4: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
     var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
-    var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR
+    var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR,
+    var aprilTagMode: AprilTagMode = if (strictAprilTag) AprilTagMode.REROUTE else AprilTagMode.OFF
 ) {
+    init {
+        strictAprilTag = (aprilTagMode != AprilTagMode.OFF)
+    }
+
     /**
      * Ensures [cycle2], [cycle3], and [cycle4] flower selections strictly belong to [alliance],
      * symmetrically mapping opposite-alliance flowers (`GARDEN_SIDE` <-> `GARDEN_SIDE`, `PARK_SIDE` <-> `PARK_SIDE`).
      */
     fun sanitizeForAlliance(): Boolean {
+        strictAprilTag = (aprilTagMode != AprilTagMode.OFF)
         val c2 = cycle2.target.coerceToAlliance(alliance)
         val c3 = cycle3.target.coerceToAlliance(alliance)
         val c4 = cycle4.target.coerceToAlliance(alliance)
@@ -344,9 +351,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                     { config.cycle4.shootPos = nextEnum(config.cycle4.shootPos) },
                     { config.cycle4.shootPos = prevEnum(config.cycle4.shootPos) }))
             }
-            add(MenuEntry("Strict AprilTag", { if (config.strictAprilTag) "ON" else "OFF" },
-                { config.strictAprilTag = !config.strictAprilTag },
-                { config.strictAprilTag = !config.strictAprilTag }))
+            add(MenuEntry("AprilTag Mode", { config.aprilTagMode.name },
+                {
+                    config.aprilTagMode = nextEnum(config.aprilTagMode)
+                    config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
+                },
+                {
+                    config.aprilTagMode = prevEnum(config.aprilTagMode)
+                    config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
+                }))
             add(MenuEntry("End Game Park", { config.parkTarget.name },
                 { config.parkTarget = nextEnum(config.parkTarget) },
                 { config.parkTarget = prevEnum(config.parkTarget) }))
@@ -443,10 +456,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
 
             override fun isAllianceTagVisible(sideHint: StartSide?): Boolean {
+                aimingSubsystem.refresh()
                 return aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true
             }
 
             override fun getAllianceTagDistanceInches(): Double? {
+                aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid && tag.distanceInches > 0.0) tag.distanceInches else null
             }

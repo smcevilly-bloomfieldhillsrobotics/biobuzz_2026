@@ -16,6 +16,7 @@
     "cycle4_shootPos": "ANGLED",
     "cycle4_side": "FAR_SIDE",
     "strictAprilTag": true,
+    "aprilTagMode": "REROUTE",
     "parkTarget": "BOTTOM_HALF",
     "parkRoute": "CORRIDOR"
 }

@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode
 
 import org.firstinspires.ftc.teamcode.nextftc.NextCommand
+import java.util.Locale
 
 /**
  * Closed-loop Autonomous Flywheel Spin-Up, AprilTag Lock, and Ball Feed Command.
@@ -9,14 +10,17 @@ import org.firstinspires.ftc.teamcode.nextftc.NextCommand
  *   Spins both Nectar & Pollen flywheels toward [launcherTargetVelocity] while monitoring
  *   [tagValidator]. Once flywheels reach [launcherMinVelocity], [minSpinupMs] has elapsed,
  *   and [tagValidator] succeeds (or is null for blind fire), transitions immediately to Phase 1.
- *   If [maxTagWaitMs] expires first:
- *   - If [tagValidator] == null: launches blind anyway.
- *   - If [tagValidator] != null (Strict AprilTag Mode): aborts immediately ([abortedNoTag] = true)
- *     without wasting extra seconds sitting idle, allowing immediate opposite-side recovery!
+ *   - If [maxTagWaitMs] == Long.MAX_VALUE (`WAIT_IN_PLACE`): holds stationary with flywheels hot,
+ *     feeder servos closed, and intake rollers paused after [intakeHoldSettleMs] until [tagValidator]
+ *     confirms an upright alliance AprilTag!
+ *   - If [maxTagWaitMs] expires first:
+ *     - If [tagValidator] == null: launches blind anyway.
+ *     - If [tagValidator] != null (`REROUTE`): aborts immediately ([abortedNoTag] = true)
+ *       without wasting extra seconds sitting idle, allowing immediate opposite-side recovery!
  *
  * Phase 1 (Servo Open & Ball Feed):
- *   Latches both feeder servos open for [feedDurationMs] so all queued Pollen/Nectar balls
- *   feed cleanly through the dual intakes into the spinning flywheels, then finishes crisply.
+ *   Latches both feeder servos open and runs dual intakes for [feedDurationMs] so all queued
+ *   Pollen/Nectar balls feed cleanly into the spinning flywheels, then finishes crisply.
  */
 class LaunchRoutineCommand(
     private val robot: RobotHardware? = null,
@@ -29,6 +33,8 @@ class LaunchRoutineCommand(
     private val maxTagWaitMs: Long = 1000L,
     private val minSpinupMs: Long = 250L,
     private val feedDurationMs: Long = 1000L,
+    private val requireLiveTagAtLaunch: Boolean = false,
+    private val intakeHoldSettleMs: Long = Long.MAX_VALUE,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val measuredVelocitySupplier: (() -> Double)? = null,
     private val onActuatorState: ((targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) -> Unit)? = null,
@@ -39,6 +45,7 @@ class LaunchRoutineCommand(
     private var phase1StartTimeMs = 0L
     private var phase = 0 // 0 = Spin-up & Tag Wait, 1 = Feeding/Launching, 2 = Aborted (No Tag)
     private var tagSeenInSpinup = false
+    private var lastHoldStatusBucket = -1L
 
     var isLaunching = false
         private set
@@ -63,6 +70,7 @@ class LaunchRoutineCommand(
         phase = 0
         isLaunching = false
         abortedNoTag = false
+        lastHoldStatusBucket = -1L
         tagSeenInSpinup = (tagValidator == null)
         onStart()
 
@@ -79,25 +87,22 @@ class LaunchRoutineCommand(
         val elapsed = now - startTimeMs
         val targetVel = launcherTargetVelocity
 
-        robot?.launcherMotor?.velocity = targetVel
-        robot?.pollenLauncher?.velocity = targetVel
-        robot?.intake?.power = -1.0
-        robot?.intake2?.power = 1.0
-
-        if (tagValidator != null && tagValidator.invoke()) {
+        val tagVisibleNow = tagValidator?.invoke() ?: true
+        if (tagVisibleNow) {
             tagSeenInSpinup = true
         }
 
         if (phase == 0) {
             val launcherAtSpeed = readMeasuredVelocity() >= launcherMinVelocity
+            val tagConfirmed = if (requireLiveTagAtLaunch) tagVisibleNow else tagSeenInSpinup
 
-            if (tagSeenInSpinup && launcherAtSpeed && elapsed >= minSpinupMs) {
+            if (tagConfirmed && launcherAtSpeed && elapsed >= minSpinupMs) {
                 phase = 1
                 phase1StartTimeMs = now
                 isLaunching = true
                 onStatusUpdate?.invoke("Flywheel ready & AprilTag confirmed! Launching elements.")
-            } else if (elapsed >= maxTagWaitMs) {
-                if (tagValidator == null || tagSeenInSpinup) {
+            } else if (maxTagWaitMs < Long.MAX_VALUE && elapsed >= maxTagWaitMs) {
+                if (tagValidator == null || tagConfirmed) {
                     // Either blind-fire mode, or tag was seen while flywheel finished spinning up
                     phase = 1
                     phase1StartTimeMs = now
@@ -110,10 +115,29 @@ class LaunchRoutineCommand(
                     abortedNoTag = true
                     onStatusUpdate?.invoke("AprilTag NOT found after ${maxTagWaitMs}ms! Aborting launch.")
                 }
+            } else if (tagValidator != null && !tagConfirmed && elapsed >= 1_000L) {
+                val bucket = elapsed / 500L
+                if (bucket != lastHoldStatusBucket) {
+                    lastHoldStatusBucket = bucket
+                    onStatusUpdate?.invoke(
+                        String.format(Locale.US, "Waiting in place for upright AprilTag (%.1fs)...", elapsed / 1000.0)
+                    )
+                }
             }
         }
 
         val servosOpen = (phase == 1 && isLaunching)
+        val runIntake = when (phase) {
+            1 -> true
+            0 -> elapsed < intakeHoldSettleMs
+            else -> false
+        }
+
+        robot?.launcherMotor?.velocity = targetVel
+        robot?.pollenLauncher?.velocity = targetVel
+        robot?.intake?.power = if (runIntake) -1.0 else 0.0
+        robot?.intake2?.power = if (runIntake) 1.0 else 0.0
+
         if (servosOpen) {
             robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
             robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
@@ -121,17 +145,16 @@ class LaunchRoutineCommand(
             robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
             robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
         }
-        onActuatorState?.invoke(targetVel, true, servosOpen)
+        onActuatorState?.invoke(targetVel, runIntake, servosOpen)
     }
 
     override fun isFinished(): Boolean {
         if (phase == 2) return true // Aborted due to missing AprilTag: exit immediately!
-        if (durationMs <= 0L || durationMs == Long.MAX_VALUE) return false
-
         val now = clockMs()
         if (phase == 1) {
             return (now - phase1StartTimeMs) >= feedDurationMs
         }
+        if (durationMs <= 0L || durationMs == Long.MAX_VALUE) return false
         return (now - startTimeMs) >= durationMs
     }
 

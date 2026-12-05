@@ -631,4 +631,83 @@ class AutoPathVerificationTest {
 
     private fun bracketSimStepSummary(sim: AutoSimulationEngine.SimulationResult): List<String> =
         sim.frames.map { it.stepText }.distinct()
+
+    @Test
+    fun waitInPlacePerCycleGateAndOptionAParkTest() {
+        val threeCycleWaitCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            startSide = StartSide.AUDIENCE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle3 = CycleConfig(PickupTarget.RED_GARDEN_SIDE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+            cycle4 = CycleConfig(PickupTarget.NONE),
+            parkTarget = ParkTarget.TOP_HALF,
+            parkRoute = TraverseRoute.CORRIDOR,
+            aprilTagMode = AprilTagMode.WAIT_IN_PLACE
+        )
+
+        // Scenario 1: Tag is delayed independently on EVERY cycle (C1 @ 3.50s, C2 @ 10.20s, C3 @ 18.00s).
+        // Verifies:
+        // - Robot NEVER traverses to the opposite side (`TAG_RECOVERY_TRAVERSE` == 0),
+        // - Each cycle waits in place at its shoot pose and ONLY fires + advances after seeing its fresh tag,
+        // - Intake rollers pause after 1.2s during extended holds, while feeder servos stay closed until tag lock!
+        val gatedSim = AutoSimulationEngine.simulate(
+            config = threeCycleWaitCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L,
+            customTagVisibility = { timeSec, shotAttempt, side ->
+                side == StartSide.AUDIENCE && when (shotAttempt) {
+                    1 -> timeSec >= 3.50
+                    2 -> timeSec >= 10.20
+                    3 -> timeSec >= 18.00
+                    else -> false
+                }
+            }
+        )
+        assertEquals("WAIT_IN_PLACE must never cross-field reroute!", 0, gatedSim.activityTimeline.count { it.activity == AutoActivityKind.TAG_RECOVERY_TRAVERSE })
+        assertEquals("All 3 cycles should score once their respective AprilTag appears!", 3, gatedSim.shotsCompleted)
+        assertEquals(0, gatedSim.collisions.size)
+        assertEquals(0, gatedSim.pathTimeouts.size)
+        assertTrue("Expected clean park after C3 completes!", gatedSim.parkedCleanly && gatedSim.finishedBefore30Sec)
+
+        // Verify C1 held until >= 3.50s, C2 held until >= 10.20s, and C3 held until >= 18.00s
+        val shootSpans = gatedSim.activityTimeline.filter { it.activity == AutoActivityKind.AIM_AND_SHOOT }
+        assertEquals("Expected 3 distinct AIM_AND_SHOOT spans (C1, C2, C3)", 3, shootSpans.size)
+        assertTrue("C1 must not complete before 3.50s tag + 0.75s feed (end=${shootSpans[0].endSec}s)", shootSpans[0].endSec >= 4.20)
+        assertTrue("C2 pickup must not start before C1 finishes at >=4.20s", shootSpans[1].startSec >= 5.50)
+        assertTrue("C2 must wait in place for fresh tag at 10.20s + 1.00s feed (end=${shootSpans[1].endSec}s)", shootSpans[1].endSec >= 11.15)
+        assertTrue("C3 must wait in place for fresh tag at 18.00s + 1.00s feed (end=${shootSpans[2].endSec}s)", shootSpans[2].endSec >= 18.95)
+
+        // Verify intake rollers pause after 1.2s during extended hold while feeder servos stay closed
+        val pausedIntakeHoldFrames = gatedSim.frames.filter {
+            it.activity == AutoActivityKind.AIM_AND_SHOOT &&
+                it.timeSec in 2.40..3.40 &&
+                !it.feederServosOpen &&
+                !it.intakeActive &&
+                it.targetFlywheelVel > 1000.0
+        }
+        assertTrue("Expected intake rollers to pause after 1.2s while flywheels stay hot and servos stay closed", pausedIntakeHoldFrames.isNotEmpty())
+
+        // Scenario 2 (Option A Endgame Park): C1 sees tag, C2 collects Pollen and waits at C2 shoot pose,
+        // but C2's AprilTag NEVER appears. Option A must preempt at <= 26.5s with servos closed and park cleanly!
+        val neverSeenC2Sim = AutoSimulationEngine.simulate(
+            config = threeCycleWaitCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L,
+            customTagVisibility = { _, shotAttempt, side ->
+                shotAttempt == 1 && side == StartSide.AUDIENCE
+            }
+        )
+        assertEquals("WAIT_IN_PLACE must never cross-field reroute when tag never appears!", 0, neverSeenC2Sim.activityTimeline.count { it.activity == AutoActivityKind.TAG_RECOVERY_TRAVERSE })
+        assertEquals("Only C1 should have fired; C2 must hold without firing blind!", 1, neverSeenC2Sim.shotsCompleted)
+        assertEquals("C3 Flower scoop must never start while C2 is waiting for AprilTag!", 0, neverSeenC2Sim.activityTimeline.count { it.activity == AutoActivityKind.SCOOP_FLOWER_POLLEN })
+        assertTrue("Option A must preempt WAIT_IN_PLACE at <= 26.5s for Endgame Park!", neverSeenC2Sim.preemptedBy265Cutoff)
+        assertTrue(
+            "Feeder servos must remain closed throughout C2 wait and emergency park!",
+            neverSeenC2Sim.frames.filter { it.timeSec >= 2.50 }.none { it.feederServosOpen }
+        )
+        assertTrue("Robot must complete Option A Endgame Park cleanly before 30.0s!", neverSeenC2Sim.parkedCleanly && neverSeenC2Sim.finishedBefore30Sec)
+        assertEquals(0, neverSeenC2Sim.collisions.size)
+    }
 }

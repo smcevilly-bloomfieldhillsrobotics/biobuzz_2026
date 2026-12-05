@@ -245,7 +245,8 @@ object AutoSimulationEngine {
         tagScenario: TagScenario = TagScenario.ALWAYS_VISIBLE,
         dtMs: Long = 20L,
         frameSampleEveryMs: Long = 100L,
-        flowerStopWallOffsetIn: Double = 0.0
+        flowerStopWallOffsetIn: Double = 0.0,
+        customTagVisibility: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> Boolean)? = null
     ): SimulationResult {
         var nowMs = 1_000L
         val clock = { nowMs }
@@ -330,6 +331,10 @@ object AutoSimulationEngine {
                 if (!facingHive) return false
 
                 val robotSide = if (p.y() < 72.0) StartSide.AUDIENCE else StartSide.FAR_SIDE
+                if (customTagVisibility != null) {
+                    val elapsedSec = (nowMs - 1_000L) / 1000.0
+                    return customTagVisibility.invoke(elapsedSec, shotAttemptCount, robotSide)
+                }
                 return when (tagScenario) {
                     TagScenario.ALWAYS_VISIBLE -> true
                     TagScenario.MATCH_RESET_TIP_SWAP -> (robotSide == uprightCellSide)

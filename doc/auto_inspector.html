@@ -442,10 +442,11 @@
 
     <div class="section-tag">AprilTag Vision &amp; Endgame Park</div>
     <div class="form-group">
-      <label>Strict AprilTag</label>
+      <label>AprilTag Mode</label>
       <select id="cfgStrictTag">
-        <option value="true" selected>TRUE (Verify Upright Cell)</option>
-        <option value="false">FALSE (Blind Shoot)</option>
+        <option value="REROUTE" selected>REROUTE (Cross-Field Recovery)</option>
+        <option value="WAIT_IN_PLACE">WAIT_IN_PLACE (Hold Until Tag)</option>
+        <option value="OFF">OFF (Blind After 1s)</option>
       </select>
     </div>
     <div class="form-group">
@@ -1429,8 +1430,11 @@ function simulateAuto(rawCfg, tagScenario) {
     };
   };
 
-  const makeLaunch = (prefix, waitMs, strict, feedMs = 1000) => {
-    let t0 = 0, feedT0 = 0, phase = 0, abortedNoTag = false;
+  const makeLaunch = (prefix, waitMs, mode, feedMs = 1000) => {
+    let t0 = 0, feedT0 = 0, phase = 0, abortedNoTag = false, lastBucket = -1;
+    const waitForever = mode === "WAIT_IN_PLACE";
+    const requireTag = mode !== "OFF";
+    const settleMs = (waitForever || waitMs > 1200) ? 1200 : Infinity;
     const setActuators = (vel, inOn, open) => {
       targetFw = vel; intakeOn = inOn;
       if (open && !launchLatch) {
@@ -1444,49 +1448,66 @@ function simulateAuto(rawCfg, tagScenario) {
     };
     return {
       get abortedNoTag() { return abortedNoTag; },
-      start() { t0 = nowMs; phase = 0; abortedNoTag = false; setStep(`${prefix}: Spinning up & checking AprilTag...`, "AIM_AND_SHOOT"); setActuators(getScaledVel(), true, false); },
+      start() { t0 = nowMs; phase = 0; abortedNoTag = false; lastBucket = -1; setStep(`${prefix}: Spinning up & checking AprilTag...`, "AIM_AND_SHOOT"); setActuators(getScaledVel(), true, false); },
       execute() {
         const el = nowMs - t0;
         const tv = getScaledVel();
         const minV = tv - MIN_VEL_TOL;
         if (phase === 0) {
-          setActuators(tv, true, false);
-          const tagOk = strict ? isTagVisible() : true;
+          setActuators(tv, el < settleMs, false);
+          const tagOk = requireTag ? isTagVisible() : true;
           const upToSpeed = measuredFw >= minV && el >= 250;
-          if (strict && !tagOk && el >= waitMs) {
-            abortedNoTag = true; phase = 2; setActuators(tv, false, false);
-            setStep(`${prefix}: Upright AprilTag NOT detected within ${waitMs}ms!`, "AIM_AND_SHOOT");
-          } else if ((upToSpeed && tagOk) || (!strict && el >= waitMs)) {
+          if (upToSpeed && tagOk) {
             phase = 1; feedT0 = nowMs; setActuators(tv, true, true);
             setStep(`${prefix}: Firing balls into Hive! (${Math.round(measuredFw)}/${Math.round(tv)} tps)`, "AIM_AND_SHOOT");
+          } else if (!waitForever && el >= waitMs) {
+            if (!requireTag) {
+              phase = 1; feedT0 = nowMs; setActuators(tv, true, true);
+              setStep(`${prefix}: Firing balls into Hive! (${Math.round(measuredFw)}/${Math.round(tv)} tps)`, "AIM_AND_SHOOT");
+            } else {
+              abortedNoTag = true; phase = 2; setActuators(tv, false, false);
+              setStep(`${prefix}: Upright AprilTag NOT detected within ${waitMs}ms!`, "AIM_AND_SHOOT");
+            }
+          } else if (requireTag && !tagOk && el >= 1000) {
+            const b = Math.floor(el / 500);
+            if (b !== lastBucket) {
+              lastBucket = b;
+              setStep(`${prefix}: Waiting in place for upright AprilTag (${(el / 1000).toFixed(1)}s)...`, "AIM_AND_SHOOT");
+            }
           }
         } else if (phase === 1) {
           setActuators(tv, true, true);
           if (nowMs - feedT0 >= feedMs) { phase = 2; setActuators(tv, false, false); }
         }
       },
-      isFinished: () => phase === 2 || (nowMs - t0 >= waitMs + feedMs + 1000),
+      isFinished: () => phase === 2 || (!waitForever && (nowMs - t0 >= waitMs + feedMs + 1000)),
       end() { targetFw = 0; intakeOn = false; servosOpen = false; launchLatch = false; }
     };
   };
 
+  const resolveTagMode = () => {
+    if (cfg.aprilTagMode) return cfg.aprilTagMode;
+    return cfg.strictAprilTag === false ? "OFF" : "REROUTE";
+  };
+
   const launchWithRecovery = (label, side, shootType, recRoute, waitMs, feedMs = 1000) => {
     let prim = null, rec = null;
+    const mode = resolveTagMode();
     return {
-      start() { rec = null; prim = makeLaunch(label, waitMs, cfg.strictAprilTag, feedMs); prim.start(); },
+      start() { rec = null; prim = makeLaunch(label, waitMs, mode, feedMs); prim.start(); },
       execute() { if (rec) rec.execute(); else prim.execute(); },
       isFinished() {
         if (rec) return rec.isFinished();
         if (!prim.isFinished()) return false;
         prim.end(false);
-        if (prim.abortedNoTag && cfg.strictAprilTag) {
+        if (prim.abortedNoTag && mode === "REROUTE") {
           const opp = side === "AUDIENCE" ? "FAR_SIDE" : "AUDIENCE";
           const oppPose = RoutePlanner.getShootPose(cfg.alliance, shootType, opp);
           rec = series([
             instant(() => { targetFw = BASE_TARGET_VEL; servosOpen = false; }),
             followDynamic(`${label}: No tag on ${side}! Rerouting via ${recRoute} to ${opp}...`, "TAG_RECOVERY_TRAVERSE", null,
               from => RoutePlanner.planToShoot(from, cfg.alliance, recRoute, oppPose)),
-            makeLaunch(`${label} (Opposite Recovery)`, 25000, true, feedMs)
+            makeLaunch(`${label} (Opposite Recovery)`, 25000, "WAIT_IN_PLACE", feedMs)
           ]);
           rec.start();
           return false;
@@ -1902,7 +1923,8 @@ function readConfigFromUI() {
       side: document.getElementById("cfgC4Side").value,
       shootPos: document.getElementById("cfgC4Shoot").value
     },
-    strictAprilTag: document.getElementById("cfgStrictTag").value === "true",
+    aprilTagMode: document.getElementById("cfgStrictTag").value,
+    strictAprilTag: document.getElementById("cfgStrictTag").value !== "OFF",
     parkTarget: document.getElementById("cfgParkTarget").value,
     parkRoute: document.getElementById("cfgParkRoute").value
   };
@@ -1927,7 +1949,7 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgC4Route").value = c4.route || "CORRIDOR";
   document.getElementById("cfgC4Side").value = c4.side || "FAR_SIDE";
   document.getElementById("cfgC4Shoot").value = c4.shootPos || "ANGLED";
-  document.getElementById("cfgStrictTag").value = String(c.strictAprilTag);
+  document.getElementById("cfgStrictTag").value = c.aprilTagMode || (c.strictAprilTag === false ? "OFF" : "REROUTE");
   document.getElementById("cfgParkTarget").value = c.parkTarget;
   document.getElementById("cfgParkRoute").value = c.parkRoute;
   document.getElementById("cfgTagScenario").value = scenario;
@@ -2468,6 +2490,7 @@ document.getElementById("btnExportJson").onclick = () => {
     cycle4_route: c.cycle4.route,
     cycle4_shootPos: c.cycle4.shootPos,
     cycle4_side: c.cycle4.side,
+    aprilTagMode: c.aprilTagMode,
     strictAprilTag: c.strictAprilTag,
     parkTarget: c.parkTarget,
     parkRoute: c.parkRoute
@@ -2510,7 +2533,8 @@ document.getElementById("fileImportJson").onchange = e => {
           shootPos: obj.cycle4_shootPos || "ANGLED",
           side: obj.cycle4_side || "FAR_SIDE"
         },
-        strictAprilTag: obj.strictAprilTag !== false,
+        aprilTagMode: obj.aprilTagMode || (obj.strictAprilTag === false ? "OFF" : "REROUTE"),
+        strictAprilTag: (obj.aprilTagMode ? obj.aprilTagMode !== "OFF" : obj.strictAprilTag !== false),
         parkTarget: obj.parkTarget || "BOTTOM_HALF",
         parkRoute: obj.parkRoute || "CORRIDOR"
       }, document.getElementById("cfgTagScenario").value);
