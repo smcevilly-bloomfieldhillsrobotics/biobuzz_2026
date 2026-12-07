@@ -71,12 +71,13 @@ object AutoQuickMenu {
     /**
      * Applies [strategy] and [priority] to [config] using [config]'s current `alliance` and
      * `startSide`, while preserving match-specific overrides (`startDelay`, `parkTarget`,
-     * `aprilTagMode`).
+     * `aprilTagMode`) and applying [shootPos] (`ANGLED` or `STRAIGHT`) across C1–C4.
      */
     fun applyPreset(
         config: AutoConfig,
         strategy: QuickStrategy,
-        priority: QuickPriority
+        priority: QuickPriority,
+        shootPos: ShootPos = config.c1Shoot
     ) {
         if (strategy == QuickStrategy.CUSTOM) return
 
@@ -105,13 +106,13 @@ object AutoQuickMenu {
         }
 
         config.pathMode = PathMode.FASTEST
-        config.c1Shoot = ShootPos.ANGLED
+        config.c1Shoot = shootPos
         config.parkRoute = TraverseRoute.CORRIDOR
 
         fun assignCycle(cycle: CycleConfig, target: PickupTarget) {
             cycle.target = target
             cycle.route = TraverseRoute.CORRIDOR
-            cycle.shootPos = ShootPos.ANGLED
+            cycle.shootPos = shootPos
             cycle.side = defaultShootSideFor(target, alliance)
             cycle.waitCondition = CycleWaitCondition.NONE
             cycle.waitDelaySec = 1.0
@@ -122,6 +123,26 @@ object AutoQuickMenu {
         assignCycle(config.cycle3, pickupTargets.getOrElse(1) { PickupTarget.NONE })
         assignCycle(config.cycle4, pickupTargets.getOrElse(2) { PickupTarget.NONE })
         config.sanitizeForAlliance()
+    }
+
+    /**
+     * Returns the common [ShootPos] if C1 and all active pickup cycles use the same shooting
+     * position (`ANGLED` or `STRAIGHT`), or `null` if they were mixed in Advanced mode.
+     */
+    fun uniformShootPosOrNull(config: AutoConfig): ShootPos? {
+        val base = config.c1Shoot
+        for (cycle in listOf(config.cycle2, config.cycle3, config.cycle4)) {
+            if (cycle.target == PickupTarget.NONE) break
+            if (cycle.shootPos != base) return null
+        }
+        return base
+    }
+
+    private fun applyQuickShootPos(config: AutoConfig, shootPos: ShootPos) {
+        config.c1Shoot = shootPos
+        config.cycle2.shootPos = shootPos
+        config.cycle3.shootPos = shootPos
+        config.cycle4.shootPos = shootPos
     }
 
     /**
@@ -136,7 +157,7 @@ object AutoQuickMenu {
         for (strategy in QuickStrategy.SELECTABLE_PRESETS) {
             for (priority in candidatePriorities) {
                 val probe = deepCopy(config)
-                applyPreset(probe, strategy, priority)
+                applyPreset(probe, strategy, priority, config.c1Shoot)
                 if (matchesPresetShape(config, probe)) {
                     val resolvedPriority = if (strategy == QuickStrategy.ONE_CYCLE) preferredPriority else priority
                     return DetectedPreset(strategy, resolvedPriority)
@@ -324,6 +345,21 @@ object AutoQuickMenu {
                     if (detected.strategy != QuickStrategy.CUSTOM) {
                         applyPreset(config, detected.strategy, detected.priority)
                     }
+                }
+            ))
+
+            add(MenuEntry(
+                label = "Shoot Pos",
+                value = { uniformShootPosOrNull(config)?.name ?: "MIXED" },
+                onNext = {
+                    val current = uniformShootPosOrNull(config)
+                    val nextPos = if (current == ShootPos.ANGLED) ShootPos.STRAIGHT else ShootPos.ANGLED
+                    applyQuickShootPos(config, nextPos)
+                },
+                onPrev = {
+                    val current = uniformShootPosOrNull(config)
+                    val prevPos = if (current == ShootPos.STRAIGHT) ShootPos.ANGLED else ShootPos.STRAIGHT
+                    applyQuickShootPos(config, prevPos)
                 }
             ))
 

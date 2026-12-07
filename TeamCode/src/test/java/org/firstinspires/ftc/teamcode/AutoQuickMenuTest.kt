@@ -115,7 +115,7 @@ class AutoQuickMenuTest {
         val cfg = AutoConfig(alliance = AllianceColor.RED, startSide = StartSide.gardenSideFor(AllianceColor.RED))
         AutoQuickMenu.applyPreset(cfg, QuickStrategy.FOUR_CYCLE, QuickPriority.GARDEN_FIRST)
 
-        // Locked alliance QUICK mode has 6 rows (no Alliance row)
+        // Locked alliance QUICK mode has 7 rows (no Alliance row)
         val lockedQuick = AutoQuickMenu.buildEntries(
             config = cfg,
             lockedAlliance = AllianceColor.RED,
@@ -124,12 +124,24 @@ class AutoQuickMenuTest {
             onPriorityChanged = {}
         )
         assertEquals(
-            listOf("Strategy", "Priority", "Start Side", "Start Delay", "End Game Park", "AprilTag Mode"),
+            listOf("Strategy", "Priority", "Start Side", "Shoot Pos", "Start Delay", "End Game Park", "AprilTag Mode"),
             lockedQuick.map { it.label }
         )
         assertEquals("4-CYCLE", lockedQuick[0].value())
         assertEquals("GARDEN FIRST", lockedQuick[1].value())
         assertEquals("GARDEN SIDE", lockedQuick[2].value())
+        assertEquals("ANGLED", lockedQuick[3].value())
+
+        // Toggling Shoot Pos in QUICK switches all cycles to STRAIGHT while preserving the Quick preset
+        lockedQuick[3].onNext()
+        assertEquals("STRAIGHT", lockedQuick[3].value())
+        assertEquals(ShootPos.STRAIGHT, cfg.c1Shoot)
+        assertEquals(ShootPos.STRAIGHT, cfg.cycle2.shootPos)
+        assertEquals(ShootPos.STRAIGHT, cfg.cycle3.shootPos)
+        assertEquals(ShootPos.STRAIGHT, cfg.cycle4.shootPos)
+        assertEquals(QuickStrategy.FOUR_CYCLE, AutoQuickMenu.detectPreset(cfg, QuickPriority.GARDEN_FIRST).strategy)
+        lockedQuick[3].onPrev()
+        assertEquals(ShootPos.ANGLED, cfg.c1Shoot)
 
         // Unlocked QUICK mode adds Alliance at top
         val unlockedQuick = AutoQuickMenu.buildEntries(
@@ -141,7 +153,7 @@ class AutoQuickMenuTest {
         )
         assertEquals("Alliance", unlockedQuick.first().label)
 
-        // Switching to 1-CYCLE hides Priority row (5 rows when locked)
+        // Switching to 1-CYCLE hides Priority row (6 rows when locked)
         AutoQuickMenu.applyPreset(cfg, QuickStrategy.ONE_CYCLE, QuickPriority.FLOWERS_FIRST)
         val oneCycleQuick = AutoQuickMenu.buildEntries(
             config = cfg,
@@ -151,7 +163,7 @@ class AutoQuickMenuTest {
             onPriorityChanged = {}
         )
         assertEquals(
-            listOf("Strategy", "Start Side", "Start Delay", "End Game Park", "AprilTag Mode"),
+            listOf("Strategy", "Start Side", "Shoot Pos", "Start Delay", "End Game Park", "AprilTag Mode"),
             oneCycleQuick.map { it.label }
         )
 
