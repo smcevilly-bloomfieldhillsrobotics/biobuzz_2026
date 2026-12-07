@@ -45,12 +45,18 @@ object AutoConfigManager {
         editor.putBoolean("strictAprilTag", config.aprilTagMode != AprilTagMode.OFF)
         editor.putString("parkTarget", config.parkTarget.name)
         editor.putString("parkRoute", config.parkRoute.name)
+        editor.putString("quickPriority", config.quickPriority.name)
         
         editor.apply()
         AutoTeleOpPreselector.syncPreselectedTeleOp(
             opModeName = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
             alliance = config.alliance
         )
+    }
+
+    private fun parseQuickPriority(raw: String?): QuickPriority {
+        if (raw.isNullOrEmpty()) return QuickPriority.GARDEN_FIRST
+        return runCatching { QuickPriority.valueOf(raw) }.getOrDefault(QuickPriority.GARDEN_FIRST)
     }
 
     private fun parseWaitCondition(raw: String?): CycleWaitCondition {
@@ -112,6 +118,7 @@ object AutoConfigManager {
                 config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
                 config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
                 config.parkRoute = TraverseRoute.valueOf(obj.getString("parkRoute"))
+                config.quickPriority = parseQuickPriority(obj.optString("quickPriority", ""))
                 
                 // Save to shared prefs immediately so it persists, then delete the file
                 saveConfig(config)
@@ -171,6 +178,7 @@ object AutoConfigManager {
                 config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
                 config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)
                 config.parkRoute = TraverseRoute.valueOf(prefs.getString("parkRoute", config.parkRoute.name)!!)
+                config.quickPriority = parseQuickPriority(prefs.getString("quickPriority", null))
             }
         } catch (e: Exception) {
             // Fallback to defaults

@@ -15,7 +15,33 @@ import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import java.util.OptionalDouble
 
 enum class AllianceColor { RED, BLUE }
-enum class StartSide { AUDIENCE, FAR_SIDE }
+enum class StartSide {
+    AUDIENCE,
+    FAR_SIDE;
+
+    fun isGardenSideFor(alliance: AllianceColor): Boolean =
+        (alliance == AllianceColor.RED && this == AUDIENCE) ||
+            (alliance == AllianceColor.BLUE && this == FAR_SIDE)
+
+    fun toFieldSideName(alliance: AllianceColor): String =
+        if (isGardenSideFor(alliance)) "GARDEN SIDE" else "PARK SIDE"
+
+    fun opposite(): StartSide = if (this == AUDIENCE) FAR_SIDE else AUDIENCE
+
+    companion object {
+        @JvmStatic
+        fun gardenSideFor(alliance: AllianceColor): StartSide =
+            if (alliance == AllianceColor.RED) AUDIENCE else FAR_SIDE
+
+        @JvmStatic
+        fun parkSideFor(alliance: AllianceColor): StartSide =
+            if (alliance == AllianceColor.RED) FAR_SIDE else AUDIENCE
+
+        @JvmStatic
+        fun fromFieldSide(alliance: AllianceColor, isGardenSide: Boolean): StartSide =
+            if (isGardenSide) gardenSideFor(alliance) else parkSideFor(alliance)
+    }
+}
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
 enum class PathMode { FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE }
@@ -58,6 +84,20 @@ enum class PickupTarget {
         return allowed[(idx - 1 + allowed.size) % allowed.size]
     }
 
+    fun toMenuLabel(): String = when (this) {
+        NONE -> "NONE"
+        GARDEN -> "GARDEN"
+        RED_GARDEN_SIDE, BLUE_GARDEN_SIDE -> "GARDEN FLOWER"
+        RED_PARK_SIDE, BLUE_PARK_SIDE -> "PARK FLOWER"
+    }
+
+    fun toShortPlanLabel(): String = when (this) {
+        NONE -> "None"
+        GARDEN -> "Garden"
+        RED_GARDEN_SIDE, BLUE_GARDEN_SIDE -> "Garden Flw"
+        RED_PARK_SIDE, BLUE_PARK_SIDE -> "Park Flw"
+    }
+
     companion object {
         @JvmStatic
         fun allowedFor(alliance: AllianceColor): List<PickupTarget> =
@@ -86,13 +126,14 @@ data class AutoConfig(
     var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1
     var startDelay: Int = 0,
     var c1Shoot: ShootPos = ShootPos.ANGLED,
-    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.STRAIGHT, StartSide.AUDIENCE),
-    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.STRAIGHT, StartSide.AUDIENCE),
+    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
+    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.ANGLED, StartSide.AUDIENCE),
     var cycle4: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
     var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR,
-    var aprilTagMode: AprilTagMode = if (strictAprilTag) AprilTagMode.REROUTE else AprilTagMode.OFF
+    var aprilTagMode: AprilTagMode = if (strictAprilTag) AprilTagMode.REROUTE else AprilTagMode.OFF,
+    var quickPriority: QuickPriority = QuickPriority.GARDEN_FIRST
 ) {
     init {
         strictAprilTag = (aprilTagMode != AprilTagMode.OFF)
@@ -103,6 +144,23 @@ data class AutoConfig(
         PathMode.FORCE_CENTER -> "CENTER (Forced)"
         PathMode.FORCE_CORRIDOR -> "CORRIDOR (Forced)"
         PathMode.PER_CYCLE -> cycleRoute.name
+    }
+
+    /**
+     * Switches [alliance] to [newAlliance] while preserving alliance-relative `GARDEN SIDE` /
+     * `PARK SIDE` selections for start wall and all cycles, plus remapping alliance flowers.
+     */
+    fun switchAlliance(newAlliance: AllianceColor): Boolean {
+        if (newAlliance == alliance) {
+            return sanitizeForAlliance()
+        }
+        startSide = startSide.opposite()
+        cycle2.side = cycle2.side.opposite()
+        cycle3.side = cycle3.side.opposite()
+        cycle4.side = cycle4.side.opposite()
+        alliance = newAlliance
+        sanitizeForAlliance()
+        return true
     }
 
     /**
@@ -133,15 +191,18 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     private val config = AutoConfigManager.loadConfig().apply {
         if (lockedAlliance != null) {
-            alliance = lockedAlliance
+            switchAlliance(lockedAlliance)
+        } else {
+            sanitizeForAlliance()
         }
-        sanitizeForAlliance()
+        quickPriority = AutoQuickMenu.detectPreset(this, quickPriority).priority
     }
     private var lastPreselectedTeleOp: String? = null
     private var autoStopTriggered = false
 
-    private var menuIndex = if (lockedAlliance != null) 1 else 0
-    private var numMenuItems = 9
+    private var menuMode = AutoMenuMode.QUICK
+    private var menuIndex = 0
+    private var numMenuItems = 6
 
     private val robot = RobotHardware()
     private lateinit var pedroMecanum: com.pedropathing.revhub.drivetrains.Mecanum
@@ -161,6 +222,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private var lastDpadRight = false
     private var lastX = false
     private var lastB = false
+    private var lastY = false
 
     private val validTagIds: IntRange
         get() = if (config.alliance == AllianceColor.BLUE) 38..45 else 30..37
@@ -183,15 +245,17 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     override fun onInit() {
         autoStopTriggered = false
+        menuMode = AutoMenuMode.QUICK
+        menuIndex = 0
         if (lockedAlliance != null) {
-            config.alliance = lockedAlliance
-            config.sanitizeForAlliance()
+            config.switchAlliance(lockedAlliance)
         } else {
             if (config.sanitizeForAlliance()) {
                 AutoConfigManager.saveConfig(config)
             }
             syncPreselectedTeleOpIfNeeded()
         }
+        config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
 
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
 
@@ -256,196 +320,63 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         telemetry.update()
     }
 
-    private inline fun <reified T : Enum<T>> nextEnum(current: T): T {
-        val vals = enumValues<T>()
-        return vals[(current.ordinal + 1) % vals.size]
-    }
-
-    private inline fun <reified T : Enum<T>> prevEnum(current: T): T {
-        val vals = enumValues<T>()
-        return vals[(current.ordinal - 1 + vals.size) % vals.size]
-    }
-
     override fun onInitLoop() {
         aimingSubsystem.update(null)
         val gp = gamepad1
 
+        if (gp.y && !lastY) {
+            menuMode = menuMode.toggle()
+            menuIndex = 0
+        }
+
         if (lockedAlliance != null) {
-            config.alliance = lockedAlliance
-            config.sanitizeForAlliance()
+            config.switchAlliance(lockedAlliance)
         } else {
             if (gp.x && !lastX && config.alliance != AllianceColor.BLUE) {
-                config.alliance = AllianceColor.BLUE
-                config.sanitizeForAlliance()
+                config.switchAlliance(AllianceColor.BLUE)
                 AutoConfigManager.saveConfig(config)
             }
             if (gp.b && !lastB && config.alliance != AllianceColor.RED) {
-                config.alliance = AllianceColor.RED
-                config.sanitizeForAlliance()
+                config.switchAlliance(AllianceColor.RED)
                 AutoConfigManager.saveConfig(config)
             }
         }
 
-        val showC3 = config.cycle2.target != PickupTarget.NONE
-        val showC4 = showC3 && config.cycle3.target != PickupTarget.NONE
-        val showPerCycleRoutes = config.pathMode == PathMode.PER_CYCLE
-
-        data class MenuEntry(
-            val label: String,
-            val value: () -> String,
-            val onNext: () -> Unit,
-            val onPrev: () -> Unit
+        val entries = AutoQuickMenu.buildEntries(
+            config = config,
+            lockedAlliance = lockedAlliance,
+            menuMode = menuMode,
+            preferredPriority = config.quickPriority,
+            onPriorityChanged = { config.quickPriority = it }
         )
 
-        val allianceLabel = if (lockedAlliance != null) "${config.alliance.name} (LOCKED)" else config.alliance.name
-        val entries = buildList {
-            add(MenuEntry(
-                label = "Alliance",
-                value = { allianceLabel },
-                onNext = {
-                    if (lockedAlliance == null) {
-                        config.alliance = nextEnum(config.alliance)
-                        config.sanitizeForAlliance()
-                    }
-                },
-                onPrev = {
-                    if (lockedAlliance == null) {
-                        config.alliance = prevEnum(config.alliance)
-                        config.sanitizeForAlliance()
-                    }
-                }
-            ))
-            add(MenuEntry("Path Mode", { config.pathMode.name },
-                { config.pathMode = nextEnum(config.pathMode) },
-                { config.pathMode = prevEnum(config.pathMode) }))
-            add(MenuEntry("Start Side", { config.startSide.name },
-                { config.startSide = nextEnum(config.startSide) },
-                { config.startSide = prevEnum(config.startSide) }))
-            add(MenuEntry("C1 Start Delay", { "${config.startDelay}s" },
-                { config.startDelay = (config.startDelay + 1).coerceAtMost(15) },
-                { config.startDelay = (config.startDelay - 1).coerceAtLeast(0) }))
-            add(MenuEntry("C1 Shoot Pos", { config.c1Shoot.name },
-                { config.c1Shoot = nextEnum(config.c1Shoot) },
-                { config.c1Shoot = prevEnum(config.c1Shoot) }))
-            add(MenuEntry("C2 Target", { config.cycle2.target.name },
-                { config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance) },
-                { config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance) }))
-            if (config.cycle2.target != PickupTarget.NONE) {
-                add(MenuEntry("C2 Start Cond", { config.cycle2.waitCondition.name },
-                    { config.cycle2.waitCondition = nextEnum(config.cycle2.waitCondition) },
-                    { config.cycle2.waitCondition = prevEnum(config.cycle2.waitCondition) }))
-                if (config.cycle2.waitCondition == CycleWaitCondition.TIME_DELAY) {
-                    add(MenuEntry("C2 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle2.waitDelaySec) },
-                        { config.cycle2.waitDelaySec = (config.cycle2.waitDelaySec + 0.5).coerceAtMost(15.0) },
-                        { config.cycle2.waitDelaySec = (config.cycle2.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
-                }
-            }
-            if (showPerCycleRoutes) {
-                add(MenuEntry("C2 Route", { config.cycle2.route.name },
-                    { config.cycle2.route = nextEnum(config.cycle2.route) },
-                    { config.cycle2.route = prevEnum(config.cycle2.route) }))
-            }
-            add(MenuEntry("C2 Side", { config.cycle2.side.name },
-                { config.cycle2.side = nextEnum(config.cycle2.side) },
-                { config.cycle2.side = prevEnum(config.cycle2.side) }))
-            add(MenuEntry("C2 Shoot Pos", { config.cycle2.shootPos.name },
-                { config.cycle2.shootPos = nextEnum(config.cycle2.shootPos) },
-                { config.cycle2.shootPos = prevEnum(config.cycle2.shootPos) }))
-            if (showC3) {
-                add(MenuEntry("C3 Target", { config.cycle3.target.name },
-                    { config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) },
-                    { config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) }))
-                if (config.cycle3.target != PickupTarget.NONE) {
-                    add(MenuEntry("C3 Start Cond", { config.cycle3.waitCondition.name },
-                        { config.cycle3.waitCondition = nextEnum(config.cycle3.waitCondition) },
-                        { config.cycle3.waitCondition = prevEnum(config.cycle3.waitCondition) }))
-                    if (config.cycle3.waitCondition == CycleWaitCondition.TIME_DELAY) {
-                        add(MenuEntry("C3 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle3.waitDelaySec) },
-                            { config.cycle3.waitDelaySec = (config.cycle3.waitDelaySec + 0.5).coerceAtMost(15.0) },
-                            { config.cycle3.waitDelaySec = (config.cycle3.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
-                    }
-                }
-                if (showPerCycleRoutes) {
-                    add(MenuEntry("C3 Route", { config.cycle3.route.name },
-                        { config.cycle3.route = nextEnum(config.cycle3.route) },
-                        { config.cycle3.route = prevEnum(config.cycle3.route) }))
-                }
-                add(MenuEntry("C3 Side", { config.cycle3.side.name },
-                    { config.cycle3.side = nextEnum(config.cycle3.side) },
-                    { config.cycle3.side = prevEnum(config.cycle3.side) }))
-                add(MenuEntry("C3 Shoot Pos", { config.cycle3.shootPos.name },
-                    { config.cycle3.shootPos = nextEnum(config.cycle3.shootPos) },
-                    { config.cycle3.shootPos = prevEnum(config.cycle3.shootPos) }))
-            }
-            if (showC4) {
-                add(MenuEntry("C4 Target", { config.cycle4.target.name },
-                    { config.cycle4.target = config.cycle4.target.nextForAlliance(config.alliance) },
-                    { config.cycle4.target = config.cycle4.target.prevForAlliance(config.alliance) }))
-                if (config.cycle4.target != PickupTarget.NONE) {
-                    add(MenuEntry("C4 Start Cond", { config.cycle4.waitCondition.name },
-                        { config.cycle4.waitCondition = nextEnum(config.cycle4.waitCondition) },
-                        { config.cycle4.waitCondition = prevEnum(config.cycle4.waitCondition) }))
-                    if (config.cycle4.waitCondition == CycleWaitCondition.TIME_DELAY) {
-                        add(MenuEntry("C4 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle4.waitDelaySec) },
-                            { config.cycle4.waitDelaySec = (config.cycle4.waitDelaySec + 0.5).coerceAtMost(15.0) },
-                            { config.cycle4.waitDelaySec = (config.cycle4.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
-                    }
-                }
-                if (showPerCycleRoutes) {
-                    add(MenuEntry("C4 Route", { config.cycle4.route.name },
-                        { config.cycle4.route = nextEnum(config.cycle4.route) },
-                        { config.cycle4.route = prevEnum(config.cycle4.route) }))
-                }
-                add(MenuEntry("C4 Side", { config.cycle4.side.name },
-                    { config.cycle4.side = nextEnum(config.cycle4.side) },
-                    { config.cycle4.side = prevEnum(config.cycle4.side) }))
-                add(MenuEntry("C4 Shoot Pos", { config.cycle4.shootPos.name },
-                    { config.cycle4.shootPos = nextEnum(config.cycle4.shootPos) },
-                    { config.cycle4.shootPos = prevEnum(config.cycle4.shootPos) }))
-            }
-            add(MenuEntry("AprilTag Mode", { config.aprilTagMode.name },
-                {
-                    config.aprilTagMode = nextEnum(config.aprilTagMode)
-                    config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
-                },
-                {
-                    config.aprilTagMode = prevEnum(config.aprilTagMode)
-                    config.strictAprilTag = (config.aprilTagMode != AprilTagMode.OFF)
-                }))
-            add(MenuEntry("End Game Park", { config.parkTarget.name },
-                { config.parkTarget = nextEnum(config.parkTarget) },
-                { config.parkTarget = prevEnum(config.parkTarget) }))
-            if (showPerCycleRoutes) {
-                add(MenuEntry("End Game Route", { config.parkRoute.name },
-                    { config.parkRoute = nextEnum(config.parkRoute) },
-                    { config.parkRoute = prevEnum(config.parkRoute) }))
-            }
-        }
-
         numMenuItems = entries.size
-        if (menuIndex >= numMenuItems) menuIndex = numMenuItems - 1
+        if (menuIndex >= numMenuItems) menuIndex = (numMenuItems - 1).coerceAtLeast(0)
 
         if (gp.dpad_up && !lastDpadUp) menuIndex = (menuIndex - 1 + numMenuItems) % numMenuItems
         if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % numMenuItems
 
         if (gp.dpad_right && !lastDpadRight) {
             entries[menuIndex].onNext()
+            config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
             AutoConfigManager.saveConfig(config)
         }
         if (gp.dpad_left && !lastDpadLeft) {
             entries[menuIndex].onPrev()
+            config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
             AutoConfigManager.saveConfig(config)
         }
 
-        lastX = gp.x; lastB = gp.b
+        lastX = gp.x; lastB = gp.b; lastY = gp.y
         lastDpadUp = gp.dpad_up; lastDpadDown = gp.dpad_down
         lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
 
         val startPose = getStartPose()
         follower.setPose(startPose)
 
-        telemetry.addLine("=== CYCLE AUTO CONFIGURATION ===")
-        telemetry.addLine("D-Pad Up/Down to Select, L/R to Change")
+        val otherModeLabel = if (menuMode == AutoMenuMode.QUICK) "Advanced" else "Quick"
+        telemetry.addLine("=== ${config.alliance.name} AUTO [${menuMode.displayName}] (Y: $otherModeLabel) ===")
+        telemetry.addLine("D-Pad Up/Down: Select | L/R: Change")
 
         entries.forEachIndexed { idx, entry ->
             val prefix = if (menuIndex == idx) " > " else "   "
@@ -454,31 +385,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
 
         telemetry.addLine("--------------------------------")
-
-        val isBlue = config.alliance == AllianceColor.BLUE
-        val isAud = config.startSide == StartSide.AUDIENCE
+        telemetry.addLine("Plan: ${AutoQuickMenu.formatPlanSummary(config)}")
+        telemetry.addLine("Start: ${AutoQuickMenu.formatStartPosition(config)}")
 
         val nextOpModeStr = if (lockedAlliance != null) {
             AutoTeleOpPreselector.teleOpForAlliance(lockedAlliance)
         } else {
             syncPreselectedTeleOpIfNeeded()
         }
-        telemetry.addLine("Post-Auto TeleOp: $nextOpModeStr (Auto-Init)")
-
-        val startTileStr = if (!isBlue) {
-            if (isAud) {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 2, X=24\" Seam (32.75, 8.5, 90°)" else "Tile 3, X=48.25\" (57.0, 8.5, 90°)"
-            } else {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 32, X=24\" Seam (32.75, 135.5, 270°)" else "Tile 33, X=72\" Seam (63.25, 135.5, 270°)"
-            }
-        } else {
-            if (isAud) {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 5, X=120\" Seam (111.25, 8.5, 90°)" else "Tile 4, X=72\" Seam (80.75, 8.5, 90°)"
-            } else {
-                if (config.c1Shoot == ShootPos.ANGLED) "Tile 35, X=120\" Seam (111.25, 135.5, 270°)" else "Tile 34, X=95.75\" (87.0, 135.5, 270°)"
-            }
-        }
-        telemetry.addLine("Start Position: $startTileStr")
+        telemetry.addLine("Next TeleOp: $nextOpModeStr (Auto-Init)")
 
         val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         if (target != null && target.isValid) {
@@ -492,8 +407,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     override fun onStartCommand(): NextCommand {
         if (lockedAlliance != null) {
-            config.alliance = lockedAlliance
-            config.sanitizeForAlliance()
+            config.switchAlliance(lockedAlliance)
         } else {
             AutoConfigManager.saveConfig(config)
         }
