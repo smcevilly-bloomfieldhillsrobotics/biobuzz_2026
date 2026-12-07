@@ -105,8 +105,8 @@ object UniversalAutoProgram {
     const val TAG_WAIT_INTAKE_SETTLE_MS = 1_200L
     const val TAG_BASELINE_SETTLE_MS = 80L
     const val TAG_MOVE_CONFIRM_MS = 160L
-    const val PRELOAD_LAUNCH_FEED_MS = 750L
-    const val LAUNCH_FEED_MS = 1_000L
+    const val PRELOAD_LAUNCH_FEED_MS = 1_750L
+    const val LAUNCH_FEED_MS = 2_000L
 
     fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
         PickupTarget.NONE -> "None"

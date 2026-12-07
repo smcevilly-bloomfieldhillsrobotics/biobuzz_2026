@@ -26,7 +26,7 @@ import kotlin.math.sign
  */
 class LaunchRoutineCommand(
     private val robot: RobotHardware? = null,
-    private val durationMs: Long = 3500L,
+    private val durationMs: Long = 4500L,
     private val targetVelocity: Double? = null,
     private val minVelocity: Double? = null,
     private val velocitySupplier: (() -> Double)? = null,
@@ -34,7 +34,7 @@ class LaunchRoutineCommand(
     private val onStatusUpdate: ((String) -> Unit)? = null,
     private val maxTagWaitMs: Long = 1000L,
     private val minSpinupMs: Long = 250L,
-    private val feedDurationMs: Long = 1000L,
+    private val feedDurationMs: Long = 2000L,
     private val requireLiveTagAtLaunch: Boolean = false,
     private val intakeHoldSettleMs: Long = Long.MAX_VALUE,
     private val clockMs: () -> Long = System::currentTimeMillis,
