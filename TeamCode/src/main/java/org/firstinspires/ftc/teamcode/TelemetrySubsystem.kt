@@ -59,13 +59,14 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         leftServoPos: Double = 0.0,
         effectiveDistanceInches: Double? = null
     ) {
-        val activeDistance = effectiveDistanceInches ?: aprilTag?.distanceInches
+        val activeDistance = effectiveDistanceInches ?: aprilTag?.horizontalDistanceInches
+        val activeTagHeight = aprilTag?.avgTagHeightInches
         val targetLauncherVel = if (intakeLauncher.currentTargetVelocity > 0.0) {
             intakeLauncher.currentTargetVelocity
         } else if (activeDistance != null && activeDistance > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, activeDistance)
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, activeDistance, activeTagHeight)
         } else {
-            IntakeLauncherSubsystem.TARGET_VELOCITY
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, 0.0, activeTagHeight)
         }
 
         val packet = TelemetryPacket()
@@ -84,6 +85,11 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         if (aprilTag != null && aprilTag.isValid) {
             packet.put("AprilTag ID", aprilTag.id)
             packet.put("AprilTag Distance (in)", aprilTag.distanceInches)
+            packet.put("AprilTag Horiz Dist (in)", aprilTag.horizontalDistanceInches)
+            aprilTag.avgTagHeightInches?.let {
+                packet.put("AprilTag Floor Height (in)", it)
+                packet.put("Tip Height Boost (ticks/s)", IntakeLauncherSubsystem.computeTipHeightVelocityBoost(it))
+            }
             packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
         }
 
@@ -131,7 +137,9 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         if (activeDistance != null && activeDistance > 0.0) {
             val tagStr = if (aprilTag != null && aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
             val offsetStr = if (aprilTag != null) String.format(Locale.US, "%.1f°", aprilTag.txDegrees) else "N/A"
-            telemetry.addData("Limelight Target", "%s | Active Dist: %.1f in | Offset: %s", tagStr, activeDistance, offsetStr)
+            val tipBoost = IntakeLauncherSubsystem.computeTipHeightVelocityBoost(activeTagHeight)
+            val tipStr = if (activeTagHeight != null) String.format(Locale.US, " | H: %.1f\" (%+.0f)", activeTagHeight, tipBoost) else ""
+            telemetry.addData("Limelight Target", "%s | Horiz Dist: %.1f in%s | Offset: %s", tagStr, activeDistance, tipStr, offsetStr)
         } else {
             telemetry.addData("Limelight Target", "No Target Detected")
         }
@@ -159,8 +167,12 @@ class TelemetrySubsystem(telemetry: Telemetry) {
     ) {
         val targetLauncherVel = if (intakeLauncher.currentTargetVelocity > 0.0) {
             intakeLauncher.currentTargetVelocity
-        } else if (aprilTag != null && aprilTag.distanceInches > 0.0) {
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(IntakeLauncherSubsystem.TARGET_VELOCITY, aprilTag.distanceInches)
+        } else if (aprilTag != null && aprilTag.horizontalDistanceInches > 0.0) {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                IntakeLauncherSubsystem.TARGET_VELOCITY,
+                aprilTag.horizontalDistanceInches,
+                aprilTag.avgTagHeightInches
+            )
         } else {
             IntakeLauncherSubsystem.TARGET_VELOCITY
         }

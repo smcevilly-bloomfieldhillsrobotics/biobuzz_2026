@@ -338,4 +338,50 @@ class AprilTagAimOptimizerTest {
         )
         assertTrue("3.3\" floor-height shift must trigger movement", realFloorDrop.hasMovedFrom(merged))
     }
+
+    @Test
+    fun horizontalFloorDistanceAndHiveTipHeightVelocityBoostScaleCleanly() {
+        // 1. Verify horizontalDistanceInches eliminates 3D slant compression at close/mid/far ranges
+        for (trueHorizIn in listOf(28.0, 56.0, 86.0)) {
+            for (tagHeightIn in listOf(42.32, 49.0)) {
+                val samples = (30..33).map { id ->
+                    val tagRightIn = -AprilTagAimOptimizer.tagToCellCenterRightInches(id)
+                    makeSampleFromRobotWorld(
+                        id = id,
+                        robotRightIn = tagRightIn,
+                        robotFwdIn = trueHorizIn,
+                        tagHeightIn = tagHeightIn
+                    )
+                }
+                val fused = AprilTagAimOptimizer.fuseCluster(samples, 30..33, ignoreUpsideDown = true, mount = mount)
+                assertNotNull(fused)
+                assertEquals("True horizontal floor distance @ $trueHorizIn\"", trueHorizIn, fused!!.horizontalDistanceInches, 0.10)
+                assertEquals("Recovered tag floor height @ $tagHeightIn\"", tagHeightIn, fused.avgTagHeightInches, 0.05)
+                assertTrue("3D slant distance must exceed horizontal distance", fused.distanceInches > fused.horizontalDistanceInches + 2.0)
+            }
+        }
+
+        // 2. Verify flat-Hive baseline anchor (56.0" horizontal, 42.32" height -> exact 1450.0 ticks/sec)
+        assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(42.32), 1e-6)
+        assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(42.90), 1e-6) // Inside 0.75" deadband
+        assertEquals(
+            1450.0,
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, 56.0, 42.32),
+            0.01
+        )
+
+        // 3. Verify upward Hive tip (49.0" tag height = +6.68" above 42.32", +5.93" past 0.75" deadband)
+        //    adds +5.93 * 12.0 = +71.16 ticks/sec boost at the same 56.0" horizontal distance
+        val expectedBoost = (49.0 - 42.32 - 0.75) * 12.0
+        assertEquals(expectedBoost, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(49.0), 0.05)
+        assertEquals(
+            1450.0 + expectedBoost,
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, 56.0, 49.0),
+            0.05
+        )
+
+        // 4. Verify safe clamping on extreme outlier heights
+        assertEquals(160.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(80.0), 1e-6)
+        assertEquals(-40.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(20.0), 1e-6)
+    }
 }

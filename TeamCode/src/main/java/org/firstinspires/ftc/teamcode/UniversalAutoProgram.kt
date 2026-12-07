@@ -49,6 +49,11 @@ interface AutoExecutionHooks {
     }
     fun getAllianceTagDistanceInches(): Double?
     /**
+     * Optional pitch-corrected AprilTag cluster height above the floor (inches), used to add
+     * extra flywheel velocity when the alliance Hive cell is tipped UP above its flat 42.32" pose.
+     */
+    fun getAllianceTagHeightInches(): Double? = null
+    /**
      * Optional signed AprilTag aiming error in degrees (`tx - aimOffset`, positive = target right).
      * When non-null during [LaunchRoutineCommand], gently trims in-place chassis heading (`|turn| <= 0.22`)
      * to cancel 1°–4° odometry heading drift accumulated after Garden/Flower wall seating.
@@ -188,10 +193,11 @@ object UniversalAutoProgram {
                     minVelocity = baseVel - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS,
                     velocitySupplier = {
                         val dist = hooks.getAllianceTagDistanceInches()
+                        val tagHeight = hooks.getAllianceTagHeightInches()
                         if (dist != null && dist > 0.0) {
-                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), dist)
+                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), dist, tagHeight)
                         } else {
-                            hooks.getBaseTargetVelocity()
+                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), 0.0, tagHeight)
                         }
                     },
                     tagValidator = if (requireTag) {

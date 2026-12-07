@@ -129,12 +129,18 @@ class LauncherPIDFTuner : LinearOpMode() {
             val launcherVel = robot.launcherMotor?.velocity ?: 0.0
             val error = LauncherConfig.TARGET_VELOCITY - launcherVel
 
-            // Projected speed based on AprilTag distance
-            val tagDist = aprilTag?.distanceInches ?: 0.0
-            val projectedVel = if (tagDist > 0.0) {
-                IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.TARGET_VELOCITY, tagDist)
+            // Sync distance & tip-height parameters from LauncherConfig (FTC Dashboard)
+            syncScalingConfigFromDashboard()
+
+            // Projected speed based on horizontal floor distance + Hive tip-height boost
+            val horizDist = aprilTag?.horizontalDistanceInches ?: 0.0
+            val slantDist = aprilTag?.distanceInches ?: 0.0
+            val tagHeight = aprilTag?.avgTagHeightInches
+            val tipBoost = IntakeLauncherSubsystem.computeTipHeightVelocityBoost(tagHeight)
+            val projectedVel = if (horizDist > 0.0) {
+                IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.TARGET_VELOCITY, horizDist, tagHeight)
             } else {
-                LauncherConfig.TARGET_VELOCITY
+                IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.TARGET_VELOCITY, 0.0, tagHeight)
             }
 
             // Read hardware PIDF to confirm what the hub is actually running
@@ -150,7 +156,10 @@ class LauncherPIDFTuner : LinearOpMode() {
             packet.put("D", LauncherConfig.D)
             packet.put("F", LauncherConfig.F)
             if (aprilTag != null && aprilTag.isValid) {
-                packet.put("AprilTag Dist (in)", tagDist)
+                packet.put("AprilTag Horiz Dist (in)", horizDist)
+                packet.put("AprilTag 3D Slant Dist (in)", slantDist)
+                tagHeight?.let { packet.put("AprilTag Floor Height (in)", it) }
+                packet.put("Tip Height Boost (ticks/s)", tipBoost)
                 packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
                 packet.put("Projected Vel (Scaled)", projectedVel)
             }
@@ -163,7 +172,12 @@ class LauncherPIDFTuner : LinearOpMode() {
 
             if (aprilTag != null && aprilTag.isValid) {
                 val tagStr = if (aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
-                telemetry.addData("3. AprilTag", "%s | Dist: %.1f in | Offset: %.1f° | Scaled: %.0f", tagStr, tagDist, aprilTag.txDegrees, projectedVel)
+                val heightStr = tagHeight?.let { String.format(Locale.US, "%.1f\"", it) } ?: "N/A"
+                telemetry.addData(
+                    "3. AprilTag",
+                    "%s | Horiz: %.1f\" (3D: %.1f\") | H: %s (Tip: %+.0f) | Scaled: %.0f",
+                    tagStr, horizDist, slantDist, heightStr, tipBoost, projectedVel
+                )
             } else {
                 telemetry.addData("3. AprilTag", "No Target Detected (Point camera at Hive)")
             }
@@ -211,6 +225,17 @@ class LauncherPIDFTuner : LinearOpMode() {
         IntakeLauncherSubsystem.LAUNCHER_D = LauncherConfig.D
         IntakeLauncherSubsystem.LAUNCHER_F = LauncherConfig.F
         IntakeLauncherSubsystem.TARGET_VELOCITY = LauncherConfig.TARGET_VELOCITY
+        syncScalingConfigFromDashboard()
+    }
+
+    private fun syncScalingConfigFromDashboard() {
+        IntakeLauncherSubsystem.BASE_DISTANCE_INCHES = LauncherConfig.BASE_DISTANCE_INCHES
+        IntakeLauncherSubsystem.VELOCITY_STEP_TICKS = LauncherConfig.VELOCITY_STEP_TICKS
+        IntakeLauncherSubsystem.DISTANCE_SCALE_STEP_INCHES = LauncherConfig.DISTANCE_SCALE_STEP_INCHES
+        IntakeLauncherSubsystem.USE_TIP_HEIGHT_BOOST = LauncherConfig.USE_TIP_HEIGHT_BOOST
+        IntakeLauncherSubsystem.FLAT_HIVE_TAG_HEIGHT_INCHES = LauncherConfig.FLAT_HIVE_TAG_HEIGHT_INCHES
+        IntakeLauncherSubsystem.TIP_HEIGHT_DEADBAND_INCHES = LauncherConfig.TIP_HEIGHT_DEADBAND_INCHES
+        IntakeLauncherSubsystem.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = LauncherConfig.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN
     }
 
     private fun handleGamepadInput() {

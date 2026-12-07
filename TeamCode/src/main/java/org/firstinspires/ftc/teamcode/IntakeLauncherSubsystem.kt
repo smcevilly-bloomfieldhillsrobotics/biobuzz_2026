@@ -28,13 +28,16 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients
 
 import org.firstinspires.ftc.teamcode.nextftc.NextSubsystem
 import kotlin.math.abs
+import kotlin.math.sign
 
 @Config
 class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     companion object {
         /**
-         * The SINGLE master target velocity for the launcher flywheel at base distance (62").
+         * The SINGLE master target velocity for the launcher flywheel at base horizontal floor
+         * distance (56.0" robot-center-to-tag horizontal floor distance, matching the previous
+         * 62.0" 3D slant anchor on a 42.32" flat Hive).
          * Tunable live via FTC Dashboard (http://192.168.43.1:8080/dash) or Gamepad D-Pad.
          * Default: 1450.0 ticks/sec.
          */
@@ -43,20 +46,60 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
         val MIN_VELOCITY: Double get() = TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
 
-        // Reference distance for distance-based velocity scaling (Base 62")
-        @JvmField var BASE_DISTANCE_INCHES = 62.0
-        // Velocity scales exactly +25 ticks/sec for every 10 inches of distance (2.5 ticks/in)
+        // Reference horizontal floor distance (robot center to AprilTag cluster plumb-line on floor).
+        // 56.0" horizontal corresponds to sqrt(62.0^2 - (42.32 - 15.5)^2) = 55.9" (same baseline speed on flat Hive).
+        @JvmField var BASE_DISTANCE_INCHES = 56.0
+        // Velocity scales +25 ticks/sec for every 10 inches of horizontal floor distance (2.5 ticks/in)
         @JvmField var VELOCITY_STEP_TICKS = 25.0
         @JvmField var DISTANCE_SCALE_STEP_INCHES = 10.0
 
+        // Hive tip-height compensation (accounts for +6" to +7.5" higher basket opening when Hive tips UP):
+        // Flat Hive tag height from BIOBUZZ_HiveFlat_*.fmap is Z = 1.075m = 42.32".
+        @JvmField var USE_TIP_HEIGHT_BOOST = true
+        @JvmField var FLAT_HIVE_TAG_HEIGHT_INCHES = 42.32
+        @JvmField var TIP_HEIGHT_DEADBAND_INCHES = 0.75
+        @JvmField var TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = 12.0
+        const val MAX_TIP_HEIGHT_BOOST_TICKS = 160.0
+        const val MIN_TIP_HEIGHT_BOOST_TICKS = -40.0
+
         /**
-         * Calculates scaled launcher target velocity based on distance from AprilTag.
+         * Computes the extra flywheel velocity (ticks/sec) required when the target Hive cell is
+         * tipped above (or below) its flat reference height ([FLAT_HIVE_TAG_HEIGHT_INCHES] = 42.32").
+         * Includes a smooth [TIP_HEIGHT_DEADBAND_INCHES] deadband around flat so minor PnP noise
+         * produces exact 0.0 boost when the Hive is level.
          */
         @JvmStatic
-        fun getDistanceScaledVelocity(baseVelocity: Double = TARGET_VELOCITY, distanceInches: Double): Double {
-            if (distanceInches <= 0.0) return baseVelocity
+        fun computeTipHeightVelocityBoost(tagHeightInches: Double?): Double {
+            if (!USE_TIP_HEIGHT_BOOST || tagHeightInches == null || !tagHeightInches.isFinite()) {
+                return 0.0
+            }
+            val rawDelta = tagHeightInches - FLAT_HIVE_TAG_HEIGHT_INCHES
+            val absDelta = abs(rawDelta)
+            if (absDelta <= TIP_HEIGHT_DEADBAND_INCHES) {
+                return 0.0
+            }
+            val effectiveDelta = sign(rawDelta) * (absDelta - TIP_HEIGHT_DEADBAND_INCHES)
+            return (effectiveDelta * TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN)
+                .coerceIn(MIN_TIP_HEIGHT_BOOST_TICKS, MAX_TIP_HEIGHT_BOOST_TICKS)
+        }
+
+        /**
+         * Calculates scaled launcher target velocity based on horizontal floor distance from the
+         * AprilTag cluster plus optional pitch-corrected [tagHeightInches] Hive tip-height boost.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun getDistanceScaledVelocity(
+            baseVelocity: Double = TARGET_VELOCITY,
+            distanceInches: Double,
+            tagHeightInches: Double? = null
+        ): Double {
+            val tipBoost = computeTipHeightVelocityBoost(tagHeightInches)
+            if (distanceInches <= 0.0) {
+                return (baseVelocity + tipBoost).coerceIn(1000.0, 2400.0)
+            }
             val slope = VELOCITY_STEP_TICKS / DISTANCE_SCALE_STEP_INCHES
-            val vel = baseVelocity + (distanceInches - BASE_DISTANCE_INCHES) * slope
+            val vel = baseVelocity + (distanceInches - BASE_DISTANCE_INCHES) * slope + tipBoost
             return vel.coerceIn(1000.0, 2400.0)
         }
 
@@ -226,7 +269,8 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         rightBumper: Boolean,
         leftBumper: Boolean,
         distanceToAprilTagInches: Double? = null,
-        isAimedAtTarget: Boolean = true
+        isAimedAtTarget: Boolean = true,
+        tagHeightInches: Double? = null
     ) {
         // Sync live PIDF changes made via FTC Dashboard
         if (LAUNCHER_P != lastP || LAUNCHER_I != lastI || LAUNCHER_D != lastD || LAUNCHER_F != lastF) {
@@ -242,9 +286,9 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         // 1. Launcher Flywheel Spin Up: Turned ON via Button 'A' (spinUpLaunchers)
         val currentTarget = if (spinUpLaunchers) {
              if (distanceToAprilTagInches != null && distanceToAprilTagInches > 0.0) {
-                 getDistanceScaledVelocity(TARGET_VELOCITY, distanceToAprilTagInches)
+                 getDistanceScaledVelocity(TARGET_VELOCITY, distanceToAprilTagInches, tagHeightInches)
              } else {
-                 TARGET_VELOCITY
+                 getDistanceScaledVelocity(TARGET_VELOCITY, 0.0, tagHeightInches)
              }
         } else {
             0.0

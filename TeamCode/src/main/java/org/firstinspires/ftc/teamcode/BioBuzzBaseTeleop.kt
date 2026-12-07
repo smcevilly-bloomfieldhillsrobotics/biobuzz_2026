@@ -139,8 +139,9 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         } else {
             aimingSubsystem.getStableAprilTag(validTagIds, ignoreUpsideDown = true)
         }
-        val directAprilTagDistance = aprilTag?.distanceInches?.takeIf { it > 0.0 }
-        val targetDistanceInches = directAprilTagDistance ?: aimingSubsystem.latestDistanceInches
+        val directHorizDist = aprilTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
+        val targetDistanceInches = directHorizDist ?: aimingSubsystem.latestHorizontalDistanceInches
+        val targetTagHeightInches = aprilTag?.avgTagHeightInches ?: aimingSubsystem.latestTagHeightInches
         val isLiveTagValid = aprilTag != null && aprilTag.isValid
 
         val expectedOffset = controls.getAimOffsetDegrees(targetDistanceInches)
@@ -168,7 +169,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             // Unified aim-lock state across PID, launcher interlock, and RGB indicator
             isAimed = controls.isAimedAtTarget
 
-            // Driver 2: Dual Launcher & Intake controls
+            // Driver 2: Dual Launcher & Intake controls (horizontal floor distance + Hive tip-height boost)
             intakeLauncher.update(
                 controls.spinUpLaunchers,
                 controls.nectarLauncherTrigger,
@@ -176,7 +177,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 controls.intakeForward,
                 controls.intakeReverse,
                 targetDistanceInches,
-                isAimed
+                isAimed,
+                targetTagHeightInches
             )
         } else {
             val currentError = if (isLiveTagValid) aprilTag.txDegrees - expectedOffset else null

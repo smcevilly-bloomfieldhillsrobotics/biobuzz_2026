@@ -29,10 +29,12 @@ object TeleopCornerIntakeShootCommand {
         val backToShootPaths = paths.originCornerToShootPaths(shootPose, TraverseRoute.CORRIDOR).map { followPath(follower, it) }
 
         val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-        val distInches = bestTarget?.distanceInches ?: 36.0
+        val distInches = bestTarget?.horizontalDistanceInches ?: 36.0
+        val tagHeightInches = bestTarget?.avgTagHeightInches
         val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
             IntakeLauncherSubsystem.TARGET_VELOCITY,
-            distInches
+            distInches,
+            tagHeightInches
         )
 
         return series(
@@ -49,7 +51,8 @@ object TeleopCornerIntakeShootCommand {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
                         IntakeLauncherSubsystem.TARGET_VELOCITY,
-                        t?.distanceInches ?: distInches
+                        t?.horizontalDistanceInches ?: distInches,
+                        t?.avgTagHeightInches ?: tagHeightInches
                     )
                 },
                 tagValidator = { true },
@@ -91,10 +94,11 @@ object TeleopCornerIntakeShootCommand {
             // 5. Second Launch Sequence (checks if AprilTag is seen for respective side)
             instant {
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                val secondDist = tag?.distanceInches ?: distInches
+                val secondDist = tag?.horizontalDistanceInches ?: distInches
                 val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
                     IntakeLauncherSubsystem.TARGET_VELOCITY,
-                    secondDist
+                    secondDist,
+                    tag?.avgTagHeightInches ?: tagHeightInches
                 )
                 if (tag != null && tag.isValid) {
                     onStatusUpdate?.invoke("AprilTag confirmed! 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
@@ -111,7 +115,8 @@ object TeleopCornerIntakeShootCommand {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
                         IntakeLauncherSubsystem.TARGET_VELOCITY,
-                        t?.distanceInches ?: distInches
+                        t?.horizontalDistanceInches ?: distInches,
+                        t?.avgTagHeightInches ?: tagHeightInches
                     )
                 },
                 tagValidator = {

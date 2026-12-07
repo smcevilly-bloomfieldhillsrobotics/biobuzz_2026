@@ -81,6 +81,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     var latestDistanceInches: Double? = null
         private set
 
+    var latestHorizontalDistanceInches: Double? = null
+        private set
+
+    var latestTagHeightInches: Double? = null
+        private set
+
     // Per-loop Limelight result cache so `Limelight3A.getLatestResult()` only parses JSON ONCE per loop
     private var cachedResult: LLResult? = null
     private var cachedResultNanos: Long = 0L
@@ -178,6 +184,36 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     }
 
     /**
+     * Gets the horizontal floor distance (in inches, robot center to AprilTag cluster plumb-line):
+     * 1. Direct pitch-corrected horizontal floor distance
+     * 2. Retained latest valid horizontal floor distance as fallback
+     */
+    fun getEffectiveHorizontalDistance(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
+        val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
+        if (tag != null && tag.isValid && tag.horizontalDistanceInches > 0.0) {
+            latestHorizontalDistanceInches = tag.horizontalDistanceInches
+            if (tag.avgTagHeightInches != null) {
+                latestTagHeightInches = tag.avgTagHeightInches
+            }
+            return tag.horizontalDistanceInches
+        }
+        return latestHorizontalDistanceInches
+    }
+
+    /**
+     * Gets the pitch-corrected AprilTag cluster height above the floor (in inches), used to detect
+     * upward Hive tipping and boost flywheel velocity accordingly.
+     */
+    fun getEffectiveTagHeightInches(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): Double? {
+        val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
+        if (tag != null && tag.isValid && tag.avgTagHeightInches != null) {
+            latestTagHeightInches = tag.avgTagHeightInches
+            return tag.avgTagHeightInches
+        }
+        return latestTagHeightInches
+    }
+
+    /**
      * Gets the direct camera distance to target AprilTag:
      * 1. Direct single AprilTag 3D camera-space distance calculation
      * 2. Retained latest valid read distance as fallback
@@ -186,6 +222,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val tag = getBestAprilTag(filterRange, ignoreUpsideDown)
         if (tag != null && tag.isValid && tag.distanceInches > 0.0) {
             latestDistanceInches = tag.distanceInches
+            if (tag.horizontalDistanceInches > 0.0) {
+                latestHorizontalDistanceInches = tag.horizontalDistanceInches
+            }
+            if (tag.avgTagHeightInches != null) {
+                latestTagHeightInches = tag.avgTagHeightInches
+            }
             return tag.distanceInches
         }
 
@@ -226,6 +268,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val yawDegrees: Double = 0.0,
         val tagCount: Int = 1,
         val horizontalDistanceInches: Double = distanceInches,
+        val avgTagHeightInches: Double? = null,
         val frameTimestampMs: Double? = null,
         val totalLatencySec: Double = 0.0
     )
@@ -553,8 +596,15 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             )
 
             if (fused != null) {
+                val resolvedHeight = fused.avgTagHeightInches.takeIf { !it.isNaN() }
                 if (fused.distanceInches > 0.0) {
                     latestDistanceInches = fused.distanceInches
+                }
+                if (fused.horizontalDistanceInches > 0.0) {
+                    latestHorizontalDistanceInches = fused.horizontalDistanceInches
+                }
+                if (resolvedHeight != null) {
+                    latestTagHeightInches = resolvedHeight
                 }
                 return AprilTagTarget(
                     id = fused.primaryId,
@@ -567,6 +617,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                     yawDegrees = fused.yawDegrees,
                     tagCount = fused.tagCount,
                     horizontalDistanceInches = fused.horizontalDistanceInches,
+                    avgTagHeightInches = resolvedHeight,
                     frameTimestampMs = frameTimestampMs,
                     totalLatencySec = totalLatencySec
                 )
@@ -605,6 +656,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             lastValidTagTimeMs = nowMs
             if (live.distanceInches > 0.0) {
                 latestDistanceInches = live.distanceInches
+            }
+            if (live.horizontalDistanceInches > 0.0) {
+                latestHorizontalDistanceInches = live.horizontalDistanceInches
+            }
+            if (live.avgTagHeightInches != null) {
+                latestTagHeightInches = live.avgTagHeightInches
             }
             return live
         }
@@ -677,6 +734,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             if (target != null && target.isValid) {
                 put("AprilTag ID", target.id)
                 put("AprilTag Distance (in)", target.distanceInches)
+                put("AprilTag Horiz Dist (in)", target.horizontalDistanceInches)
+                target.avgTagHeightInches?.let { put("AprilTag Floor Height (in)", it) }
                 put("AprilTag Offset (°)", target.txDegrees)
             }
             if (estHeading != null) {

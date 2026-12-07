@@ -437,7 +437,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         if (target != null && target.isValid) {
-            telemetry.addData("Limelight", "Tag #${target.id} | Dist: %.1f\"", target.distanceInches)
+            val hStr = target.avgTagHeightInches?.let { String.format(java.util.Locale.US, " | H: %.1f\"", it) } ?: ""
+            telemetry.addData("Limelight", "Tag #${target.id} | Horiz: %.1f\"%s", target.horizontalDistanceInches, hStr)
         } else {
             telemetry.addData("Limelight", "Searching for tags in range $validTagIds...")
         }
@@ -476,7 +477,17 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             override fun getAllianceTagDistanceInches(): Double? {
                 aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                return if (tag != null && tag.isValid && tag.distanceInches > 0.0) tag.distanceInches else null
+                return if (tag != null && tag.isValid && tag.horizontalDistanceInches > 0.0) {
+                    tag.horizontalDistanceInches
+                } else {
+                    null
+                }
+            }
+
+            override fun getAllianceTagHeightInches(): Double? {
+                aimingSubsystem.refresh()
+                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                return if (tag != null && tag.isValid) tag.avgTagHeightInches else null
             }
 
             override fun getAllianceAimErrorDegrees(): Double? {
