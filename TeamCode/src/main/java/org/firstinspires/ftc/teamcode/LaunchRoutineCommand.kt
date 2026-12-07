@@ -42,6 +42,7 @@ class LaunchRoutineCommand(
     private val onActuatorState: ((targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) -> Unit)? = null,
     private val aimErrorSupplier: (() -> Double?)? = null,
     private val onAimTurnPower: ((Double) -> Unit)? = null,
+    private val shootingIntakePowerSupplier: () -> Double = { IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER },
     private val onStart: () -> Unit
 ) : NextCommand {
 
@@ -85,10 +86,11 @@ class LaunchRoutineCommand(
         onStart()
 
         val targetVel = launcherTargetVelocity
+        val feedPowerMag = shootingIntakePowerSupplier().coerceIn(0.1, 1.0)
         robot?.launcherMotor?.velocity = targetVel
         robot?.pollenLauncher?.velocity = targetVel
-        robot?.intake?.power = -1.0
-        robot?.intake2?.power = 1.0
+        robot?.intake?.power = -feedPowerMag
+        robot?.intake2?.power = feedPowerMag
         onActuatorState?.invoke(targetVel, true, false)
     }
 
@@ -143,10 +145,12 @@ class LaunchRoutineCommand(
             else -> false
         }
 
+        val feedPowerMag = shootingIntakePowerSupplier().coerceIn(0.1, 1.0)
+        val cmdIntakePower = if (runIntake) -feedPowerMag else 0.0
         robot?.launcherMotor?.velocity = targetVel
         robot?.pollenLauncher?.velocity = targetVel
-        robot?.intake?.power = if (runIntake) -1.0 else 0.0
-        robot?.intake2?.power = if (runIntake) 1.0 else 0.0
+        robot?.intake?.power = cmdIntakePower
+        robot?.intake2?.power = -cmdIntakePower
 
         if (servosOpen) {
             robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION

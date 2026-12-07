@@ -384,4 +384,52 @@ class AprilTagAimOptimizerTest {
         assertEquals(160.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(80.0), 1e-6)
         assertEquals(-40.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(20.0), 1e-6)
     }
+
+    @Test
+    fun intakeRunsSlowerWhileShootingAndRestoresFullPowerForNormalIntaking() {
+        val hw = RobotHardware()
+        val subsystem = IntakeLauncherSubsystem(hw)
+
+        // 1. Normal floor intaking (Right Bumper held, Right Trigger released) -> full 1.0 magnitude (-1.0)
+        subsystem.update(
+            spinUpLaunchers = true,
+            nectarTrigger = 0.0f,
+            pollenTrigger = 0.0f,
+            rightBumper = true,
+            leftBumper = false
+        )
+        assertEquals(-IntakeLauncherSubsystem.INTAKE_FORWARD_POWER, subsystem.intakePower, 1e-6)
+        assertEquals(-1.0, subsystem.intakePower, 1e-6)
+
+        // 2. Shooting while ALSO holding Right Bumper -> drops immediately to slower SHOOTING_INTAKE_POWER (0.55)
+        subsystem.update(
+            spinUpLaunchers = true,
+            nectarTrigger = 0.8f,
+            pollenTrigger = 0.0f,
+            rightBumper = true,
+            leftBumper = false
+        )
+        assertEquals(-IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER, subsystem.intakePower, 1e-6)
+        assertTrue("Shooting intake speed must be slower than full intake power", abs(subsystem.intakePower) < 0.9)
+
+        // 3. Releasing Right Trigger while keeping Right Bumper held -> snaps back to full -1.0 on the same tick!
+        subsystem.update(
+            spinUpLaunchers = true,
+            nectarTrigger = 0.0f,
+            pollenTrigger = 0.0f,
+            rightBumper = true,
+            leftBumper = false
+        )
+        assertEquals(-1.0, subsystem.intakePower, 1e-6)
+
+        // 4. Releasing both stops intake cleanly
+        subsystem.update(
+            spinUpLaunchers = false,
+            nectarTrigger = 0.0f,
+            pollenTrigger = 0.0f,
+            rightBumper = false,
+            leftBumper = false
+        )
+        assertEquals(0.0, subsystem.intakePower, 1e-6)
+    }
 }

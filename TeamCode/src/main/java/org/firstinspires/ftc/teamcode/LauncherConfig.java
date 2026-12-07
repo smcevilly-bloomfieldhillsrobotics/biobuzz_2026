@@ -23,4 +23,6 @@ public class LauncherConfig {
     public static double F = 13.54;
     public static double SERVO_REST_POS = 0.50;
     public static double SERVO_LAUNCH_POS = 0.15;
+    public static double INTAKE_FORWARD_POWER = 1.0;
+    public static double SHOOTING_INTAKE_POWER = 0.55;
 }

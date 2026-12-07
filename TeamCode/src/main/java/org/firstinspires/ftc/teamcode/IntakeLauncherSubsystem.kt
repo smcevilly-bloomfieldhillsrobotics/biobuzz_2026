@@ -123,6 +123,12 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         // Scooper Servo Positions
         @JvmField var SCOOPER_UP_POSITION = 1.0
         @JvmField var SCOOPER_DOWN_POSITION = 0.0
+
+        // Intake Power Levels (tunable live via FTC Dashboard):
+        // - Full power (1.0) during normal floor/Garden/Flower intaking
+        // - Reduced power (0.55) while shooting so balls space out and flywheels recover RPM between shots
+        @JvmField var INTAKE_FORWARD_POWER = 1.0
+        @JvmField var SHOOTING_INTAKE_POWER = 0.55
     }
 
     var intakePower: Double = 0.0
@@ -225,13 +231,23 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     private var lastD = LAUNCHER_D
     private var lastF = LAUNCHER_F
 
-    fun runIntakeForward() {
-        intakePower = -1.0
+    @JvmOverloads
+    fun runIntakeForward(speedMagnitude: Double = INTAKE_FORWARD_POWER) {
+        val clampedMag = speedMagnitude.coerceIn(0.0, 1.0)
+        intakePower = -clampedMag
         if (lastCmdIntakePower.isNaN() || abs(lastCmdIntakePower - intakePower) > 1e-4) {
             lastCmdIntakePower = intakePower
             robot.intake?.power = intakePower
             robot.intake2?.power = -intakePower
         }
+    }
+
+    /**
+     * Runs dual intakes forward at reduced [SHOOTING_INTAKE_POWER] while feeding balls into the
+     * spinning flywheels so consecutive balls do not bog down flywheel velocity.
+     */
+    fun runIntakeForShooting() {
+        runIntakeForward(SHOOTING_INTAKE_POWER)
     }
     
     fun runIntakeReverse() {
@@ -300,15 +316,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             robot.pollenLauncher?.velocity = currentTarget
         }
 
-        // 2. Dual Intake Control:
-        when {
-            rightTriggerPressed -> runIntakeForward()
-            rightBumper -> runIntakeForward()
-            leftBumper -> runIntakeReverse()
-            else -> stopIntake()
-        }
-
-        // 3. Feeder Servo Actuation:
+        // 2. Feeder Servo Actuation (computed before intake so releasing RT clears latch immediately):
         // Sample motor velocities once from the per-loop bulk read cache
         measuredNectarVelocity = robot.nectarLauncher?.velocity ?: (robot.pollenLauncher?.velocity ?: 0.0)
         measuredPollenVelocity = robot.pollenLauncher?.velocity ?: 0.0
@@ -322,6 +330,17 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             }
         } else {
             isFiringLatched = false
+        }
+
+        // 3. Dual Intake Control:
+        //    When shooting (Right Trigger pulled or latched), feed at slower SHOOTING_INTAKE_POWER
+        //    even if Driver 2 is simultaneously holding Right Bumper, then restore full power on release.
+        val isShootingFeed = rightTriggerPressed || isFiringLatched
+        when {
+            leftBumper && !rightTriggerPressed -> runIntakeReverse()
+            isShootingFeed -> runIntakeForShooting()
+            rightBumper -> runIntakeForward()
+            else -> stopIntake()
         }
 
         val rightServoPos = if (isFiringLatched) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION

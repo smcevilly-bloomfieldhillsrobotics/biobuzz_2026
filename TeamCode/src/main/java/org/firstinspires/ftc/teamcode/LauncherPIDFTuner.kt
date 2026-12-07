@@ -120,8 +120,14 @@ class LauncherPIDFTuner : LinearOpMode() {
             robot.nectarLauncherServo?.position = rightServoPos
             robot.pollenLauncherServo?.position = leftServoPos
 
-            // Intake control via 'B' button (Hold B = Run Dual Intakes)
-            val intakePower = if (gamepad1.b) 1.0 else 0.0
+            // Intake control via 'B' button (uses slower SHOOTING_INTAKE_POWER while triggers are open)
+            val isShootingNow = rightTriggerPressed || leftTriggerPressed
+            val activeIntakeMag = if (isShootingNow) {
+                LauncherConfig.SHOOTING_INTAKE_POWER.coerceIn(0.0, 1.0)
+            } else {
+                LauncherConfig.INTAKE_FORWARD_POWER.coerceIn(0.0, 1.0)
+            }
+            val intakePower = if (gamepad1.b) activeIntakeMag else 0.0
             robot.intake?.power = intakePower
             robot.intake2?.power = -intakePower
 
@@ -236,6 +242,8 @@ class LauncherPIDFTuner : LinearOpMode() {
         IntakeLauncherSubsystem.FLAT_HIVE_TAG_HEIGHT_INCHES = LauncherConfig.FLAT_HIVE_TAG_HEIGHT_INCHES
         IntakeLauncherSubsystem.TIP_HEIGHT_DEADBAND_INCHES = LauncherConfig.TIP_HEIGHT_DEADBAND_INCHES
         IntakeLauncherSubsystem.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = LauncherConfig.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN
+        IntakeLauncherSubsystem.INTAKE_FORWARD_POWER = LauncherConfig.INTAKE_FORWARD_POWER
+        IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER = LauncherConfig.SHOOTING_INTAKE_POWER
     }
 
     private fun handleGamepadInput() {
