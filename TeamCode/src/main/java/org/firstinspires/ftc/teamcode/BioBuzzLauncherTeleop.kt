@@ -7,7 +7,6 @@ import com.pedropathing.revhub.drivetrains.Mecanum
 import org.firstinspires.ftc.teamcode.nextftc.NextOpMode
 import kotlin.math.pow
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
-import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.pedropathing.drivetrain.DrivePowers
 import kotlin.math.abs
 import kotlin.math.sign
@@ -16,7 +15,6 @@ import kotlin.math.sign
  * A dedicated TeleOp mode focused exclusively on the Intake, Nectar Launcher, and Pollen Launcher subsystems
  * with full driving capability.
  */
-@Disabled
 @TeleOp(name = "BioBuzz Launcher Tuning", group = "Test")
 class BioBuzzLauncherTeleop : NextOpMode() {
 

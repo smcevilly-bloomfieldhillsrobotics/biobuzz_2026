@@ -1,13 +1,11 @@
 package org.firstinspires.ftc.teamcode
 
-import com.qualcomm.robotcore.eventloop.opmode.Disabled
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
 
 /**
  * Utility TeleOp to easily toggle Panels Dashboard (http://192.168.43.1:8001) enabled/disabled.
  */
-@Disabled
 @TeleOp(name = "Panels Dashboard Toggle", group = "Panels")
 class PanelsToggleTeleop : LinearOpMode() {
 
