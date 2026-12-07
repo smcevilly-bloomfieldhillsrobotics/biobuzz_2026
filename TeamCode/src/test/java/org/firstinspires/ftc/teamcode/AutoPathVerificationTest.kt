@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.util.Locale
@@ -10,6 +11,10 @@ class AutoPathVerificationTest {
 
     @Test
     fun exhaustiveClosedLoopVerificationAndExport() {
+        assumeTrue(
+            "Skipped 1,000+ run exhaustive simulation & PDF export in fast unit-test mode (pass -PfullSim=true or run :TeamCode:testFullSimulation)",
+            java.lang.Boolean.getBoolean("fullSim")
+        )
         val allResults = mutableListOf<AutoSimulationEngine.SimulationResult>()
 
         // -------------------------------------------------------------------------------------
