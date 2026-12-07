@@ -28,6 +28,7 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D
+import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -54,6 +55,8 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         private set
     var heading = 0.0
         private set
+    var headingVelocityDegPerSec = 0.0
+        private set
     var isInitialized = false
         private set
 
@@ -72,6 +75,7 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         posX = pose.getX(DistanceUnit.INCH)
         posY = pose.getY(DistanceUnit.INCH)
         heading = pose.getHeading(AngleUnit.DEGREES)
+        headingVelocityDegPerSec = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES)
     }
 
     /**
@@ -82,6 +86,7 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         posX = xInches
         posY = yInches
         heading = Math.toDegrees(headingRad)
+        headingVelocityDegPerSec = 0.0
     }
 
     /**
@@ -117,6 +122,7 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         posX = pose.getX(DistanceUnit.INCH)
         posY = pose.getY(DistanceUnit.INCH)
         heading = pose.getHeading(AngleUnit.DEGREES)
+        headingVelocityDegPerSec = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES)
 
         if (packet != null) {
             writeOverlayToPacket(packet)

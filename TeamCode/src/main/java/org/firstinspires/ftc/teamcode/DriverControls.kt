@@ -28,6 +28,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         @JvmField var KD = 0.003
         @JvmField var KF = 0.09
         @JvmField var MAX_TURN_POWER = 1.0
+        @JvmField var USE_GYRO_FUSED_AIM = true
     }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
@@ -56,6 +57,9 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     private var lastErrorTx = 0.0
     private var lastTimeSec = 0.0
+    private var lastVisionTimestampMs = Double.NaN
+    private var lastVisionDerivative = 0.0
+    private val gyroAimTracker = AprilTagAimOptimizer.GyroFusedAimTracker()
 
     /**
      * Auto-aim activates when Left Trigger is pulled (or Driver 2 holds 'X'):
@@ -88,18 +92,33 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     var isAimedAtTarget = false
         private set
 
+    /** Latest live signed aiming error in degrees (gyro-fused when Pinpoint is available). */
+    var lastAimErrorDegrees: Double? = null
+        private set
+
+    /** True when the last aim update used Pinpoint IMU fusion between vision frames. */
+    var isUsingGyroFusion = false
+        private set
+
     /**
      * Returns drive powers with automated AprilTag centering on rotation axis.
      * Maintains full translation (forward/strafe) via Left Stick while turning.
-     * Auto-aim activates ONLY when an AprilTag is detected AND Button X is held on Gamepad 2 (or triggers pressed).
-     * Includes a deadband tolerance of 1.0° to prevent oscillation.
-     * Operates at gentler, slower turn speeds for smooth settling.
+     *
+     * When [odomHeadingDeg] and [odomHeadingVelDegPerSec] are supplied from the goBILDA Pinpoint
+     * IMU (and [USE_GYRO_FUSED_AIM] is enabled), fresh Limelight frames anchor a latency-compensated
+     * target heading while the Pinpoint IMU bridges between camera frames and supplies smooth
+     * angular velocity for [KD] (zero stale-frame D-term spikes).
      */
     fun getDrivePowersWithAutoAim(
         targetTxDegrees: Double?,
         isTagValid: Boolean,
         targetDistanceInches: Double? = null,
-        speedScale: Double = 1.0
+        speedScale: Double = 1.0,
+        odomHeadingDeg: Double? = null,
+        odomHeadingVelDegPerSec: Double? = null,
+        visionTimestampMs: Double? = null,
+        visionLatencySec: Double = 0.0,
+        forceAutoAim: Boolean = false
     ): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble() * speedScale
         val strafe = -driver1.gamepad.left_stick_x.toDouble() * speedScale
@@ -109,9 +128,33 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         val str = if (abs(strafe) > 0.05 * speedScale) strafe else 0.0
         val manualRot = if (abs(manualRotate) > 0.05 * speedScale) manualRotate else 0.0
 
-        val rot = if (isAutoAimRequested && isTagValid && targetTxDegrees != null && abs(manualRot) < 0.05) {
-            val error = targetTxDegrees - getAimOffsetDegrees(targetDistanceInches)
-            val absError = abs(error)
+        val nowMs = System.currentTimeMillis()
+        val aimOffset = getAimOffsetDegrees(targetDistanceInches)
+
+        val useGyro = USE_GYRO_FUSED_AIM && odomHeadingDeg != null && odomHeadingVelDegPerSec != null
+        isUsingGyroFusion = useGyro
+
+        val liveError: Double? = if (useGyro) {
+            gyroAimTracker.update(
+                nowMs = nowMs,
+                odomHeadingDeg = odomHeadingDeg,
+                odomHeadingVelDegPerSec = odomHeadingVelDegPerSec,
+                visionTxDeg = targetTxDegrees,
+                visionValid = isTagValid,
+                aimOffsetDeg = aimOffset,
+                visionTimestampMs = visionTimestampMs,
+                visionLatencySec = visionLatencySec
+            )
+        } else {
+            gyroAimTracker.reset()
+            if (isTagValid && targetTxDegrees != null) targetTxDegrees - aimOffset else null
+        }
+
+        lastAimErrorDegrees = liveError
+
+        val autoAimActive = forceAutoAim || isAutoAimRequested
+        val rot = if (autoAimActive && liveError != null && abs(manualRot) < 0.05) {
+            val absError = abs(liveError)
 
             // 1. Hysteresis Deadband logic
             if (isAimedAtTarget) {
@@ -126,18 +169,35 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
                 }
             }
 
-            val currentTimeSec = System.currentTimeMillis() / 1000.0
-            val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.005, 0.1) else 0.02
-            val derivative = if (lastTimeSec > 0.0) (error - lastErrorTx) / dt else 0.0
-            lastErrorTx = error
-            lastTimeSec = currentTimeSec
+            val derivative = if (useGyro) {
+                // For liveError = odomHeading - targetHeading, d(liveError)/dt = +odomHeadingVelDegPerSec
+                odomHeadingVelDegPerSec
+            } else {
+                val currentTimeSec = nowMs / 1000.0
+                val isNewVisionFrame = visionTimestampMs == null ||
+                    lastVisionTimestampMs.isNaN() ||
+                    visionTimestampMs != lastVisionTimestampMs
+                if (isNewVisionFrame) {
+                    val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.010, 0.15) else 0.02
+                    lastVisionDerivative = if (lastTimeSec > 0.0) (liveError - lastErrorTx) / dt else 0.0
+                    lastErrorTx = liveError
+                    lastTimeSec = currentTimeSec
+                    if (visionTimestampMs != null) {
+                        lastVisionTimestampMs = visionTimestampMs
+                    }
+                } else {
+                    // Repeated identical Limelight frame: smoothly decay D instead of 0/spike chatter
+                    lastVisionDerivative *= 0.7
+                }
+                lastVisionDerivative
+            }
 
             if (!isAimedAtTarget) {
-                val pTerm = -error * KP
+                val pTerm = -liveError * KP
                 val dTerm = -derivative * KD
 
                 // Feedforward term to overcome static friction in direction of movement
-                val fTerm = if (abs(error) > 0.05) -sign(error) * KF else 0.0
+                val fTerm = if (absError > 0.05) -sign(liveError) * KF else 0.0
 
                 // Total PDF power
                 val rawPower = pTerm + dTerm + fTerm
@@ -146,14 +206,11 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
                 0.0
             }
         } else {
-            // Even when not auto-aiming, if tag is visible calculate if robot happens to be inside target circle
-            if (isTagValid && targetTxDegrees != null) {
-                val error = targetTxDegrees - getAimOffsetDegrees(targetDistanceInches)
-                isAimedAtTarget = abs(error) <= 1.0
-            } else {
-                isAimedAtTarget = false
-            }
+            // Even when not auto-aiming, report whether robot is inside target lock window
+            isAimedAtTarget = liveError != null && abs(liveError) <= 1.0
             lastTimeSec = 0.0
+            lastVisionTimestampMs = Double.NaN
+            lastVisionDerivative = 0.0
             manualRot
         }
 

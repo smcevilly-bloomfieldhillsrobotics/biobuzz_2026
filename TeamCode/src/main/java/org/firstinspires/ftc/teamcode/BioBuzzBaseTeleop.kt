@@ -129,15 +129,22 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         }
         aimingSubsystem.refresh()
 
-        // 2. Single cached AprilTag lookup (with 150ms anti-flicker hold over tile seams)
-        val aprilTag = aimingSubsystem.getStableAprilTag(validTagIds, ignoreUpsideDown = true)
+        // 2. Single cached AprilTag lookup:
+        //    When Pinpoint IMU is active, pass live cell-center tags straight to DriverControls'
+        //    GyroFusedAimTracker (220ms gyro-bridged hold + latency compensation); otherwise fall
+        //    back to getStableAprilTag's 150ms vision-only hold.
+        val usePinpointGyro = odometry.isInitialized && !isCommandActive
+        val aprilTag = if (usePinpointGyro) {
+            aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+        } else {
+            aimingSubsystem.getStableAprilTag(validTagIds, ignoreUpsideDown = true)
+        }
         val directAprilTagDistance = aprilTag?.distanceInches?.takeIf { it > 0.0 }
         val targetDistanceInches = directAprilTagDistance ?: aimingSubsystem.latestDistanceInches
-        val isAimValid = aprilTag != null && aprilTag.isValid
+        val isLiveTagValid = aprilTag != null && aprilTag.isValid
 
         val expectedOffset = controls.getAimOffsetDegrees(targetDistanceInches)
-        val currentError = if (isAimValid) aprilTag.txDegrees - expectedOffset else null
-        val isAimed = isAimValid && currentError != null && abs(currentError) <= 1.0
+        var isAimed = false
 
         // 3. Drive motors & mechanisms IMMEDIATELY (zero intermediate hardware stalls)
         if (!isCommandActive) {
@@ -145,12 +152,19 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             val driveSpeedScale = if (isScoopDown) 0.5 else 1.0
 
             val powers = controls.getDrivePowersWithAutoAim(
-                aprilTag?.txDegrees,
-                isAimValid,
-                targetDistanceInches,
-                speedScale = driveSpeedScale
+                targetTxDegrees = aprilTag?.txDegrees,
+                isTagValid = isLiveTagValid,
+                targetDistanceInches = targetDistanceInches,
+                speedScale = driveSpeedScale,
+                odomHeadingDeg = if (usePinpointGyro) odometry.heading else null,
+                odomHeadingVelDegPerSec = if (usePinpointGyro) odometry.headingVelocityDegPerSec else null,
+                visionTimestampMs = aprilTag?.frameTimestampMs,
+                visionLatencySec = aprilTag?.totalLatencySec ?: 0.0
             )
             pedroMecanum.drive(powers, true)
+
+            // Unified aim-lock state across PID, launcher interlock, and RGB indicator
+            isAimed = controls.isAimedAtTarget
 
             // Driver 2: Dual Launcher & Intake controls
             intakeLauncher.update(
@@ -163,6 +177,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 isAimed
             )
         } else {
+            val currentError = if (isLiveTagValid) aprilTag.txDegrees - expectedOffset else null
+            isAimed = isLiveTagValid && currentError != null && abs(currentError) <= 1.0
             // Cancel auto routine if driver pushes sticks significantly
             val p = controls.drivePowers
             if (abs(p.forward()) > 0.3 || abs(p.strafe()) > 0.3 || abs(p.turn()) > 0.3) {
@@ -176,6 +192,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 robot.pollenLauncher?.velocity = 0.0
             }
         }
+
+        val isAimValid = isLiveTagValid || controls.lastAimErrorDegrees != null
 
         // 4. Deduplicated RGB indicator update (only writes to PWM/I2C on state transitions)
         rgbIndicator.updateStatus(
@@ -194,21 +212,21 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         val brPower = if (wheelPowers.size > 3) wheelPowers[3] else 0.0
 
         val currentTx = aprilTag?.txDegrees
-        val aimErrorDeg = if (currentTx != null) currentTx - expectedOffset else null
+        val aimErrorDeg = controls.lastAimErrorDegrees ?: if (currentTx != null) currentTx - expectedOffset else null
         val estimatedHeading = aimingSubsystem.estimateRobotHeadingDeg(validTagIds, ignoreUpsideDown = true)
 
         val aimLockStatus = when {
             controls.isAimedAtTarget -> "LOCKED ON TARGET (GREEN)"
             controls.isAutoAimRequested && isAimValid -> String.format(Locale.US, "TRACKING (Err: %+.1f°)", aimErrorDeg ?: 0.0)
-            isAimValid -> String.format(Locale.US, "TAG IN SIGHT (tx: %.1f°, Target: %.1f°)", currentTx ?: 0.0, expectedOffset)
+            isAimValid -> String.format(Locale.US, "TAG IN SIGHT (%d tags | tx: %.1f°)", aprilTag?.tagCount ?: 0, currentTx ?: 0.0)
             else -> "SEARCHING FOR TAG..."
         }
 
         telemetry.addData("--- Auto-Aim & Targeting ---", "")
         telemetry.addData("Aim Status", aimLockStatus)
-        telemetry.addData("Aim Error", if (aimErrorDeg != null) String.format(Locale.US, "%+.2f° (Tol: ±1.0°)", aimErrorDeg) else "N/A")
+        telemetry.addData("Aim Error", if (aimErrorDeg != null) String.format(Locale.US, "%+.2f° (GyroFused: %s)", aimErrorDeg, if (controls.isUsingGyroFusion) "ON" else "OFF") else "N/A")
         telemetry.addData("Target Offset", "%.1f°", expectedOffset)
-        telemetry.addData("AprilTag tx", if (currentTx != null) String.format(Locale.US, "%.2f°", currentTx) else "No Tag")
+        telemetry.addData("AprilTag tx", if (currentTx != null) String.format(Locale.US, "%.2f° (%d tags)", currentTx, aprilTag.tagCount) else "No Tag")
         telemetry.addData("Alliance", allianceName)
         if (estimatedHeading != null) {
             telemetry.addData("LL Upright Tag Heading", "%.1f°", estimatedHeading)

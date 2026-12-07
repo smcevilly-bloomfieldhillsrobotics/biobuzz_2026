@@ -46,16 +46,30 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         @JvmField var PIPELINE_INDEX = 0 // Limelight pipeline number for AprilTags (36h11)
         val LIMELIGHT_NAMES = arrayOf("limelight", "limelight3a", "camera")
 
-        // Physical camera mount offsets on chassis:
-        // - Lateral Offset (X): 3.5 inches Right of center (-3.5 in / -88.9 mm)
-        // - Longitudinal Offset (Y): Mounted at 4 inches back from the center of the robot (-4.0 in)
-        // - Z Offset: Camera is 15.5 inches from ground
-        // - Angle: Camera is mounted at a 120 degree angle
+        // Physical camera mount offsets on chassis (looking forward along robot nose):
+        // - Lateral Offset (X): 3.25 inches LEFT of robot center (-3.25 in; +X is right)
+        // - Longitudinal Offset (Y): 4.0 inches BACK from robot center (-4.0 in; +Z is forward)
+        // - Height (Z): 15.5 inches from floor
+        // - Pitch: Tilted 30.0 degrees UPWARD from horizontal (120° from downward vertical)
         @JvmField var CAMERA_OFFSET_X_INCHES = -3.25
-        @JvmField var CAMERA_OFFSET_X_MM = -3.25 * 25.4 // -82.55 mm (Right of center is negative)
-        @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0 // 4 inches back from robot center
-        @JvmField var CAMERA_HEIGHT_INCHES = 15.5 // 15.5 inches from ground
+        @JvmField var CAMERA_OFFSET_X_MM = -3.25 * 25.4
+        @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0
+        @JvmField var CAMERA_HEIGHT_INCHES = 15.5
+        @JvmField var CAMERA_PITCH_UP_DEGREES = 30.0
         @JvmField var CAMERA_PITCH_DEGREES = 120.0
+
+        // Elevation & cluster-projection tuning (tunable live on FTC Dashboard)
+        @JvmField var MIN_ELEVATED_TAG_HEIGHT_INCHES = 39.5
+        @JvmField var USE_CELL_CENTER_PROJECTION = true
+        @JvmField var USE_2D_TX_FOR_LATERAL = true
+
+        fun currentCameraMount(): AprilTagAimOptimizer.CameraMount =
+            AprilTagAimOptimizer.CameraMount(
+                offsetRightInches = CAMERA_OFFSET_X_INCHES,
+                offsetForwardInches = CAMERA_OFFSET_Y_INCHES,
+                heightInches = CAMERA_HEIGHT_INCHES,
+                pitchUpDegrees = CAMERA_PITCH_UP_DEGREES
+            )
     }
 
     var isInitialized = false
@@ -105,7 +119,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      * Returns tx-equivalent degrees: positive when target is to the right of robot heading.
      */
     fun getBotposeAimingAngleDeg(): Double? {
-        val estimate = visionLocalizer.update()
+        val result = readLatestResult()
+        val estimate = visionLocalizer.update(result)
         if (estimate != null && estimate.isValid) {
             val robotX = estimate.pose.x()
             val robotY = estimate.pose.y()
@@ -128,7 +143,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         }
 
         // Fallback: raw Limelight result botpose
-        val result = readLatestResult() ?: return null
+        if (result == null) return null
         val botpose = result.botpose
         if (botpose != null && result.isValid) {
             // botpose is in meters relative to field center (0,0)
@@ -207,7 +222,11 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val isUpsideDown: Boolean = false,
         val rollDegrees: Double = 0.0,
         val pitchDegrees: Double = 0.0,
-        val yawDegrees: Double = 0.0
+        val yawDegrees: Double = 0.0,
+        val tagCount: Int = 1,
+        val horizontalDistanceInches: Double = distanceInches,
+        val frameTimestampMs: Double? = null,
+        val totalLatencySec: Double = 0.0
     )
 
     data class SingleTagPoseSample(
@@ -328,16 +347,35 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
         val fiducials = result.fiducialResults
         val matchedSamples = LinkedHashMap<Int, SingleTagPoseSample>()
+        val mount = currentCameraMount()
         if (!fiducials.isNullOrEmpty()) {
             for (fr in fiducials) {
                 if (filterRange != null && fr.fiducialId !in filterRange) continue
                 val pose = fr.targetPoseCameraSpace
                 val rollDeg = pose?.orientation?.getRoll(AngleUnit.DEGREES)
                 val pitchDeg = pose?.orientation?.getPitch(AngleUnit.DEGREES)
-                val isUpsideDown = (pose != null) && (abs(rollDeg ?: 0.0) > 90.0 || abs(pitchDeg ?: 0.0) > 90.0)
-                val isElevated = pose == null || pose.position.y <= 0.10
-                val isUprightElevated = !isUpsideDown && isElevated
-                val camVertIn = pose?.let { it.position.y * 39.3701 }
+                val yawDeg = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
+                val sample = AprilTagAimOptimizer.RawFiducialSample(
+                    id = fr.fiducialId,
+                    tx2dDegrees = fr.targetXDegrees,
+                    ty2dDegrees = fr.targetYDegrees,
+                    targetArea = fr.targetArea,
+                    camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    camZInches = pose?.let { it.position.z * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    rollDegrees = rollDeg ?: 0.0,
+                    pitchDegrees = pitchDeg ?: 0.0,
+                    yawDegrees = yawDeg
+                )
+                val projected = AprilTagAimOptimizer.projectTag(
+                    sample = sample,
+                    mount = mount,
+                    minElevatedHeightInches = MIN_ELEVATED_TAG_HEIGHT_INCHES,
+                    useCellCenterProjection = USE_CELL_CENTER_PROJECTION,
+                    use2dTxForLateral = USE_2D_TX_FOR_LATERAL
+                )
+                val isUprightElevated = !projected.isUpsideDown && projected.isElevated
+                val camVertIn = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES }
 
                 matchedSamples[fr.fiducialId] = SingleTagPoseSample(
                     id = fr.fiducialId,
@@ -366,7 +404,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val pitchValues = refList.mapNotNull { it.pitchDegrees }
         val rollValues = refList.mapNotNull { it.rollDegrees }
 
-        val mt1Est = visionLocalizer.update()
+        val mt1Est = visionLocalizer.update(result)
         val reliableHiveTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
             mt1Est.hiveAngleDeg
         } else {
@@ -392,81 +430,56 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      */
     fun getBestAprilTag(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = false): AprilTagTarget? {
         val result = readLatestResult() ?: return null
+        val frameTimestampMs = result.timestamp
+        val totalLatencySec = ((result.captureLatency + result.targetingLatency + result.staleness) / 1000.0)
+            .coerceIn(0.0, 0.12)
 
         val fiducials = result.fiducialResults
         if (!fiducials.isNullOrEmpty()) {
-            val validUprightTags = mutableListOf<AprilTagTarget>()
-
-            for (fr in fiducials) {
-                if (filterRange != null && fr.fiducialId !in filterRange) {
-                    continue
-                }
+            val samples = fiducials.mapNotNull { fr ->
+                if (filterRange != null && fr.fiducialId !in filterRange) return@mapNotNull null
                 val pose = fr.targetPoseCameraSpace
-                val distInches = if (pose != null) {
-                    // Convert camera-relative pose to robot center coordinates accounting for mounting offsets:
-                    // Camera is mounted 4 inches back (-4.0") and 16mm (+0.630") Left of center, and 15 inches from ground
-                    val camX_m = pose.position.x + (CAMERA_OFFSET_X_MM / 1000.0)
-                    val camZ_m = pose.position.z + (CAMERA_OFFSET_Y_INCHES * 0.0254)
-                    sqrt(camX_m * camX_m + pose.position.y * pose.position.y + camZ_m * camZ_m) * 39.3701
-                } else {
-                    0.0
-                }
-
-                // Correct horizontal angle (tx) to point through robot center rather than 16mm off-axis
-                val correctedTx = if (pose != null && pose.position.z > 0.01) {
-                    val camX_in = pose.position.x * 39.3701 + (CAMERA_OFFSET_X_MM / 25.4)
-                    val camZ_in = pose.position.z * 39.3701 + CAMERA_OFFSET_Y_INCHES
-                    Math.toDegrees(atan2(camX_in, camZ_in))
-                } else {
-                    fr.targetXDegrees
-                }
-
-                val rollDeg = pose?.orientation?.getRoll(AngleUnit.DEGREES) ?: 0.0
-                val pitchDeg = pose?.orientation?.getPitch(AngleUnit.DEGREES) ?: 0.0
-                val yawDeg = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
-
-                // In camera space, an upright AprilTag has roll ~ 0° (or within +/-60°).
-                // If the Hive cell is flipped upside-down, roll or pitch inverts by ~180° (|angle| > 90°).
-                val isUpsideDown = (pose != null) && (abs(rollDeg) > 90.0 || abs(pitchDeg) > 90.0)
-
-                if (ignoreUpsideDown && isUpsideDown) {
-                    continue
-                }
-
-                // Upwards/Higher Height filter:
-                // In camera space (Y is down), a tag that is higher/elevated has a negative Y position (Y < 0.0).
-                // When the cell is down/dropped, its relative height drops significantly.
-                val isElevated = pose == null || pose.position.y <= 0.10 // Above ground level in camera space
-
-                val currentTag = AprilTagTarget(
+                AprilTagAimOptimizer.RawFiducialSample(
                     id = fr.fiducialId,
-                    txDegrees = correctedTx,
-                    distanceInches = distInches,
-                    isValid = true,
-                    isUpsideDown = isUpsideDown,
-                    rollDegrees = rollDeg,
-                    pitchDegrees = pitchDeg,
-                    yawDegrees = yawDeg
+                    tx2dDegrees = fr.targetXDegrees,
+                    ty2dDegrees = fr.targetYDegrees,
+                    targetArea = fr.targetArea,
+                    camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    camZInches = pose?.let { it.position.z * AprilTagAimOptimizer.METERS_TO_INCHES },
+                    rollDegrees = pose?.orientation?.getRoll(AngleUnit.DEGREES) ?: 0.0,
+                    pitchDegrees = pose?.orientation?.getPitch(AngleUnit.DEGREES) ?: 0.0,
+                    yawDegrees = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
                 )
-
-                // Only consider upright and elevated tags
-                if (isElevated) {
-                    validUprightTags.add(currentTag)
-                }
             }
 
-            // Aim at the geometric center (average tx) of all visible upright & elevated tags in the 4-tag cluster
-            if (validUprightTags.isNotEmpty()) {
-                val avgTx = validUprightTags.map { it.txDegrees }.average()
-                val avgDist = validUprightTags.map { it.distanceInches }.average()
-                val primaryId = validUprightTags.first().id
+            val fused = AprilTagAimOptimizer.fuseCluster(
+                samples = samples,
+                filterRange = filterRange,
+                ignoreUpsideDown = ignoreUpsideDown,
+                mount = currentCameraMount(),
+                minElevatedHeightInches = MIN_ELEVATED_TAG_HEIGHT_INCHES,
+                useCellCenterProjection = USE_CELL_CENTER_PROJECTION,
+                use2dTxForLateral = USE_2D_TX_FOR_LATERAL
+            )
 
+            if (fused != null) {
+                if (fused.distanceInches > 0.0) {
+                    latestDistanceInches = fused.distanceInches
+                }
                 return AprilTagTarget(
-                    id = primaryId,
-                    txDegrees = avgTx, // Perfectly centers the robot between the cluster
-                    distanceInches = avgDist,
+                    id = fused.primaryId,
+                    txDegrees = fused.txDegrees,
+                    distanceInches = fused.distanceInches,
                     isValid = true,
-                    isUpsideDown = false
+                    isUpsideDown = false,
+                    rollDegrees = fused.rollDegrees,
+                    pitchDegrees = fused.pitchDegrees,
+                    yawDegrees = fused.yawDegrees,
+                    tagCount = fused.tagCount,
+                    horizontalDistanceInches = fused.horizontalDistanceInches,
+                    frameTimestampMs = frameTimestampMs,
+                    totalLatencySec = totalLatencySec
                 )
             }
         }
@@ -477,7 +490,9 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 id = -1,
                 txDegrees = result.tx,
                 distanceInches = 0.0,
-                isValid = true
+                isValid = true,
+                frameTimestampMs = frameTimestampMs,
+                totalLatencySec = totalLatencySec
             )
         }
 

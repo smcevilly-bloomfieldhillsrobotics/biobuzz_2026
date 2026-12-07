@@ -40,6 +40,7 @@ class AutoAimPIDTuner : LinearOpMode() {
 
     private val robot = RobotHardware()
     private lateinit var pedroMecanum: Mecanum
+    private lateinit var odometry: OdometrySubsystem
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
     private lateinit var rgbIndicator: RgbIndicatorSubsystem
     private lateinit var controls: DriverControls
@@ -77,8 +78,10 @@ class AutoAimPIDTuner : LinearOpMode() {
         robot.initMecanumDrivetrain(hardwareMap)
         robot.initIntakeAndLauncher(hardwareMap) // Initializes aimLightServo / Blinkin
         robot.initLimelight(hardwareMap)
+        robot.initPinpoint(hardwareMap)
 
         pedroMecanum = robot.createPedroMecanum(hardwareMap)
+        odometry = OdometrySubsystem(robot)
         aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
         rgbIndicator = RgbIndicatorSubsystem(robot)
 
@@ -124,23 +127,30 @@ class AutoAimPIDTuner : LinearOpMode() {
             driver2.update()
             handleGamepadInput()
 
-            // Update Limelight vision filtered by chosen alliance AprilTags
+            // Update sensors (matches BioBuzzBaseTeleop loop cadence & Pinpoint IMU fusion)
+            odometry.update(null)
             val filterRange = if (isBlueAlliance) 38..45 else 30..37
-            aimingSubsystem.update(null)
-            val aprilTag = aimingSubsystem.getBestAprilTag(filterRange = filterRange, ignoreUpsideDown = true)
+            aimingSubsystem.refresh()
+            val aprilTag = if (odometry.isInitialized) {
+                aimingSubsystem.getBestAprilTag(filterRange = filterRange, ignoreUpsideDown = true)
+            } else {
+                aimingSubsystem.getStableAprilTag(filterRange = filterRange, ignoreUpsideDown = true)
+            }
             val targetTx = aprilTag?.txDegrees
-            val isTagValid = aprilTag?.isValid == true
+            val isLiveTagValid = aprilTag?.isValid == true
 
-            // Determine drive powers: force auto-aim OR driver trigger/button request
             val autoAimActive = forceAutoAim || controls.isAutoAimRequested
-            val aimTx = if (autoAimActive) targetTx else null
-            val aimValid = if (autoAimActive) isTagValid else false
-
             val powers = controls.getDrivePowersWithAutoAim(
-                targetTxDegrees = aimTx,
-                isTagValid = aimValid,
+                targetTxDegrees = targetTx,
+                isTagValid = isLiveTagValid,
                 targetDistanceInches = aprilTag?.distanceInches,
+                odomHeadingDeg = if (odometry.isInitialized) odometry.heading else null,
+                odomHeadingVelDegPerSec = if (odometry.isInitialized) odometry.headingVelocityDegPerSec else null,
+                visionTimestampMs = aprilTag?.frameTimestampMs,
+                visionLatencySec = aprilTag?.totalLatencySec ?: 0.0,
+                forceAutoAim = forceAutoAim
             )
+            val isTagValid = isLiveTagValid || controls.lastAimErrorDegrees != null
 
             pedroMecanum.drive(powers, true)
 
@@ -155,9 +165,12 @@ class AutoAimPIDTuner : LinearOpMode() {
 
             // Send telemetry packet to FTC Dashboard graphing
             val packet = TelemetryPacket()
-            val error = if (isTagValid && (targetTx != null)) targetTx - DriverControls.STATIC_AIM_OFFSET_DEGREES else 0.0
-            packet.put("Target Offset (°)", if (isTagValid) targetTx ?: 0.0 else 0.0)
+            val error = controls.lastAimErrorDegrees
+                ?: if (isLiveTagValid && (targetTx != null)) targetTx - DriverControls.STATIC_AIM_OFFSET_DEGREES else 0.0
+            packet.put("Target Offset (°)", if (isLiveTagValid) targetTx ?: 0.0 else 0.0)
             packet.put("Aim Error (°)", if (isTagValid) error else 0.0)
+            packet.put("Tag Count", (aprilTag?.tagCount ?: 0).toDouble())
+            packet.put("Gyro Fused", if (controls.isUsingGyroFusion) 1.0 else 0.0)
             packet.put("Turn Power", powers.turn())
             packet.put("KP", DriverControls.KP)
             packet.put("KD", DriverControls.KD)
@@ -172,7 +185,7 @@ class AutoAimPIDTuner : LinearOpMode() {
             // Stream Telemetry to Driver Station
             val stateStr = when {
                 autoAimActive && controls.isAimedAtTarget -> "LOCKED ON TARGET"
-                autoAimActive && isTagValid -> String.format(Locale.US, "TRACKING (tx: %+.2f° | error: %+.2f°)", targetTx, error)
+                autoAimActive && isTagValid -> String.format(Locale.US, "TRACKING (tx: %+.2f° | error: %+.2f°)", targetTx ?: 0.0, error)
                 autoAimActive -> "SEARCHING FOR TARGET..."
                 else -> "OFF (Hold LT or Press START)"
             }
@@ -181,8 +194,8 @@ class AutoAimPIDTuner : LinearOpMode() {
 
             telemetry.addData("1. Alliance", allianceStr)
             telemetry.addData("2. Auto-Aim State", stateStr)
-            telemetry.addData("3. Target Tag", if ((aprilTag != null) && aprilTag.isValid) "#${aprilTag.id} | Dist: %.1f in | tx: %+.2f°".format(Locale.US, aprilTag.distanceInches, targetTx) else "None Detected")
-            telemetry.addData("4. RGB Light Indicator", "%s (Pos: %.3f)".format(Locale.US, rgbIndicator.currentState.name, rgbIndicator.currentPosition))
+            telemetry.addData("3. Target Tag", if ((aprilTag != null) && aprilTag.isValid) "#${aprilTag.id} (${aprilTag.tagCount} tags) | Dist: %.1f in | tx: %+.2f°".format(Locale.US, aprilTag.distanceInches, targetTx) else "None Detected")
+            telemetry.addData("4. RGB Light Indicator", "%s (Pos: %.3f) | GyroFused: %s".format(Locale.US, rgbIndicator.currentState.name, rgbIndicator.currentPosition, if (controls.isUsingGyroFusion) "ON" else "OFF"))
             telemetry.addData(
                 "5. Current PDF & Config",
                 "KP: %.4f | KD: %.4f | KF: %.4f | MaxPwr: %.2f | Offset: %.1f°",
@@ -202,8 +215,6 @@ class AutoAimPIDTuner : LinearOpMode() {
                 if (forceAutoAim) "ON" else "OFF"
             )
             telemetry.update()
-
-            sleep(10)
         }
 
         rgbIndicator.stop()

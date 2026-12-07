@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode
 
 import com.acmerobotics.dashboard.config.Config
 import com.pedropathing.math.Pose
+import com.qualcomm.hardware.limelightvision.LLResult
 import com.qualcomm.hardware.limelightvision.Limelight3A
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit
 import kotlin.math.*
@@ -61,9 +62,8 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
      * Polls the Limelight for its latest 3D MegaTag1 result and executes the Hive tilt solver.
      * Call this in your loop to refresh the vision estimate.
      */
-    fun update(): VisionEstimate? {
-        val ll = limelight ?: return null
-        val result = ll.latestResult ?: return null
+    fun update(preFetchedResult: LLResult? = null): VisionEstimate? {
+        val result = preFetchedResult ?: limelight?.latestResult ?: return null
 
         if (!result.isValid) {
             latestEstimate = null

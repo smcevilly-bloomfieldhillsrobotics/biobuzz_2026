@@ -1,0 +1,240 @@
+package org.firstinspires.ftc.teamcode
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+class AprilTagAimOptimizerTest {
+
+    private val mount = AprilTagAimOptimizer.CameraMount(
+        offsetRightInches = -3.25,   // 3.25" LEFT of robot center
+        offsetForwardInches = -4.0,  // 4.0" BACK from robot center
+        heightInches = 15.5,
+        pitchUpDegrees = 30.0
+    )
+
+    /**
+     * Synthetic pinhole camera model for a camera mounted at [mount] (3.25" left, 4.0" back,
+     * 15.5" high, pitched 30° upward) viewing a tag at `(robotRightIn, robotFwdIn, tagHeightIn)`.
+     */
+    private fun makeSampleFromRobotWorld(
+        id: Int,
+        robotRightIn: Double,
+        robotFwdIn: Double,
+        tagHeightIn: Double,
+        rollDeg: Double = 0.0,
+        pitchDeg: Double = 0.0,
+        yawDeg: Double = 0.0,
+        area: Double = 1.0
+    ): AprilTagAimOptimizer.RawFiducialSample {
+        // Vector from camera lens in horizontal robot-aligned frame
+        val camRightIn = robotRightIn - mount.offsetRightInches
+        val camHorizFwdIn = robotFwdIn - mount.offsetForwardInches
+        val camDeltaUpIn = tagHeightIn - mount.heightInches
+
+        // Rotate into Limelight tilted camera space (+Z along +30° optical axis, +Y down perpendicular)
+        val p = Math.toRadians(mount.pitchUpDegrees)
+        val camZIn = camHorizFwdIn * cos(p) + camDeltaUpIn * sin(p)
+        val camYIn = camHorizFwdIn * sin(p) - camDeltaUpIn * cos(p)
+        val camXIn = camRightIn
+        val tx2dDeg = Math.toDegrees(atan2(camXIn, camZIn))
+
+        return AprilTagAimOptimizer.RawFiducialSample(
+            id = id,
+            tx2dDegrees = tx2dDeg,
+            targetArea = area,
+            camXInches = camXIn,
+            camYInches = camYIn,
+            camZInches = camZIn,
+            rollDegrees = rollDeg,
+            pitchDegrees = pitchDeg,
+            yawDegrees = yawDeg
+        )
+    }
+
+    @Test
+    fun pitchCorrectedHeightFilterWorksAtAllDistancesForElevatedFlatAndDroppedCells() {
+        // Test close (25"), mid (60"), and far (110") distances
+        for (distIn in listOf(25.0, 60.0, 110.0)) {
+            val elevated = makeSampleFromRobotWorld(id = 31, robotRightIn = 0.0, robotFwdIn = distIn, tagHeightIn = 49.0)
+            val flat = makeSampleFromRobotWorld(id = 31, robotRightIn = 0.0, robotFwdIn = distIn, tagHeightIn = 42.3)
+            val dropped = makeSampleFromRobotWorld(id = 31, robotRightIn = 0.0, robotFwdIn = distIn, tagHeightIn = 36.0)
+
+            val projElev = AprilTagAimOptimizer.projectTag(elevated, mount)
+            val projFlat = AprilTagAimOptimizer.projectTag(flat, mount)
+            val projDrop = AprilTagAimOptimizer.projectTag(dropped, mount)
+
+            assertEquals("Elevated height @ $distIn\"", 49.0, projElev.tagHeightInches, 0.05)
+            assertEquals("Flat height @ $distIn\"", 42.3, projFlat.tagHeightInches, 0.05)
+            assertEquals("Dropped height @ $distIn\"", 36.0, projDrop.tagHeightInches, 0.05)
+
+            assertTrue("Elevated tag must pass @ $distIn\"", projElev.isElevated)
+            assertTrue("Flat tag must pass @ $distIn\"", projFlat.isElevated)
+            assertFalse("Dropped tag must be rejected @ $distIn\"", projDrop.isElevated)
+        }
+    }
+
+    @Test
+    fun perIdCellCenterProjectionEliminatesStepJumpsAcrossAllFourHiveFaces() {
+        val faces = listOf(30..33, 34..37, 38..41, 42..45)
+        val cellCenterRightIn = 6.0 // Cell center is 6" to the right of robot center
+        val cellCenterFwdIn = 60.0
+        val expectedTxDeg = Math.toDegrees(atan2(cellCenterRightIn, cellCenterFwdIn))
+
+        // Test both flat (42.3") and tipped-up (49.5", 30° pitch) Hive states
+        for ((tagHeight, tagPitch) in listOf(42.3 to 0.0, 49.5 to 30.0)) {
+            for (face in faces) {
+                val ids = face.toList()
+                // Place all 4 tags at their exact physical offsets around cellCenterRightIn
+                val allFour = ids.map { id ->
+                    val tagRightIn = cellCenterRightIn - AprilTagAimOptimizer.tagToCellCenterRightInches(id)
+                    makeSampleFromRobotWorld(
+                        id = id,
+                        robotRightIn = tagRightIn,
+                        robotFwdIn = cellCenterFwdIn,
+                        tagHeightIn = tagHeight,
+                        pitchDeg = tagPitch
+                    )
+                }
+
+                val subsets = listOf(
+                    allFour,
+                    listOf(allFour[0]),                      // Only leftmost outer tag visible
+                    listOf(allFour[3]),                      // Only rightmost outer tag visible
+                    listOf(allFour[1], allFour[2]),          // Only inner 2 tags visible
+                    listOf(allFour[0], allFour[1], allFour[2]) // Rightmost outer tag dropped
+                )
+
+                for (subset in subsets) {
+                    val fused = AprilTagAimOptimizer.fuseCluster(
+                        samples = subset,
+                        filterRange = face,
+                        ignoreUpsideDown = true,
+                        mount = mount
+                    )
+                    assertNotNull("Subset ${subset.map { it.id }} should fuse cleanly", fused)
+                    assertEquals(
+                        "Face $face subset ${subset.map { it.id }} @ height=$tagHeight must aim at true cell center",
+                        expectedTxDeg,
+                        fused!!.txDegrees,
+                        0.15
+                    )
+                    assertEquals(subset.size, fused.tagCount)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun singleTagPnpPitchGlitchIsRescuedByUprightSiblingsWhileTrueUpsideDownIsRejected() {
+        // 3 upright tags + 1 sibling with a 1-frame PnP pitch flip (roll still ~0°)
+        val samplesWithPitchGlitch = listOf(
+            makeSampleFromRobotWorld(30, -6.496, 60.0, 48.0, rollDeg = 1.0, pitchDeg = 25.0),
+            makeSampleFromRobotWorld(31, -2.756, 60.0, 48.0, rollDeg = -2.0, pitchDeg = 155.0), // 1-frame PnP pitch flip
+            makeSampleFromRobotWorld(32, +2.756, 60.0, 48.0, rollDeg = 0.5, pitchDeg = 26.0),
+            makeSampleFromRobotWorld(33, +6.496, 60.0, 48.0, rollDeg = -1.0, pitchDeg = 24.0)
+        )
+        val rescued = AprilTagAimOptimizer.fuseCluster(samplesWithPitchGlitch, 30..33, ignoreUpsideDown = true, mount = mount)
+        assertNotNull(rescued)
+        assertEquals(4, rescued!!.tagCount)
+        assertEquals(0.0, rescued.txDegrees, 0.15)
+
+        // Truly upside-down cluster (roll ~ 180°) is strictly rejected
+        val upsideDownCluster = listOf(
+            makeSampleFromRobotWorld(30, -6.496, 60.0, 48.0, rollDeg = 178.0, pitchDeg = 5.0),
+            makeSampleFromRobotWorld(31, -2.756, 60.0, 48.0, rollDeg = -176.0, pitchDeg = 5.0)
+        )
+        val rejected = AprilTagAimOptimizer.fuseCluster(upsideDownCluster, 30..33, ignoreUpsideDown = true, mount = mount)
+        assertNull("Upside-down tags must be rejected", rejected)
+    }
+
+    @Test
+    fun gyroFusedAimTrackerCompensatesLatencyBridgesDropoutsAndWrapsAcross180() {
+        val tracker = AprilTagAimOptimizer.GyroFusedAimTracker(holdWindowMs = 220L, maxLatencyCompSec = 0.080)
+
+        // 1. Latency compensation while turning CW (-100 deg/s) toward target:
+        //    Robot is at 90° now, latency = 40ms -> at capture time heading was 94°.
+        //    Vision saw tx = +10° (offset 0°), so true target heading = 94° - 10° = 84°.
+        //    Remaining error right now = 90° - 84° = +6.0° (NOT +10° -> prevents overshoot!).
+        val err0 = tracker.update(
+            nowMs = 1000L,
+            odomHeadingDeg = 90.0,
+            odomHeadingVelDegPerSec = -100.0,
+            visionTxDeg = 10.0,
+            visionValid = true,
+            aimOffsetDeg = 0.0,
+            visionTimestampMs = 500.0,
+            visionLatencySec = 0.040
+        )
+        assertNotNull(err0)
+        assertEquals(6.0, err0!!, 0.01)
+
+        // 2. Repeated Limelight frame (same timestamp 500.0) 20ms later as robot turns to 88°:
+        //    Error tracks smoothly down to +4.0° using Pinpoint IMU instead of staying frozen at +10°!
+        val err1 = tracker.update(
+            nowMs = 1020L,
+            odomHeadingDeg = 88.0,
+            odomHeadingVelDegPerSec = -100.0,
+            visionTxDeg = 10.0,
+            visionValid = true,
+            aimOffsetDeg = 0.0,
+            visionTimestampMs = 500.0,
+            visionLatencySec = 0.040
+        )
+        assertEquals(4.0, err1!!, 0.01)
+
+        // 3. Motion-blur dropout (visionValid = false) at +120ms while robot reaches 84.5°:
+        //    Tracker bridges cleanly using gyro -> live error = +0.5°!
+        val errDropout = tracker.update(
+            nowMs = 1120L,
+            odomHeadingDeg = 84.5,
+            odomHeadingVelDegPerSec = -20.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = 0.0
+        )
+        assertEquals(0.5, errDropout!!, 0.01)
+
+        // 4. Expires cleanly after holdWindowMs (220ms) without fresh vision frames
+        val expired = tracker.update(
+            nowMs = 1260L,
+            odomHeadingDeg = 84.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = 0.0
+        )
+        assertNull("Tracker must expire cleanly after hold window", expired)
+
+        // 5. Wrap-around across ±180° boundary
+        tracker.reset()
+        val wrapErr = tracker.update(
+            nowMs = 2000L,
+            odomHeadingDeg = -178.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = 5.0, // Target is 5° CW of -178° -> +177°
+            visionValid = true,
+            aimOffsetDeg = 0.0,
+            visionTimestampMs = 600.0,
+            visionLatencySec = 0.0
+        )
+        assertEquals(5.0, wrapErr!!, 0.01)
+
+        val wrapAfterTurn = tracker.update(
+            nowMs = 2030L,
+            odomHeadingDeg = 179.0, // Turned 3° CW across ±180° boundary
+            odomHeadingVelDegPerSec = -50.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = 0.0
+        )
+        assertTrue("Error across ±180° wrap should shrink to +2.0°", abs(wrapAfterTurn!! - 2.0) < 0.01)
+    }
+}
