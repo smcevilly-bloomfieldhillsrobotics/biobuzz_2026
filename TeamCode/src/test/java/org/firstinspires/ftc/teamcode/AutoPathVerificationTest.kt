@@ -820,4 +820,155 @@ class AutoPathVerificationTest {
             fastestSim.completionTimeSec <= centerSim.completionTimeSec + 0.05
         )
     }
+
+    @Test
+    fun betweenCycleTimeDelayAndAprilTagMovedTest() {
+        // 1. Per-cycle TIME_DELAY: 2.0s before C2 and 1.5s before C3
+        val timeDelayCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            pathMode = PathMode.FASTEST,
+            startSide = StartSide.AUDIENCE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(
+                target = PickupTarget.GARDEN,
+                route = TraverseRoute.CORRIDOR,
+                shootPos = ShootPos.ANGLED,
+                side = StartSide.AUDIENCE,
+                waitCondition = CycleWaitCondition.TIME_DELAY,
+                waitDelaySec = 2.0
+            ),
+            cycle3 = CycleConfig(
+                target = PickupTarget.RED_GARDEN_SIDE,
+                route = TraverseRoute.CORRIDOR,
+                shootPos = ShootPos.ANGLED,
+                side = StartSide.AUDIENCE,
+                waitCondition = CycleWaitCondition.TIME_DELAY,
+                waitDelaySec = 1.5
+            ),
+            cycle4 = CycleConfig(target = PickupTarget.NONE),
+            parkTarget = ParkTarget.BOTTOM_HALF
+        )
+        val timeDelaySim = AutoSimulationEngine.simulate(timeDelayCfg, dtMs = 10L, frameSampleEveryMs = 40L)
+        val delaySpans = timeDelaySim.activityTimeline.filter { it.activity == AutoActivityKind.CYCLE_WAIT }
+        assertEquals("Expected two CYCLE_WAIT spans (before C2 and before C3)", 2, delaySpans.size)
+        val c2WaitDur = delaySpans[0].endSec - delaySpans[0].startSec
+        val c3WaitDur = delaySpans[1].endSec - delaySpans[1].startSec
+        assertTrue("C2 TIME_DELAY must hold ~2.0s (got ${c2WaitDur}s)", c2WaitDur in 1.98..2.05)
+        assertTrue("C3 TIME_DELAY must hold ~1.5s (got ${c3WaitDur}s)", c3WaitDur in 1.48..1.55)
+        assertTrue("Robot must remain stationary during CYCLE_WAIT", delaySpans.all { it.distanceTraveledIn < 1.0 })
+        // Flywheels & intakes must be turned off during CYCLE_WAIT
+        val waitFrames = timeDelaySim.frames.filter { it.activity == AutoActivityKind.CYCLE_WAIT }
+        assertTrue(
+            "Flywheels, intakes, and servos must be OFF during CYCLE_WAIT",
+            waitFrames.isNotEmpty() && waitFrames.all { it.targetFlywheelVel == 0.0 && !it.intakeActive && !it.feederServosOpen }
+        )
+        assertEquals(3, timeDelaySim.shotsCompleted)
+        assertTrue(timeDelaySim.parkedCleanly && timeDelaySim.finishedBefore30Sec)
+        assertEquals(0, timeDelaySim.collisions.size)
+
+        // 2. Option A APRIL_TAG_MOVED (per-cycle):
+        //    - Before C2: tag stays visible & upright, experiences a 60ms single-frame camera glitch at t=2.40s
+        //      (must NOT false-trigger!), then shifts vertically by +3.2" (Hive tilting) at t=4.00s -> must confirm
+        //      at ~t=4.16s and launch C2!
+        //    - Before C3: upright tag drops/flips from UP -> DOWN at t=11.00s -> must confirm at ~t=11.16s and launch C3!
+        val tagMovedCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            pathMode = PathMode.FASTEST,
+            startSide = StartSide.AUDIENCE,
+            startDelay = 0,
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(
+                target = PickupTarget.GARDEN,
+                route = TraverseRoute.CORRIDOR,
+                shootPos = ShootPos.ANGLED,
+                side = StartSide.AUDIENCE,
+                waitCondition = CycleWaitCondition.APRIL_TAG_MOVED
+            ),
+            cycle3 = CycleConfig(
+                target = PickupTarget.RED_GARDEN_SIDE,
+                route = TraverseRoute.CORRIDOR,
+                shootPos = ShootPos.ANGLED,
+                side = StartSide.FAR_SIDE,
+                waitCondition = CycleWaitCondition.APRIL_TAG_MOVED
+            ),
+            cycle4 = CycleConfig(target = PickupTarget.NONE),
+            aprilTagMode = AprilTagMode.WAIT_IN_PLACE,
+            parkTarget = ParkTarget.TOP_HALF
+        )
+        val tagMovedSim = AutoSimulationEngine.simulate(
+            config = tagMovedCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 40L,
+            customTagVisibility = { _, _, _ -> true },
+            customTagSnapshot = { tSec, shotAttempt, _ ->
+                when {
+                    // During C1->C2 wait (after Shot #1, before Shot #2):
+                    shotAttempt == 1 -> {
+                        val singleFrameFlicker = tSec in 2.40..2.46 // 60ms < 160ms confirm window
+                        val tiltedAt4s = tSec >= 4.00
+                        val sample = LimelightAimingSubsystem.SingleTagPoseSample(
+                            id = 31,
+                            isUprightElevated = !singleFrameFlicker,
+                            cameraVerticalInches = if (tiltedAt4s) 1.8 else -1.6, // +3.4" vertical shift (>= 2.5")
+                            tyDegrees = if (tiltedAt4s) -4.2 else 0.0
+                        )
+                        LimelightAimingSubsystem.AllianceTagSnapshot(
+                            hasUprightElevatedTag = !singleFrameFlicker,
+                            hasAnyRawAllianceTag = !singleFrameFlicker,
+                            cameraVerticalInches = sample.cameraVerticalInches,
+                            tyDegrees = sample.tyDegrees,
+                            tagsById = if (singleFrameFlicker) emptyMap() else mapOf(31 to sample)
+                        )
+                    }
+                    // During C2->C3 wait (after Shot #2, before Shot #3):
+                    shotAttempt == 2 -> {
+                        val droppedAfter11s = tSec >= 11.00
+                        LimelightAimingSubsystem.AllianceTagSnapshot(
+                            hasUprightElevatedTag = !droppedAfter11s,
+                            hasAnyRawAllianceTag = !droppedAfter11s
+                        )
+                    }
+                    else -> LimelightAimingSubsystem.AllianceTagSnapshot(
+                        hasUprightElevatedTag = true,
+                        hasAnyRawAllianceTag = true
+                    )
+                }
+            }
+        )
+        val moveWaitSpans = tagMovedSim.activityTimeline.filter { it.activity == AutoActivityKind.CYCLE_WAIT }
+        assertEquals("Expected two APRIL_TAG_MOVED wait spans (before C2 and before C3)", 2, moveWaitSpans.size)
+        assertTrue(
+            "C2 APRIL_TAG_MOVED must ignore 60ms glitch at 2.40s and release at ~4.16s after 3D tilt (got end=${moveWaitSpans[0].endSec}s)",
+            moveWaitSpans[0].endSec in 4.14..4.25
+        )
+        assertTrue(
+            "C3 APRIL_TAG_MOVED must release at ~11.16s after UP->DOWN flip (got end=${moveWaitSpans[1].endSec}s)",
+            moveWaitSpans[1].endSec in 11.14..11.25
+        )
+        assertEquals("All 3 cycles must complete & score!", 3, tagMovedSim.shotsCompleted)
+        assertTrue(tagMovedSim.parkedCleanly && tagMovedSim.finishedBefore30Sec)
+        assertEquals(0, tagMovedSim.collisions.size)
+
+        // 3. Never-moving AprilTag in APRIL_TAG_MOVED:
+        //    Must hold stationary without starting C2 until the <= 26.5s dynamic Endgame Park cutoff preempts cleanly!
+        val neverMovesSim = AutoSimulationEngine.simulate(
+            config = tagMovedCfg,
+            tagScenario = AutoSimulationEngine.TagScenario.ALWAYS_VISIBLE,
+            dtMs = 10L,
+            frameSampleEveryMs = 50L
+        )
+        assertEquals("Only C1 should fire when tag never moves before C2!", 1, neverMovesSim.shotsCompleted)
+        assertEquals(
+            "C2 Garden intake must never start when tag never moves!",
+            0,
+            neverMovesSim.activityTimeline.count { it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN }
+        )
+        assertTrue("Endgame Park cutoff (<=26.5s) must preempt APRIL_TAG_MOVED wait!", neverMovesSim.preemptedBy265Cutoff)
+        assertTrue(
+            "Robot must still park cleanly before 30.0s after preemption!",
+            neverMovesSim.parkedCleanly && neverMovesSim.finishedBefore30Sec
+        )
+        assertEquals(0, neverMovesSim.collisions.size)
+    }
 }

@@ -246,7 +246,8 @@ object AutoSimulationEngine {
         dtMs: Long = 20L,
         frameSampleEveryMs: Long = 100L,
         flowerStopWallOffsetIn: Double = 0.0,
-        customTagVisibility: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> Boolean)? = null
+        customTagVisibility: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> Boolean)? = null,
+        customTagSnapshot: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> LimelightAimingSubsystem.AllianceTagSnapshot)? = null
     ): SimulationResult {
         var nowMs = 1_000L
         val clock = { nowMs }
@@ -343,6 +344,31 @@ object AutoSimulationEngine {
                         if (shotAttemptCount == 2 && robotSide == config.cycle2.side) false else true
                     }
                 }
+            }
+
+            override fun getAllianceTagSnapshot(): LimelightAimingSubsystem.AllianceTagSnapshot {
+                val p = follower.pose()
+                val angleToHive = atan2(72.0 - p.y(), 72.0 - p.x())
+                var diff = angleToHive - p.heading()
+                while (diff > Math.PI) diff -= 2.0 * Math.PI
+                while (diff < -Math.PI) diff += 2.0 * Math.PI
+                val facingHive = abs(Math.toDegrees(diff)) <= 42.0
+                if (!facingHive) {
+                    return LimelightAimingSubsystem.AllianceTagSnapshot(
+                        hasUprightElevatedTag = false,
+                        hasAnyRawAllianceTag = false
+                    )
+                }
+                val robotSide = if (p.y() < 72.0) StartSide.AUDIENCE else StartSide.FAR_SIDE
+                if (customTagSnapshot != null) {
+                    val elapsedSec = (nowMs - 1_000L) / 1000.0
+                    return customTagSnapshot.invoke(elapsedSec, shotAttemptCount, robotSide)
+                }
+                val vis = isAllianceTagVisible(robotSide)
+                return LimelightAimingSubsystem.AllianceTagSnapshot(
+                    hasUprightElevatedTag = vis,
+                    hasAnyRawAllianceTag = vis
+                )
             }
 
             override fun getAllianceTagDistanceInches(): Double? {
@@ -755,15 +781,20 @@ object AutoSimulationEngine {
     }
 
     fun buildConfigId(c: AutoConfig, scenario: TagScenario = TagScenario.ALWAYS_VISIBLE): String {
+        fun fmtWait(cc: CycleConfig): String = when (cc.waitCondition) {
+            CycleWaitCondition.NONE -> ""
+            CycleWaitCondition.TIME_DELAY -> "_WAIT_${String.format(Locale.US, "%.1fs", cc.waitDelaySec)}"
+            CycleWaitCondition.APRIL_TAG_MOVED -> "_WAIT_TAGMOVED"
+        }
         val c2Str = if (c.cycle2.target == PickupTarget.NONE) {
             "C2_NONE"
         } else {
-            "C2_${c.cycle2.target}_${c.cycle2.route}_${c.cycle2.side}_${c.cycle2.shootPos}"
+            "C2_${c.cycle2.target}_${c.cycle2.route}_${c.cycle2.side}_${c.cycle2.shootPos}${fmtWait(c.cycle2)}"
         }
         val c3Str = if (c.cycle2.target == PickupTarget.NONE || c.cycle3.target == PickupTarget.NONE) {
             "C3_NONE"
         } else {
-            "C3_${c.cycle3.target}_${c.cycle3.route}_${c.cycle3.side}_${c.cycle3.shootPos}"
+            "C3_${c.cycle3.target}_${c.cycle3.route}_${c.cycle3.side}_${c.cycle3.shootPos}${fmtWait(c.cycle3)}"
         }
         val c4Str = if (
             c.cycle2.target == PickupTarget.NONE ||
@@ -772,7 +803,7 @@ object AutoSimulationEngine {
         ) {
             ""
         } else {
-            "__C4_${c.cycle4.target}_${c.cycle4.route}_${c.cycle4.side}_${c.cycle4.shootPos}"
+            "__C4_${c.cycle4.target}_${c.cycle4.route}_${c.cycle4.side}_${c.cycle4.shootPos}${fmtWait(c.cycle4)}"
         }
         val pkStr = if (c.parkTarget == ParkTarget.NONE) "PK_NONE" else "PK_${c.parkTarget}_${c.parkRoute}"
         val pmPrefix = if (c.pathMode == PathMode.PER_CYCLE) "" else "${c.pathMode.name}_"

@@ -360,6 +360,18 @@
       </select>
     </div>
     <div class="form-group">
+      <label>C2 Start Cond</label>
+      <select id="cfgC2WaitCond">
+        <option value="NONE" selected>NONE (Immediate)</option>
+        <option value="TIME_DELAY">TIME_DELAY (Hold Delay)</option>
+        <option value="APRIL_TAG_MOVED">APRIL_TAG_MOVED (Wait for Hive Move)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C2 Wait Delay (s)</label>
+      <input type="number" id="cfgC2WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
+    </div>
+    <div class="form-group">
       <label>C2 Route</label>
       <select id="cfgC2Route">
         <option value="CORRIDOR">CORRIDOR (Outer X=26.5/117.5)</option>
@@ -392,6 +404,18 @@
         <option value="RED_GARDEN_SIDE">RED_GARDEN_SIDE (Flower 4 Left)</option>
         <option value="NONE">NONE</option>
       </select>
+    </div>
+    <div class="form-group">
+      <label>C3 Start Cond</label>
+      <select id="cfgC3WaitCond">
+        <option value="NONE" selected>NONE (Immediate)</option>
+        <option value="TIME_DELAY">TIME_DELAY (Hold Delay)</option>
+        <option value="APRIL_TAG_MOVED">APRIL_TAG_MOVED (Wait for Hive Move)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C3 Wait Delay (s)</label>
+      <input type="number" id="cfgC3WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
     </div>
     <div class="form-group">
       <label>C3 Route</label>
@@ -428,6 +452,18 @@
       </select>
     </div>
     <div class="form-group">
+      <label>C4 Start Cond</label>
+      <select id="cfgC4WaitCond">
+        <option value="NONE" selected>NONE (Immediate)</option>
+        <option value="TIME_DELAY">TIME_DELAY (Hold Delay)</option>
+        <option value="APRIL_TAG_MOVED">APRIL_TAG_MOVED (Wait for Hive Move)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>C4 Wait Delay (s)</label>
+      <input type="number" id="cfgC4WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
+    </div>
+    <div class="form-group">
       <label>C4 Route</label>
       <select id="cfgC4Route">
         <option value="CORRIDOR" selected>CORRIDOR (Outer X=26.5/117.5)</option>
@@ -461,7 +497,8 @@
     <div class="form-group">
       <label>Tag Life Mode</label>
       <select id="cfgTagScenario">
-        <option value="ALWAYS_VISIBLE" selected>Nominal (Tags Visible)</option>
+        <option value="ALWAYS_VISIBLE" selected>Nominal (Tags Visible / Static)</option>
+        <option value="PARTNER_TIPS_BETWEEN_CYCLES">Partner Moves Tag (+1.5s in Wait)</option>
         <option value="MATCH_RESET_TIP_SWAP">Match Reset + Hive Tip-Swap</option>
         <option value="FORCE_C1_TAG_MISSING">Force C1 Tag Missing</option>
         <option value="FORCE_C2_TAG_MISSING">Force C2 Tag Missing</option>
@@ -522,6 +559,7 @@
       <div class="legend">
         <span><i class="swatch" style="background:#3b82f6"></i>Traverse</span>
         <span><i class="swatch" style="background:#ef4444"></i>Aim &amp; Shoot</span>
+        <span><i class="swatch" style="background:#06b6d4"></i>Cycle Wait</span>
         <span><i class="swatch" style="background:#f97316"></i>Tag Reroute</span>
         <span><i class="swatch" style="background:#a855f7"></i>Garden Intake</span>
         <span><i class="swatch" style="background:#eab308"></i>Flower Scoop</span>
@@ -684,6 +722,7 @@ const FLOWERS = [
 const ACTIVITY_COLORS = {
   IDLE: "#64748b",
   START_DELAY: "#475569",
+  CYCLE_WAIT: "#06b6d4",
   TRAVERSE: "#3b82f6",
   AIM_AND_SHOOT: "#ef4444",
   TAG_RECOVERY_TRAVERSE: "#f97316",
@@ -1375,21 +1414,48 @@ function simulateAuto(rawCfg, tagScenario) {
     if (effPathMode === "FORCE_CORRIDOR") return "CORRIDOR (Forced)";
     return r;
   };
-  const isTagVisible = () => {
+  let activeCycleWaitStartMs = null;
+  let partnerTipShiftEpoch = 0;
+
+  const isFacingHive = () => {
     const angToHive = Math.atan2(72.0 - plant.y, 72.0 - plant.x);
     let d = angToHive - plant.hRad;
     while (d > Math.PI) d -= 2 * Math.PI;
     while (d < -Math.PI) d += 2 * Math.PI;
-    if (Math.abs(radToDeg(d)) > 42.0) return false;
+    return Math.abs(radToDeg(d)) <= 42.0;
+  };
+  const isTagVisible = () => {
+    if (!isFacingHive()) return false;
     const side = plant.y < 72.0 ? "AUDIENCE" : "FAR_SIDE";
     const isRecovery = currentStep.includes("(Opposite Recovery)");
-    if (tagScenario === "ALWAYS_VISIBLE") return true;
+    if (tagScenario === "ALWAYS_VISIBLE" || tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES") return true;
     if (tagScenario === "MATCH_RESET_TIP_SWAP") return side === uprightSide;
     if (tagScenario === "FORCE_C1_TAG_MISSING") return !(currentStep.startsWith("C1 (Preload):") && !isRecovery && side === cfg.startSide);
     if (tagScenario === "FORCE_C2_TAG_MISSING") return !(currentStep.startsWith("C2:") && !isRecovery && side === cfg.cycle2.side);
     if (tagScenario === "FORCE_C3_TAG_MISSING") return !(currentStep.startsWith("C3:") && !isRecovery && side === cfg.cycle3.side);
     if (tagScenario === "FORCE_C4_TAG_MISSING") return !(currentStep.startsWith("C4:") && !isRecovery && side === cfg.cycle4.side);
     return true;
+  };
+  const getTagSnapshot = () => {
+    if (!isFacingHive()) return { hasUpright: false, hasRaw: false, vertIn: null, tyDeg: null };
+    const vis = isTagVisible();
+    let epoch = partnerTipShiftEpoch;
+    if (tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES" && activeCycleWaitStartMs !== null && (nowMs - activeCycleWaitStartMs) >= 1500) {
+      epoch = partnerTipShiftEpoch + 1;
+    }
+    return {
+      hasUpright: vis,
+      hasRaw: vis || tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES",
+      vertIn: (vis || tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES") ? (-2.0 + epoch * 4.5) : null,
+      tyDeg: (vis || tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES") ? (epoch * 6.0) : null
+    };
+  };
+  const snapshotMovedFrom = (cur, base) => {
+    if (cur.hasUpright !== base.hasUpright) return true;
+    if (!cur.hasUpright && cur.hasRaw !== base.hasRaw) return true;
+    if (cur.vertIn !== null && base.vertIn !== null && Math.abs(cur.vertIn - base.vertIn) >= 2.5) return true;
+    if (cur.tyDeg !== null && base.tyDeg !== null && Math.abs(cur.tyDeg - base.tyDeg) >= 3.5) return true;
+    return false;
   };
   const getScaledVel = () => {
     if (!isTagVisible()) return BASE_TARGET_VEL;
@@ -1557,8 +1623,74 @@ function simulateAuto(rawCfg, tagScenario) {
     from => RoutePlanner.planStartToFirstShoot(from, c1ShootP)));
   routine.push(launchWithRecovery("C1 (Preload)", cfg.startSide, cfg.c1Shoot, cfg.cycle2.route, 1000, 750));
 
+  const makeBetweenCycleWait = (num, cc) => {
+    const cond = cc.waitCondition || "NONE";
+    if (cond === "NONE") return null;
+    if (cond === "TIME_DELAY") {
+      const delaySec = Math.max(0.5, Math.min(15.0, Number(cc.waitDelaySec) || 1.0));
+      const delayMs = Math.round(delaySec * 1000);
+      let t0 = 0, lastB = -1;
+      return {
+        start() {
+          t0 = nowMs; lastB = -1;
+          targetFw = 0; servosOpen = false; intakeOn = false;
+          setStep(`C${num}: Waiting ${delaySec.toFixed(1)}s time delay before starting cycle...`, "CYCLE_WAIT");
+        },
+        execute() {
+          const el = nowMs - t0;
+          const b = Math.floor(el / 500);
+          if (el >= 500 && b !== lastB) {
+            lastB = b;
+            const rem = Math.max(0, delayMs - el) / 1000;
+            setStep(`C${num}: Waiting ${delaySec.toFixed(1)}s delay (${rem.toFixed(1)}s remaining)...`, "CYCLE_WAIT");
+          }
+        },
+        isFinished: () => nowMs - t0 >= delayMs,
+        end() {}
+      };
+    }
+    if (cond === "APRIL_TAG_MOVED") {
+      let t0 = 0, baseSnap = null, movedSince = null, confirmed = false, lastB = -1;
+      return {
+        start() {
+          t0 = nowMs; activeCycleWaitStartMs = nowMs;
+          targetFw = 0; servosOpen = false; intakeOn = false;
+          baseSnap = getTagSnapshot();
+          movedSince = null; confirmed = false; lastB = -1;
+          setStep(`C${num}: Waiting for AprilTag / Hive movement from ${baseSnap.hasUpright ? "UP" : "DOWN"} before starting cycle...`, "CYCLE_WAIT");
+        },
+        execute() {
+          if (confirmed) return;
+          const el = nowMs - t0;
+          const cur = getTagSnapshot();
+          if (snapshotMovedFrom(cur, baseSnap)) {
+            if (movedSince === null) movedSince = nowMs;
+            if (nowMs - movedSince >= 160) {
+              confirmed = true;
+              if (tagScenario === "PARTNER_TIPS_BETWEEN_CYCLES") partnerTipShiftEpoch++;
+              activeCycleWaitStartMs = null;
+              setStep(`C${num}: AprilTag movement confirmed! Starting cycle...`, "CYCLE_WAIT");
+            }
+          } else {
+            movedSince = null;
+            const b = Math.floor(el / 500);
+            if (el >= 500 && b !== lastB) {
+              lastB = b;
+              setStep(`C${num}: Waiting in place for AprilTag movement from ${baseSnap.hasUpright ? "UP" : "DOWN"} (${(el / 1000).toFixed(1)}s)...`, "CYCLE_WAIT");
+            }
+          }
+        },
+        isFinished: () => confirmed,
+        end() { activeCycleWaitStartMs = null; }
+      };
+    }
+    return null;
+  };
+
   const addCycle = (num, cc) => {
     if (cc.target === "NONE") return;
+    const waitCmd = makeBetweenCycleWait(num, cc);
+    if (waitCmd) routine.push(waitCmd);
     const isGarden = cc.target === "GARDEN";
     const flowerApproach = !isGarden ? RoutePlanner.getFlowerApproach(cc.target) : null;
     const gardenCorner = isGarden ? RoutePlanner.getGardenCorner(cfg.alliance) : null;
@@ -1974,6 +2106,24 @@ function syncRouteControlsForPathMode() {
   });
 }
 
+function syncWaitDelayControls() {
+  [
+    ["cfgC2Target", "cfgC2WaitCond", "cfgC2WaitDelay"],
+    ["cfgC3Target", "cfgC3WaitCond", "cfgC3WaitDelay"],
+    ["cfgC4Target", "cfgC4WaitCond", "cfgC4WaitDelay"]
+  ].forEach(([tId, cId, dId]) => {
+    const activeCycle = document.getElementById(tId).value !== "NONE";
+    const condEl = document.getElementById(cId);
+    const delayEl = document.getElementById(dId);
+    if (!condEl || !delayEl) return;
+    condEl.disabled = !activeCycle;
+    condEl.style.opacity = activeCycle ? "1.0" : "0.45";
+    const enableDelay = activeCycle && condEl.value === "TIME_DELAY";
+    delayEl.disabled = !enableDelay;
+    delayEl.style.opacity = enableDelay ? "1.0" : "0.45";
+  });
+}
+
 function readConfigFromUI() {
   return {
     alliance: document.getElementById("cfgAlliance").value,
@@ -1985,19 +2135,25 @@ function readConfigFromUI() {
       target: document.getElementById("cfgC2Target").value,
       route: document.getElementById("cfgC2Route").value,
       side: document.getElementById("cfgC2Side").value,
-      shootPos: document.getElementById("cfgC2Shoot").value
+      shootPos: document.getElementById("cfgC2Shoot").value,
+      waitCondition: document.getElementById("cfgC2WaitCond").value,
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC2WaitDelay").value || "1.0")))
     },
     cycle3: {
       target: document.getElementById("cfgC3Target").value,
       route: document.getElementById("cfgC3Route").value,
       side: document.getElementById("cfgC3Side").value,
-      shootPos: document.getElementById("cfgC3Shoot").value
+      shootPos: document.getElementById("cfgC3Shoot").value,
+      waitCondition: document.getElementById("cfgC3WaitCond").value,
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC3WaitDelay").value || "1.0")))
     },
     cycle4: {
       target: document.getElementById("cfgC4Target").value,
       route: document.getElementById("cfgC4Route").value,
       side: document.getElementById("cfgC4Side").value,
-      shootPos: document.getElementById("cfgC4Shoot").value
+      shootPos: document.getElementById("cfgC4Shoot").value,
+      waitCondition: document.getElementById("cfgC4WaitCond").value,
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC4WaitDelay").value || "1.0")))
     },
     aprilTagMode: document.getElementById("cfgStrictTag").value,
     strictAprilTag: document.getElementById("cfgStrictTag").value !== "OFF",
@@ -2007,7 +2163,7 @@ function readConfigFromUI() {
 }
 
 function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
-  const c4 = c.cycle4 || { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" };
+  const c4 = c.cycle4 || { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED", waitCondition: "NONE", waitDelaySec: 1.0 };
   document.getElementById("cfgAlliance").value = c.alliance;
   document.getElementById("cfgPathMode").value = c.pathMode || "FASTEST";
   syncTargetOptionsForAlliance();
@@ -2016,14 +2172,20 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgStartDelay").value = c.startDelay;
   document.getElementById("cfgC1Shoot").value = c.c1Shoot;
   document.getElementById("cfgC2Target").value = coerceTargetForAlliance(c.cycle2.target, c.alliance);
+  document.getElementById("cfgC2WaitCond").value = c.cycle2.waitCondition || "NONE";
+  document.getElementById("cfgC2WaitDelay").value = (c.cycle2.waitDelaySec || 1.0).toFixed(1);
   document.getElementById("cfgC2Route").value = c.cycle2.route;
   document.getElementById("cfgC2Side").value = c.cycle2.side;
   document.getElementById("cfgC2Shoot").value = c.cycle2.shootPos;
   document.getElementById("cfgC3Target").value = coerceTargetForAlliance(c.cycle3.target, c.alliance);
+  document.getElementById("cfgC3WaitCond").value = c.cycle3.waitCondition || "NONE";
+  document.getElementById("cfgC3WaitDelay").value = (c.cycle3.waitDelaySec || 1.0).toFixed(1);
   document.getElementById("cfgC3Route").value = c.cycle3.route;
   document.getElementById("cfgC3Side").value = c.cycle3.side;
   document.getElementById("cfgC3Shoot").value = c.cycle3.shootPos;
   document.getElementById("cfgC4Target").value = coerceTargetForAlliance(c4.target || "NONE", c.alliance);
+  document.getElementById("cfgC4WaitCond").value = c4.waitCondition || "NONE";
+  document.getElementById("cfgC4WaitDelay").value = (c4.waitDelaySec || 1.0).toFixed(1);
   document.getElementById("cfgC4Route").value = c4.route || "CORRIDOR";
   document.getElementById("cfgC4Side").value = c4.side || "FAR_SIDE";
   document.getElementById("cfgC4Shoot").value = c4.shootPos || "ANGLED";
@@ -2031,11 +2193,13 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgParkTarget").value = c.parkTarget;
   document.getElementById("cfgParkRoute").value = c.parkRoute;
   document.getElementById("cfgTagScenario").value = scenario;
+  syncWaitDelayControls();
 }
 
 function recomputeSimulation() {
   syncTargetOptionsForAlliance();
   syncRouteControlsForPathMode();
+  syncWaitDelayControls();
   const cfg = readConfigFromUI();
   const scen = document.getElementById("cfgTagScenario").value;
   sim = simulateAuto(cfg, scen);
@@ -2517,9 +2681,9 @@ document.getElementById("timeSlider").oninput = e => {
 
 [
   "cfgAlliance", "cfgPathMode", "cfgStartSide", "cfgStartDelay", "cfgC1Shoot",
-  "cfgC2Target", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
-  "cfgC3Target", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
-  "cfgC4Target", "cfgC4Route", "cfgC4Side", "cfgC4Shoot",
+  "cfgC2Target", "cfgC2WaitCond", "cfgC2WaitDelay", "cfgC2Route", "cfgC2Side", "cfgC2Shoot",
+  "cfgC3Target", "cfgC3WaitCond", "cfgC3WaitDelay", "cfgC3Route", "cfgC3Side", "cfgC3Shoot",
+  "cfgC4Target", "cfgC4WaitCond", "cfgC4WaitDelay", "cfgC4Route", "cfgC4Side", "cfgC4Shoot",
   "cfgStrictTag", "cfgTagScenario", "cfgParkTarget", "cfgParkRoute"
 ].forEach(id => document.getElementById(id).onchange = () => { playing = false; lastTickMs = null; updatePlayBtn(); recomputeSimulation(); });
 
@@ -2620,14 +2784,20 @@ document.getElementById("btnExportJson").onclick = () => {
     cycle2_route: c.cycle2.route,
     cycle2_shootPos: c.cycle2.shootPos,
     cycle2_side: c.cycle2.side,
+    cycle2_waitCondition: c.cycle2.waitCondition,
+    cycle2_waitDelaySec: c.cycle2.waitDelaySec,
     cycle3_target: c.cycle3.target,
     cycle3_route: c.cycle3.route,
     cycle3_shootPos: c.cycle3.shootPos,
     cycle3_side: c.cycle3.side,
+    cycle3_waitCondition: c.cycle3.waitCondition,
+    cycle3_waitDelaySec: c.cycle3.waitDelaySec,
     cycle4_target: c.cycle4.target,
     cycle4_route: c.cycle4.route,
     cycle4_shootPos: c.cycle4.shootPos,
     cycle4_side: c.cycle4.side,
+    cycle4_waitCondition: c.cycle4.waitCondition,
+    cycle4_waitDelaySec: c.cycle4.waitDelaySec,
     aprilTagMode: c.aprilTagMode,
     strictAprilTag: c.strictAprilTag,
     parkTarget: c.parkTarget,
@@ -2658,19 +2828,25 @@ document.getElementById("fileImportJson").onchange = e => {
           target: obj.cycle2_target || "GARDEN",
           route: obj.cycle2_route || "CORRIDOR",
           shootPos: obj.cycle2_shootPos || "STRAIGHT",
-          side: obj.cycle2_side || "AUDIENCE"
+          side: obj.cycle2_side || "AUDIENCE",
+          waitCondition: obj.cycle2_waitCondition || "NONE",
+          waitDelaySec: obj.cycle2_waitDelaySec || 1.0
         },
         cycle3: {
           target: obj.cycle3_target || "NONE",
           route: obj.cycle3_route || "CORRIDOR",
           shootPos: obj.cycle3_shootPos || "STRAIGHT",
-          side: obj.cycle3_side || "AUDIENCE"
+          side: obj.cycle3_side || "AUDIENCE",
+          waitCondition: obj.cycle3_waitCondition || "NONE",
+          waitDelaySec: obj.cycle3_waitDelaySec || 1.0
         },
         cycle4: {
           target: obj.cycle4_target || "NONE",
           route: obj.cycle4_route || "CORRIDOR",
           shootPos: obj.cycle4_shootPos || "ANGLED",
-          side: obj.cycle4_side || "FAR_SIDE"
+          side: obj.cycle4_side || "FAR_SIDE",
+          waitCondition: obj.cycle4_waitCondition || "NONE",
+          waitDelaySec: obj.cycle4_waitDelaySec || 1.0
         },
         aprilTagMode: obj.aprilTagMode || (obj.strictAprilTag === false ? "OFF" : "REROUTE"),
         strictAprilTag: (obj.aprilTagMode ? obj.aprilTagMode !== "OFF" : obj.strictAprilTag !== false),

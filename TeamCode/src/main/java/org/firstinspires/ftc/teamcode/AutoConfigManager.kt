@@ -24,16 +24,22 @@ object AutoConfigManager {
         editor.putString("cycle2_route", config.cycle2.route.name)
         editor.putString("cycle2_shootPos", config.cycle2.shootPos.name)
         editor.putString("cycle2_side", config.cycle2.side.name)
+        editor.putString("cycle2_waitCondition", config.cycle2.waitCondition.name)
+        editor.putFloat("cycle2_waitDelaySec", config.cycle2.waitDelaySec.toFloat())
         
         editor.putString("cycle3_target", config.cycle3.target.name)
         editor.putString("cycle3_route", config.cycle3.route.name)
         editor.putString("cycle3_shootPos", config.cycle3.shootPos.name)
         editor.putString("cycle3_side", config.cycle3.side.name)
+        editor.putString("cycle3_waitCondition", config.cycle3.waitCondition.name)
+        editor.putFloat("cycle3_waitDelaySec", config.cycle3.waitDelaySec.toFloat())
         
         editor.putString("cycle4_target", config.cycle4.target.name)
         editor.putString("cycle4_route", config.cycle4.route.name)
         editor.putString("cycle4_shootPos", config.cycle4.shootPos.name)
         editor.putString("cycle4_side", config.cycle4.side.name)
+        editor.putString("cycle4_waitCondition", config.cycle4.waitCondition.name)
+        editor.putFloat("cycle4_waitDelaySec", config.cycle4.waitDelaySec.toFloat())
         
         editor.putString("aprilTagMode", config.aprilTagMode.name)
         editor.putBoolean("strictAprilTag", config.aprilTagMode != AprilTagMode.OFF)
@@ -45,6 +51,16 @@ object AutoConfigManager {
             opModeName = AutoTeleOpPreselector.UNIVERSAL_AUTO_NAME,
             alliance = config.alliance
         )
+    }
+
+    private fun parseWaitCondition(raw: String?): CycleWaitCondition {
+        if (raw.isNullOrEmpty()) return CycleWaitCondition.NONE
+        return runCatching { CycleWaitCondition.valueOf(raw) }.getOrDefault(CycleWaitCondition.NONE)
+    }
+
+    private fun clampWaitDelaySec(raw: Double): Double {
+        if (!raw.isFinite()) return 1.0
+        return raw.coerceIn(0.5, 15.0)
     }
     
     private fun importJsonIfPresent(config: AutoConfig) {
@@ -68,16 +84,22 @@ object AutoConfigManager {
                 config.cycle2.route = TraverseRoute.valueOf(obj.getString("cycle2_route"))
                 config.cycle2.shootPos = ShootPos.valueOf(obj.getString("cycle2_shootPos"))
                 config.cycle2.side = StartSide.valueOf(obj.getString("cycle2_side"))
+                config.cycle2.waitCondition = parseWaitCondition(obj.optString("cycle2_waitCondition", ""))
+                config.cycle2.waitDelaySec = clampWaitDelaySec(obj.optDouble("cycle2_waitDelaySec", config.cycle2.waitDelaySec))
                 
                 config.cycle3.target = PickupTarget.valueOf(obj.getString("cycle3_target"))
                 config.cycle3.route = TraverseRoute.valueOf(obj.getString("cycle3_route"))
                 config.cycle3.shootPos = ShootPos.valueOf(obj.getString("cycle3_shootPos"))
                 config.cycle3.side = StartSide.valueOf(obj.getString("cycle3_side"))
+                config.cycle3.waitCondition = parseWaitCondition(obj.optString("cycle3_waitCondition", ""))
+                config.cycle3.waitDelaySec = clampWaitDelaySec(obj.optDouble("cycle3_waitDelaySec", config.cycle3.waitDelaySec))
                 
                 config.cycle4.target = PickupTarget.valueOf(obj.optString("cycle4_target", config.cycle4.target.name))
                 config.cycle4.route = TraverseRoute.valueOf(obj.optString("cycle4_route", config.cycle4.route.name))
                 config.cycle4.shootPos = ShootPos.valueOf(obj.optString("cycle4_shootPos", config.cycle4.shootPos.name))
                 config.cycle4.side = StartSide.valueOf(obj.optString("cycle4_side", config.cycle4.side.name))
+                config.cycle4.waitCondition = parseWaitCondition(obj.optString("cycle4_waitCondition", ""))
+                config.cycle4.waitDelaySec = clampWaitDelaySec(obj.optDouble("cycle4_waitDelaySec", config.cycle4.waitDelaySec))
                 
                 val strictFallback = obj.optBoolean("strictAprilTag", true)
                 val modeStr = obj.optString("aprilTagMode", "")
@@ -121,16 +143,22 @@ object AutoConfigManager {
                 config.cycle2.route = TraverseRoute.valueOf(prefs.getString("cycle2_route", config.cycle2.route.name)!!)
                 config.cycle2.shootPos = ShootPos.valueOf(prefs.getString("cycle2_shootPos", config.cycle2.shootPos.name)!!)
                 config.cycle2.side = StartSide.valueOf(prefs.getString("cycle2_side", config.cycle2.side.name)!!)
+                config.cycle2.waitCondition = parseWaitCondition(prefs.getString("cycle2_waitCondition", null))
+                config.cycle2.waitDelaySec = clampWaitDelaySec(prefs.getFloat("cycle2_waitDelaySec", config.cycle2.waitDelaySec.toFloat()).toDouble())
                 
                 config.cycle3.target = PickupTarget.valueOf(prefs.getString("cycle3_target", config.cycle3.target.name)!!)
                 config.cycle3.route = TraverseRoute.valueOf(prefs.getString("cycle3_route", config.cycle3.route.name)!!)
                 config.cycle3.shootPos = ShootPos.valueOf(prefs.getString("cycle3_shootPos", config.cycle3.shootPos.name)!!)
                 config.cycle3.side = StartSide.valueOf(prefs.getString("cycle3_side", config.cycle3.side.name)!!)
+                config.cycle3.waitCondition = parseWaitCondition(prefs.getString("cycle3_waitCondition", null))
+                config.cycle3.waitDelaySec = clampWaitDelaySec(prefs.getFloat("cycle3_waitDelaySec", config.cycle3.waitDelaySec.toFloat()).toDouble())
                 
                 config.cycle4.target = PickupTarget.valueOf(prefs.getString("cycle4_target", config.cycle4.target.name)!!)
                 config.cycle4.route = TraverseRoute.valueOf(prefs.getString("cycle4_route", config.cycle4.route.name)!!)
                 config.cycle4.shootPos = ShootPos.valueOf(prefs.getString("cycle4_shootPos", config.cycle4.shootPos.name)!!)
                 config.cycle4.side = StartSide.valueOf(prefs.getString("cycle4_side", config.cycle4.side.name)!!)
+                config.cycle4.waitCondition = parseWaitCondition(prefs.getString("cycle4_waitCondition", null))
+                config.cycle4.waitDelaySec = clampWaitDelaySec(prefs.getFloat("cycle4_waitDelaySec", config.cycle4.waitDelaySec.toFloat()).toDouble())
                 
                 val strictFallback = prefs.getBoolean("strictAprilTag", config.strictAprilTag)
                 val savedMode = prefs.getString("aprilTagMode", null)

@@ -21,6 +21,7 @@ enum class TraverseRoute { CORRIDOR, CENTER }
 enum class PathMode { FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE }
 enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
 enum class AprilTagMode { REROUTE, WAIT_IN_PLACE, OFF }
+enum class CycleWaitCondition { NONE, TIME_DELAY, APRIL_TAG_MOVED }
 enum class PickupTarget {
     NONE,
     GARDEN,
@@ -74,7 +75,9 @@ data class CycleConfig(
     var shootPos: ShootPos = ShootPos.STRAIGHT,
     var side: StartSide = StartSide.AUDIENCE,
     var requireTag: Boolean = false,
-    var maxTagWaitMs: Long = 1000L
+    var maxTagWaitMs: Long = 1000L,
+    var waitCondition: CycleWaitCondition = CycleWaitCondition.NONE,
+    var waitDelaySec: Double = 1.0
 )
 
 data class AutoConfig(
@@ -327,6 +330,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             add(MenuEntry("C2 Target", { config.cycle2.target.name },
                 { config.cycle2.target = config.cycle2.target.nextForAlliance(config.alliance) },
                 { config.cycle2.target = config.cycle2.target.prevForAlliance(config.alliance) }))
+            if (config.cycle2.target != PickupTarget.NONE) {
+                add(MenuEntry("C2 Start Cond", { config.cycle2.waitCondition.name },
+                    { config.cycle2.waitCondition = nextEnum(config.cycle2.waitCondition) },
+                    { config.cycle2.waitCondition = prevEnum(config.cycle2.waitCondition) }))
+                if (config.cycle2.waitCondition == CycleWaitCondition.TIME_DELAY) {
+                    add(MenuEntry("C2 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle2.waitDelaySec) },
+                        { config.cycle2.waitDelaySec = (config.cycle2.waitDelaySec + 0.5).coerceAtMost(15.0) },
+                        { config.cycle2.waitDelaySec = (config.cycle2.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
+                }
+            }
             if (showPerCycleRoutes) {
                 add(MenuEntry("C2 Route", { config.cycle2.route.name },
                     { config.cycle2.route = nextEnum(config.cycle2.route) },
@@ -342,6 +355,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 add(MenuEntry("C3 Target", { config.cycle3.target.name },
                     { config.cycle3.target = config.cycle3.target.nextForAlliance(config.alliance) },
                     { config.cycle3.target = config.cycle3.target.prevForAlliance(config.alliance) }))
+                if (config.cycle3.target != PickupTarget.NONE) {
+                    add(MenuEntry("C3 Start Cond", { config.cycle3.waitCondition.name },
+                        { config.cycle3.waitCondition = nextEnum(config.cycle3.waitCondition) },
+                        { config.cycle3.waitCondition = prevEnum(config.cycle3.waitCondition) }))
+                    if (config.cycle3.waitCondition == CycleWaitCondition.TIME_DELAY) {
+                        add(MenuEntry("C3 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle3.waitDelaySec) },
+                            { config.cycle3.waitDelaySec = (config.cycle3.waitDelaySec + 0.5).coerceAtMost(15.0) },
+                            { config.cycle3.waitDelaySec = (config.cycle3.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
+                    }
+                }
                 if (showPerCycleRoutes) {
                     add(MenuEntry("C3 Route", { config.cycle3.route.name },
                         { config.cycle3.route = nextEnum(config.cycle3.route) },
@@ -358,6 +381,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 add(MenuEntry("C4 Target", { config.cycle4.target.name },
                     { config.cycle4.target = config.cycle4.target.nextForAlliance(config.alliance) },
                     { config.cycle4.target = config.cycle4.target.prevForAlliance(config.alliance) }))
+                if (config.cycle4.target != PickupTarget.NONE) {
+                    add(MenuEntry("C4 Start Cond", { config.cycle4.waitCondition.name },
+                        { config.cycle4.waitCondition = nextEnum(config.cycle4.waitCondition) },
+                        { config.cycle4.waitCondition = prevEnum(config.cycle4.waitCondition) }))
+                    if (config.cycle4.waitCondition == CycleWaitCondition.TIME_DELAY) {
+                        add(MenuEntry("C4 Wait Delay", { String.format(java.util.Locale.US, "%.1fs", config.cycle4.waitDelaySec) },
+                            { config.cycle4.waitDelaySec = (config.cycle4.waitDelaySec + 0.5).coerceAtMost(15.0) },
+                            { config.cycle4.waitDelaySec = (config.cycle4.waitDelaySec - 0.5).coerceAtLeast(0.5) }))
+                    }
+                }
                 if (showPerCycleRoutes) {
                     add(MenuEntry("C4 Route", { config.cycle4.route.name },
                         { config.cycle4.route = nextEnum(config.cycle4.route) },
@@ -479,6 +512,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             override fun isAllianceTagVisible(sideHint: StartSide?): Boolean {
                 aimingSubsystem.refresh()
                 return aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true
+            }
+
+            override fun getAllianceTagSnapshot(): LimelightAimingSubsystem.AllianceTagSnapshot {
+                aimingSubsystem.refresh()
+                return aimingSubsystem.captureAllianceTagSnapshot(validTagIds)
             }
 
             override fun getAllianceTagDistanceInches(): Double? {

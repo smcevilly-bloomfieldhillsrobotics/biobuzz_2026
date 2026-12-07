@@ -210,6 +210,181 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val yawDegrees: Double = 0.0
     )
 
+    data class SingleTagPoseSample(
+        val id: Int,
+        val isUprightElevated: Boolean,
+        val cameraVerticalInches: Double? = null,
+        val tyDegrees: Double? = null,
+        val pitchDegrees: Double? = null,
+        val rollDegrees: Double? = null
+    )
+
+    /**
+     * Immutable snapshot of the alliance AprilTag cluster on the Center Hive used to detect
+     * physical Hive tilting or tag state changes between autonomous cycles (`APRIL_TAG_MOVED`).
+     */
+    data class AllianceTagSnapshot(
+        val hasUprightElevatedTag: Boolean,
+        val hasAnyRawAllianceTag: Boolean = hasUprightElevatedTag,
+        val cameraVerticalInches: Double? = null,
+        val tyDegrees: Double? = null,
+        val pitchDegrees: Double? = null,
+        val rollDegrees: Double? = null,
+        val hiveTiltDegrees: Double? = null,
+        val tagsById: Map<Int, SingleTagPoseSample> = emptyMap()
+    ) {
+        /**
+         * Option A — Returns true when the alliance AprilTag / Center Hive has physically moved
+         * or flipped state relative to [baseline]:
+         * 1. Upright-elevated visibility flipped (elevated tag dropped down, OR lowered tag rose into view),
+         * 2. Raw alliance tag visibility flipped when no upright-elevated tag was initially present,
+         * 3. Any matched fiducial ID shifted vertically >= [VERTICAL_SHIFT_THRESHOLD_IN], shifted vertical
+         *    camera angle `ty` >= [TY_SHIFT_THRESHOLD_DEG], or tilted 3D pitch/roll >= [ORIENTATION_SHIFT_THRESHOLD_DEG],
+         * 4. MegaTag1 Hive tilt angle shifted >= [HIVE_TILT_SHIFT_THRESHOLD_DEG].
+         */
+        fun hasMovedFrom(baseline: AllianceTagSnapshot): Boolean {
+            if (hasUprightElevatedTag != baseline.hasUprightElevatedTag) return true
+            if (!hasUprightElevatedTag && hasAnyRawAllianceTag != baseline.hasAnyRawAllianceTag) return true
+
+            if (tagsById.isNotEmpty() && baseline.tagsById.isNotEmpty()) {
+                for ((id, curTag) in tagsById) {
+                    val baseTag = baseline.tagsById[id] ?: continue
+                    if (curTag.isUprightElevated != baseTag.isUprightElevated) return true
+                    if (curTag.cameraVerticalInches != null && baseTag.cameraVerticalInches != null &&
+                        abs(curTag.cameraVerticalInches - baseTag.cameraVerticalInches) >= VERTICAL_SHIFT_THRESHOLD_IN
+                    ) {
+                        return true
+                    }
+                    if (curTag.tyDegrees != null && baseTag.tyDegrees != null &&
+                        abs(curTag.tyDegrees - baseTag.tyDegrees) >= TY_SHIFT_THRESHOLD_DEG
+                    ) {
+                        return true
+                    }
+                    if (curTag.pitchDegrees != null && baseTag.pitchDegrees != null &&
+                        angularDiffDeg(curTag.pitchDegrees, baseTag.pitchDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                    ) {
+                        return true
+                    }
+                    if (curTag.rollDegrees != null && baseTag.rollDegrees != null &&
+                        angularDiffDeg(curTag.rollDegrees, baseTag.rollDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                    ) {
+                        return true
+                    }
+                }
+            } else {
+                if (cameraVerticalInches != null && baseline.cameraVerticalInches != null &&
+                    abs(cameraVerticalInches - baseline.cameraVerticalInches) >= VERTICAL_SHIFT_THRESHOLD_IN
+                ) {
+                    return true
+                }
+                if (tyDegrees != null && baseline.tyDegrees != null &&
+                    abs(tyDegrees - baseline.tyDegrees) >= TY_SHIFT_THRESHOLD_DEG
+                ) {
+                    return true
+                }
+                if (pitchDegrees != null && baseline.pitchDegrees != null &&
+                    angularDiffDeg(pitchDegrees, baseline.pitchDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                ) {
+                    return true
+                }
+                if (rollDegrees != null && baseline.rollDegrees != null &&
+                    angularDiffDeg(rollDegrees, baseline.rollDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                ) {
+                    return true
+                }
+            }
+
+            if (hiveTiltDegrees != null && baseline.hiveTiltDegrees != null &&
+                abs(hiveTiltDegrees - baseline.hiveTiltDegrees) >= HIVE_TILT_SHIFT_THRESHOLD_DEG
+            ) {
+                return true
+            }
+            return false
+        }
+
+        companion object {
+            const val VERTICAL_SHIFT_THRESHOLD_IN = 2.5
+            const val TY_SHIFT_THRESHOLD_DEG = 3.5
+            const val ORIENTATION_SHIFT_THRESHOLD_DEG = 6.0
+            const val HIVE_TILT_SHIFT_THRESHOLD_DEG = 5.0
+
+            private fun angularDiffDeg(a: Double, b: Double): Double {
+                var d = (a - b) % 360.0
+                if (d > 180.0) d -= 360.0
+                if (d < -180.0) d += 360.0
+                return abs(d)
+            }
+        }
+    }
+
+    /**
+     * Captures a full per-fiducial 3D/2D snapshot of all detected alliance AprilTags in [filterRange]
+     * (including lowered or tilted tags) so between-cycle `APRIL_TAG_MOVED` gates can reliably detect
+     * physical Hive movement in either direction without false triggers from peripheral cluster dropouts.
+     */
+    fun captureAllianceTagSnapshot(filterRange: IntRange? = null): AllianceTagSnapshot {
+        val result = readLatestResult()
+            ?: return AllianceTagSnapshot(hasUprightElevatedTag = false, hasAnyRawAllianceTag = false)
+
+        val fiducials = result.fiducialResults
+        val matchedSamples = LinkedHashMap<Int, SingleTagPoseSample>()
+        if (!fiducials.isNullOrEmpty()) {
+            for (fr in fiducials) {
+                if (filterRange != null && fr.fiducialId !in filterRange) continue
+                val pose = fr.targetPoseCameraSpace
+                val rollDeg = pose?.orientation?.getRoll(AngleUnit.DEGREES)
+                val pitchDeg = pose?.orientation?.getPitch(AngleUnit.DEGREES)
+                val isUpsideDown = (pose != null) && (abs(rollDeg ?: 0.0) > 90.0 || abs(pitchDeg ?: 0.0) > 90.0)
+                val isElevated = pose == null || pose.position.y <= 0.10
+                val isUprightElevated = !isUpsideDown && isElevated
+                val camVertIn = pose?.let { it.position.y * 39.3701 }
+
+                matchedSamples[fr.fiducialId] = SingleTagPoseSample(
+                    id = fr.fiducialId,
+                    isUprightElevated = isUprightElevated,
+                    cameraVerticalInches = camVertIn,
+                    tyDegrees = fr.targetYDegrees,
+                    pitchDegrees = pitchDeg,
+                    rollDegrees = rollDeg
+                )
+            }
+        }
+
+        if (matchedSamples.isEmpty()) {
+            val fallbackVisible = result.isValid && filterRange == null
+            return AllianceTagSnapshot(
+                hasUprightElevatedTag = fallbackVisible,
+                hasAnyRawAllianceTag = fallbackVisible,
+                tyDegrees = if (fallbackVisible) result.ty else null
+            )
+        }
+
+        val uprightList = matchedSamples.values.filter { it.isUprightElevated }
+        val refList = uprightList.ifEmpty { matchedSamples.values.toList() }
+        val vertValues = refList.mapNotNull { it.cameraVerticalInches }
+        val tyValues = refList.mapNotNull { it.tyDegrees }
+        val pitchValues = refList.mapNotNull { it.pitchDegrees }
+        val rollValues = refList.mapNotNull { it.rollDegrees }
+
+        val mt1Est = visionLocalizer.update()
+        val reliableHiveTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
+            mt1Est.hiveAngleDeg
+        } else {
+            null
+        }
+
+        return AllianceTagSnapshot(
+            hasUprightElevatedTag = uprightList.isNotEmpty(),
+            hasAnyRawAllianceTag = true,
+            cameraVerticalInches = if (vertValues.isNotEmpty()) vertValues.average() else null,
+            tyDegrees = if (tyValues.isNotEmpty()) tyValues.average() else null,
+            pitchDegrees = if (pitchValues.isNotEmpty()) pitchValues.average() else null,
+            rollDegrees = if (rollValues.isNotEmpty()) rollValues.average() else null,
+            hiveTiltDegrees = reliableHiveTilt,
+            tagsById = matchedSamples
+        )
+    }
+
     /**
      * Queries Limelight for the best detected AprilTag using non-blocking, in-memory result parsing.
      * Evaluates detected fiducials instantly without network HTTP stalls.

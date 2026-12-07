@@ -9,11 +9,14 @@ import org.firstinspires.ftc.teamcode.nextftc.delay
 import org.firstinspires.ftc.teamcode.nextftc.followPath
 import org.firstinspires.ftc.teamcode.nextftc.instant
 import org.firstinspires.ftc.teamcode.nextftc.series
+import java.util.Locale
 import kotlin.math.hypot
+import kotlin.math.roundToLong
 
 enum class AutoActivityKind {
     IDLE,
     START_DELAY,
+    CYCLE_WAIT,
     TRAVERSE,
     AIM_AND_SHOOT,
     TAG_RECOVERY_TRAVERSE,
@@ -37,6 +40,13 @@ interface AutoExecutionHooks {
 
     fun setStep(stepText: String, activity: AutoActivityKind, activeFlower: PickupTarget? = null)
     fun isAllianceTagVisible(sideHint: StartSide? = null): Boolean
+    fun getAllianceTagSnapshot(): LimelightAimingSubsystem.AllianceTagSnapshot {
+        val visible = isAllianceTagVisible()
+        return LimelightAimingSubsystem.AllianceTagSnapshot(
+            hasUprightElevatedTag = visible,
+            hasAnyRawAllianceTag = visible
+        )
+    }
     fun getAllianceTagDistanceInches(): Double?
     fun getBaseTargetVelocity(): Double = IntakeLauncherSubsystem.TARGET_VELOCITY
     fun getMeasuredFlywheelVelocity(): Double? = null
@@ -82,6 +92,7 @@ object UniversalAutoProgram {
     const val FLOWER_STALL_EARLY_DWELL_MS = 200L
     const val MIN_SPINUP_MS = 250L
     const val TAG_WAIT_INTAKE_SETTLE_MS = 1_200L
+    const val TAG_MOVE_CONFIRM_MS = 160L
     const val PRELOAD_LAUNCH_FEED_MS = 750L
     const val LAUNCH_FEED_MS = 1_000L
 
@@ -295,9 +306,132 @@ object UniversalAutoProgram {
             )
         )
 
+        fun buildBetweenCycleWaitCommand(cycleNum: Int, cycleConfig: CycleConfig): NextCommand? {
+            return when (cycleConfig.waitCondition) {
+                CycleWaitCondition.NONE -> null
+                CycleWaitCondition.TIME_DELAY -> {
+                    val delayMs = (cycleConfig.waitDelaySec * 1000.0).roundToLong().coerceAtLeast(0L)
+                    if (delayMs <= 0L) {
+                        null
+                    } else {
+                        object : NextCommand {
+                            private var waitStartMs = 0L
+                            private var lastStatusBucket = -1L
+
+                            override fun start() {
+                                waitStartMs = clock()
+                                lastStatusBucket = -1L
+                                hooks.stopFlywheelsAndServos()
+                                hooks.setIntakeStopped()
+                                hooks.setStep(
+                                    String.format(
+                                        Locale.US,
+                                        "C%d: Waiting %.1fs time delay before starting cycle...",
+                                        cycleNum,
+                                        cycleConfig.waitDelaySec
+                                    ),
+                                    AutoActivityKind.CYCLE_WAIT
+                                )
+                            }
+
+                            override fun execute() {
+                                val elapsed = clock() - waitStartMs
+                                val bucket = elapsed / 500L
+                                if (elapsed >= 500L && bucket != lastStatusBucket) {
+                                    lastStatusBucket = bucket
+                                    val remSec = ((delayMs - elapsed).coerceAtLeast(0L)) / 1000.0
+                                    hooks.setStep(
+                                        String.format(
+                                            Locale.US,
+                                            "C%d: Waiting %.1fs delay (%.1fs remaining)...",
+                                            cycleNum,
+                                            cycleConfig.waitDelaySec,
+                                            remSec
+                                        ),
+                                        AutoActivityKind.CYCLE_WAIT
+                                    )
+                                }
+                            }
+
+                            override fun isFinished(): Boolean = (clock() - waitStartMs) >= delayMs
+                        }
+                    }
+                }
+                CycleWaitCondition.APRIL_TAG_MOVED -> {
+                    object : NextCommand {
+                        private var waitStartMs = 0L
+                        private var baseline = LimelightAimingSubsystem.AllianceTagSnapshot(
+                            hasUprightElevatedTag = false,
+                            hasAnyRawAllianceTag = false
+                        )
+                        private var movedSinceMs: Long? = null
+                        private var confirmedMoved = false
+                        private var lastStatusBucket = -1L
+
+                        override fun start() {
+                            waitStartMs = clock()
+                            hooks.stopFlywheelsAndServos()
+                            hooks.setIntakeStopped()
+                            baseline = hooks.getAllianceTagSnapshot()
+                            movedSinceMs = null
+                            confirmedMoved = false
+                            lastStatusBucket = -1L
+                            val baseDesc = if (baseline.hasUprightElevatedTag) "UP" else "DOWN"
+                            hooks.setStep(
+                                "C$cycleNum: Waiting for AprilTag / Hive movement from $baseDesc before starting cycle...",
+                                AutoActivityKind.CYCLE_WAIT
+                            )
+                        }
+
+                        override fun execute() {
+                            if (confirmedMoved) return
+                            val now = clock()
+                            val elapsed = now - waitStartMs
+                            val current = hooks.getAllianceTagSnapshot()
+
+                            if (current.hasMovedFrom(baseline)) {
+                                if (movedSinceMs == null) {
+                                    movedSinceMs = now
+                                }
+                                if ((now - movedSinceMs!!) >= TAG_MOVE_CONFIRM_MS) {
+                                    confirmedMoved = true
+                                    hooks.setStep(
+                                        "C$cycleNum: AprilTag movement confirmed! Starting cycle...",
+                                        AutoActivityKind.CYCLE_WAIT
+                                    )
+                                }
+                            } else {
+                                movedSinceMs = null
+                                val bucket = elapsed / 500L
+                                if (elapsed >= 500L && bucket != lastStatusBucket) {
+                                    lastStatusBucket = bucket
+                                    val baseDesc = if (baseline.hasUprightElevatedTag) "UP" else "DOWN"
+                                    hooks.setStep(
+                                        String.format(
+                                            Locale.US,
+                                            "C%d: Waiting in place for AprilTag movement from %s (%.1fs)...",
+                                            cycleNum,
+                                            baseDesc,
+                                            elapsed / 1000.0
+                                        ),
+                                        AutoActivityKind.CYCLE_WAIT
+                                    )
+                                }
+                            }
+                        }
+
+                        override fun isFinished(): Boolean = confirmedMoved
+                    }
+                }
+            }
+        }
+
         // 3. Generic Cycle Builder (Cycle 2, Cycle 3 & Cycle 4)
         fun addCycle(cycleNum: Int, cycleConfig: CycleConfig) {
             if (cycleConfig.target == PickupTarget.NONE) return
+            buildBetweenCycleWaitCommand(cycleNum, cycleConfig)?.let { waitCmd ->
+                routine.add(waitCmd)
+            }
             val ballDesc = describeTargetBalls(cycleConfig.target, config.alliance)
             val isGarden = (cycleConfig.target == PickupTarget.GARDEN)
             val flowerApproachPose = if (!isGarden) {
