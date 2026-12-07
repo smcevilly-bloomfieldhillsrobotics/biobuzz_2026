@@ -695,7 +695,7 @@ object AutoManualPdfGenerator {
         val g = newPageCanvas(
             2, 7,
             "DRIVER HUB MENU & CONFIGURATION GUIDE",
-            "Gamepad 1 Controls • Progressive 11 / 15 / 19-Item Menu (C1–C4) • Telemetry & JSON Import"
+            "Two-Tier QUICK (6-Row) & Y-Toggle ADVANCED Menu • Garden/Park Side Naming • JSON Import"
         )
         var y = 158
         val fullW = PAGE_W - 2 * MARGIN
@@ -704,48 +704,46 @@ object AutoManualPdfGenerator {
         g.drawString("Gamepad 1 Controls During INIT (All Changes Auto-Save to Control Hub Flash Immediately)", MARGIN + 26, y + 36, fontSans(true, 21), C_NAVY)
         var kx = MARGIN + 26
         val kFont = fontSans(false, 18)
-        kx += drawPill(g, "D-Pad UP / DOWN", kx, y + 52, C_NAVY, C_WHITE, 17) + 12
-        g.drawString("Move > Cursor <", kx, y + 76, kFont, C_SLATE); kx += 175
-        kx += drawPill(g, "D-Pad LEFT / RIGHT", kx, y + 52, C_BLUE, C_WHITE, 17) + 12
-        g.drawString("Cycle Option & Save", kx, y + 76, kFont, C_SLATE); kx += 195
-        kx += drawPill(g, "B = RED  /  X = BLUE", kx, y + 52, C_RED, C_WHITE, 17) + 12
-        g.drawString("(Unlocked OpMode only)", kx, y + 76, kFont, C_SLATE)
+        kx += drawPill(g, "D-Pad UP / DOWN", kx, y + 52, C_NAVY, C_WHITE, 17) + 10
+        g.drawString("Select Row", kx, y + 76, kFont, C_SLATE); kx += 130
+        kx += drawPill(g, "D-Pad L / R", kx, y + 52, C_BLUE, C_WHITE, 17) + 10
+        g.drawString("Change & Save", kx, y + 76, kFont, C_SLATE); kx += 155
+        kx += drawPill(g, "Y Button", kx, y + 52, C_PURPLE, C_WHITE, 17) + 10
+        g.drawString("QUICK <-> ADVANCED", kx, y + 76, kFont, C_SLATE); kx += 205
+        kx += drawPill(g, "B=RED / X=BLUE", kx, y + 52, C_RED, C_WHITE, 17) + 10
+        g.drawString("(Unlocked)", kx, y + 76, kFont, C_SLATE)
         y += 126
 
-        g.drawString("Complete Driver Hub Menu Items (Progressive Visibility: C3 unlocks when C2 != NONE; C4 unlocks when C3 != NONE)", MARGIN, y + 20, fontSans(true, 21), C_NAVY)
+        g.drawString("Driver Hub Menu Items — QUICK Match View (Default 6 Rows) & ADVANCED Per-Cycle Editor (Press Y)", MARGIN, y + 20, fontSans(true, 21), C_NAVY)
         y += 32
 
         val menuRows = listOf(
-            listOf("0", "Alliance", "RED, BLUE (or LOCKED)", "Sets alliance, TeleOp transition & allowed alliance flowers"),
-            listOf("1", "Path Mode", "FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE", "Global routing (default FASTEST); FORCE_CENTER/CORRIDOR overrides routes"),
-            listOf("2", "Start Side", "AUDIENCE, FAR_SIDE", "Starting wall: Audience (Y=8.5\", 90°) or Far Side (Y=135.5\", 270°)"),
-            listOf("3", "C1 Start Delay", "0s .. 15s (1s steps)", "Wait on wall before C1 move to clear an alliance partner's path"),
-            listOf("4", "C1 Shoot Pos", "ANGLED, STRAIGHT", "Selects both your physical starting tile AND C1 preload shot pose"),
-            listOf("5", "C2 Target", "GARDEN, 2x Alliance Flowers, NONE", "Balls to collect in Cycle 2 (NONE hides C3 & C4)"),
-            listOf("6+", "C2 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C2 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
-            listOf("8*", "C3 Target", "NONE, GARDEN, 2x Alliance Flowers", "Cycle 3 pickup (shown automatically when C2 != NONE)"),
-            listOf("9*", "C3 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C3 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
-            listOf("12**", "C4 Target", "NONE, GARDEN, 2x Alliance Flowers", "4th scoring cycle! Shown automatically when C2 & C3 != NONE"),
-            listOf("13**", "C4 Route / Side / Shoot", "Route (if PER_CYCLE), Side, Shoot Pos", "C4 return side & pocket (Route hidden unless Path Mode = PER_CYCLE)"),
-            listOf("Last-2", "AprilTag Mode", "REROUTE, WAIT_IN_PLACE, OFF", "REROUTE = cross-field recovery; WAIT_IN_PLACE = hold for tag (<=26.5s park); OFF = blind"),
-            listOf("Last-1", "End Game Park", "BOTTOM_HALF, TOP_HALF, NONE", "Selects outer corner of 12\"×24\" park away from partner robot"),
-            listOf("Last", "End Game Route", "CORRIDOR, CENTER (if PER_CYCLE)", "Park transit lane when Path Mode = PER_CYCLE")
+            listOf("Q0*", "Alliance", "RED, BLUE (Unlocked only)", "Shown in header when locked; mirrors Garden/Park sides, flowers & park half"),
+            listOf("Q1", "Strategy", "4-CYCLE, 3-CYCLE, 2-CYCLE, 1-CYCLE, CUSTOM", "One-click cycle count (4–16 Pollen); auto-detects CUSTOM on Advanced edits"),
+            listOf("Q2", "Priority", "GARDEN FIRST, FLOWERS FIRST", "Orders Garden vs. Flowers first (FLOWERS FIRST leaves Garden open in 2/3-cycle)"),
+            listOf("Q3", "Start Side", "GARDEN SIDE, PARK SIDE", "Alliance-relative wall (RED: Garden=Audience; BLUE: Garden=Far Wall)"),
+            listOf("Q4", "Start Delay", "0s .. 15s (1s steps)", "Wait on starting wall before C1 move to clear partner robot"),
+            listOf("Q5", "End Game Park", "PARK WALL HALF, CENTER HALF, NONE", "Alliance-relative half-tile (PARK WALL = outer corner; CENTER = inner half)"),
+            listOf("Q6", "AprilTag Mode", "REROUTE, WAIT_IN_PLACE, OFF", "REROUTE = cross-field recovery; WAIT_IN_PLACE = hold; OFF = blind after 1s"),
+            listOf("ADV", "Path Mode & C1 Pos", "FASTEST / FORCE_* / PER_CYCLE; ANGLED / STRAIGHT", "Global routing mode & C1 preload shot pocket (Advanced view via Y)"),
+            listOf("ADV", "C2–C4 Target", "NONE, GARDEN, GARDEN FLOWER, PARK FLOWER", "Progressive per-cycle pickups (hides unused Shoot Side/Pos when NONE)"),
+            listOf("ADV", "C2–C4 Start Cond", "NONE, TIME_DELAY, APRIL_TAG_MOVED", "Hold between cycles for delay or Hive movement (+ optional Max Tag Wait)"),
+            listOf("ADV", "C2–C4 Side / Pos", "GARDEN SIDE, PARK SIDE; ANGLED, STRAIGHT", "Per-cycle return side, shoot pocket & PER_CYCLE corridor/center route")
         )
         y = drawTable(
             g = g,
             x = MARGIN,
             y = y,
             colWidths = intArrayOf(92, 225, 395, 682),
-            headers = listOf("Idx", "Menu Label", "Available Values", "Function & Match Guidance"),
+            headers = listOf("Mode", "Menu Label", "Available Values", "Function & Match Guidance"),
             rows = menuRows,
-            rowHeight = 40,
+            rowHeight = 44,
             bodyFontSize = 15,
             monoCols = setOf(0, 1, 2),
             rowTint = { idx, _ ->
                 when (idx) {
-                    in 4..7 -> Rgb(240, 249, 255)
-                    in 8..11 -> Rgb(245, 243, 255)
-                    in 12..15 -> Rgb(236, 253, 245)
+                    in 1..6 -> Rgb(240, 249, 255)
+                    in 7..10 -> Rgb(245, 243, 255)
                     else -> null
                 }
             }
@@ -757,20 +755,20 @@ object AutoManualPdfGenerator {
         val rightW = fullW - leftW - 24
 
         drawCard(g, MARGIN, y, leftW, bottomH, bg = C_NAVY)
-        g.drawString("DRIVER STATION TELEMETRY PREVIEW (INIT)", MARGIN + 22, y + 32, fontMono(true, 17), Rgb(56, 189, 248))
+        g.drawString("DRIVER STATION TELEMETRY PREVIEW (QUICK INIT)", MARGIN + 22, y + 32, fontMono(true, 17), Rgb(56, 189, 248))
         val dsLines = listOf(
-            "=== CYCLE AUTO CONFIGURATION ===" to Rgb(248, 250, 252),
-            "D-Pad Up/Down to Select, L/R to Change" to Rgb(148, 163, 184),
-            "   Alliance: RED (LOCKED)" to Rgb(248, 113, 113),
-            "   Start Side: AUDIENCE" to Rgb(226, 232, 240),
-            "   C1 Start Delay: 0s" to Rgb(226, 232, 240),
-            "   C1 Shoot Pos: ANGLED" to Rgb(226, 232, 240),
-            "   C2 Target: GARDEN  |  C3: RED_GARDEN_SIDE" to Rgb(196, 181, 253),
-            " > C4 Target: RED_PARK_SIDE <" to Rgb(74, 222, 128),
-            "   AprilTag Mode: REROUTE  |  Park: TOP_HALF" to Rgb(226, 232, 240),
+            "=== RED AUTO [QUICK] (Y: Advanced) ===" to Rgb(248, 250, 252),
+            "D-Pad Up/Down: Select | L/R: Change" to Rgb(148, 163, 184),
+            " > Strategy: 4-CYCLE <" to Rgb(74, 222, 128),
+            "   Priority: GARDEN FIRST" to Rgb(196, 181, 253),
+            "   Start Side: GARDEN SIDE" to Rgb(226, 232, 240),
+            "   Start Delay: 0s" to Rgb(226, 232, 240),
+            "   End Game Park: PARK WALL HALF" to Rgb(226, 232, 240),
+            "   AprilTag Mode: REROUTE" to Rgb(226, 232, 240),
             "--------------------------------" to Rgb(100, 116, 139),
-            "Auto-Preselecting: BioBuzz Teleop - RED ALLIANCE" to Rgb(250, 204, 21),
-            "Start Position: Tile 2, X=24\" Seam (32.75, 8.5, 90°)" to Rgb(56, 189, 248),
+            "Plan: C1 -> Garden -> Garden Flw -> Park Flw -> Park WALL" to Rgb(250, 204, 21),
+            "Start: GARDEN SIDE | Tile 2, X=24\" Seam (Audience Wall)" to Rgb(56, 189, 248),
+            "Next TeleOp: BioBuzz Teleop - RED ALLIANCE (Auto-Init)" to Rgb(248, 113, 113),
             "Limelight: Tag #31 | Dist: 62.5\"" to Rgb(74, 222, 128)
         )
         var dy = y + 60
@@ -782,11 +780,11 @@ object AutoManualPdfGenerator {
 
         val rx = MARGIN + leftW + 24
         drawCard(g, rx, y, rightW, bottomH, accent = C_TEAL)
-        g.drawString("Alliance Flower Lock & JSON Config Import", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
+        g.drawString("Alliance-Relative Naming & JSON Config Import", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val notes = listOf(
-            "• Alliance-Only Flower Filtering: RED only cycles NONE -> GARDEN -> RED_PARK_SIDE (Flower 1 Top) -> RED_GARDEN_SIDE (Flower 4 Left). BLUE only cycles NONE -> GARDEN -> BLUE_GARDEN_SIDE (Flower 2 Right) -> BLUE_PARK_SIDE (Flower 3 Bottom).",
-            "• Symmetric Auto-Remap: Switching RED <-> BLUE automatically maps GARDEN_SIDE <-> GARDEN_SIDE and PARK_SIDE <-> PARK_SIDE across C2, C3, and C4 so you never accidentally scoop an opponent flower.",
-            "• Web Inspector One-Click Config: Design & simulate any 1–4 cycle route in doc/auto_inspector.html, click Export auto_config.json, and push to /sdcard/FIRST/auto_config.json — AutoConfigManager imports it into SharedPreferences on next INIT."
+            "• Zero RED/BLUE Mental Flip: GARDEN SIDE, PARK SIDE, PARK WALL HALF, and CENTER HALF work identically on both alliances (RED Garden = Audience Wall, RED Park = Far Wall; BLUE Garden = Far Wall, BLUE Park = Audience Wall).",
+            "• Priority Toggle: Switching GARDEN FIRST <-> FLOWERS FIRST in 2- or 3-Cycle mode lets you immediately leave the corner Garden untouched for an alliance partner while keeping your Delay and Park half intact.",
+            "• Web Inspector One-Click Config: Design & simulate any 1–4 cycle route (including APRIL_TAG_MOVED + Max Tag Wait) in doc/auto_inspector.html, export auto_config.json, and push to /sdcard/FIRST/auto_config.json."
         )
         var ny = y + 70
         for (n in notes) {

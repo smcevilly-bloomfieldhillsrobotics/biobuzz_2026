@@ -284,9 +284,27 @@ object AprilTagAimOptimizer {
     }
 
     /**
-     * Bridges Limelight's 25–60 FPS AprilTag updates with the goBILDA Pinpoint IMU heading so
-     * TeleOp auto-aim tracks continuously at full control-loop rate with latency compensation
-     * and smooth gyro velocity damping (zero stale-frame D-term spikes).
+     * Computes the angular rate of change (deg/sec, CCW positive) of the bearing from the robot to
+     * a stationary target at [targetHeadingDeg] and horizontal distance [targetDistanceInches]
+     * while the robot translates at Pinpoint world velocity ([odomVelXInPerSec], [odomVelYInPerSec]).
+     */
+    @JvmStatic
+    fun computeTargetBearingRateDegPerSec(
+        targetHeadingDeg: Double,
+        odomVelXInPerSec: Double,
+        odomVelYInPerSec: Double,
+        targetDistanceInches: Double?
+    ): Double {
+        val dist = (targetDistanceInches ?: 60.0).coerceAtLeast(18.0)
+        val thetaRad = Math.toRadians(targetHeadingDeg)
+        val vRightOfTarget = odomVelXInPerSec * sin(thetaRad) - odomVelYInPerSec * cos(thetaRad)
+        return Math.toDegrees(vRightOfTarget / dist)
+    }
+
+    /**
+     * Bridges Limelight's 25–60 FPS AprilTag updates with the goBILDA Pinpoint IMU heading and
+     * translational velocity so TeleOp auto-aim tracks continuously at full control-loop rate with
+     * latency compensation, shoot-on-the-move strafe lead, and smooth gyro velocity damping.
      */
     class GyroFusedAimTracker(
         private val holdWindowMs: Long = 220L,
@@ -295,15 +313,22 @@ object AprilTagAimOptimizer {
         private var targetHeadingDeg: Double? = null
         private var lastVisionTimestampMs: Double = Double.NaN
         private var lastUpdateClockMs: Long = 0L
+        private var lastLoopClockMs: Long = 0L
+
+        var latestTargetBearingVelDegPerSec: Double = 0.0
+            private set
 
         fun reset() {
             targetHeadingDeg = null
             lastVisionTimestampMs = Double.NaN
             lastUpdateClockMs = 0L
+            lastLoopClockMs = 0L
+            latestTargetBearingVelDegPerSec = 0.0
         }
 
         /**
-         * Updates the tracked target heading whenever a fresh Limelight frame arrives, and returns
+         * Updates the tracked target heading whenever a fresh Limelight frame arrives (and advances
+         * target bearing continuously from lateral strafe velocity between camera frames), returning
          * the live signed aiming error in degrees (positive = target is to the RIGHT of desired aim,
          * matching Limelight `tx - aimOffset`), or `null` if no valid target is within [holdWindowMs].
          */
@@ -315,8 +340,20 @@ object AprilTagAimOptimizer {
             visionValid: Boolean,
             aimOffsetDeg: Double,
             visionTimestampMs: Double? = null,
-            visionLatencySec: Double = 0.0
+            visionLatencySec: Double = 0.0,
+            odomVelXInPerSec: Double = 0.0,
+            odomVelYInPerSec: Double = 0.0,
+            targetDistanceInches: Double? = null,
+            enableStrafeLead: Boolean = true
         ): Double? {
+            val dtSec = if (lastLoopClockMs > 0L && nowMs > lastLoopClockMs) {
+                ((nowMs - lastLoopClockMs) / 1000.0).coerceIn(0.0, 0.080)
+            } else {
+                0.0
+            }
+            lastLoopClockMs = nowMs
+
+            var anchoredThisStep = false
             if (visionValid && visionTxDeg != null) {
                 val isNewFrame = visionTimestampMs == null ||
                     lastVisionTimestampMs.isNaN() ||
@@ -327,23 +364,51 @@ object AprilTagAimOptimizer {
                     // Estimate robot heading at the exact moment the camera frame was captured
                     val headingAtCapture = odomHeadingDeg - odomHeadingVelDegPerSec * clampedLatency
                     val visionErrorDeg = visionTxDeg - aimOffsetDeg
-                    targetHeadingDeg = wrapDegrees(headingAtCapture - visionErrorDeg)
+                    val rawTargetHeading = wrapDegrees(headingAtCapture - visionErrorDeg)
+                    val bearingRate = if (enableStrafeLead) {
+                        computeTargetBearingRateDegPerSec(
+                            targetHeadingDeg = rawTargetHeading,
+                            odomVelXInPerSec = odomVelXInPerSec,
+                            odomVelYInPerSec = odomVelYInPerSec,
+                            targetDistanceInches = targetDistanceInches
+                        )
+                    } else 0.0
+                    // Advance bearing across camera capture + targeting latency for moving shots
+                    targetHeadingDeg = wrapDegrees(rawTargetHeading + bearingRate * clampedLatency)
+                    latestTargetBearingVelDegPerSec = bearingRate
                     if (visionTimestampMs != null) {
                         lastVisionTimestampMs = visionTimestampMs
                     }
                     lastUpdateClockMs = nowMs
-                } else if ((nowMs - lastUpdateClockMs) in 0L..holdWindowMs) {
-                    // Same Limelight frame repeated across fast loop iterations: keep tracking via gyro!
+                    anchoredThisStep = true
                 }
             }
 
-            val lockedTarget = targetHeadingDeg ?: return null
+            val currentTarget = targetHeadingDeg ?: run {
+                latestTargetBearingVelDegPerSec = 0.0
+                return null
+            }
             if ((nowMs - lastUpdateClockMs) !in 0L..holdWindowMs) {
                 targetHeadingDeg = null
+                latestTargetBearingVelDegPerSec = 0.0
                 return null
             }
 
-            return wrapDegrees(odomHeadingDeg - lockedTarget)
+            val propagatedTarget = if (!anchoredThisStep && enableStrafeLead) {
+                val bearingRate = computeTargetBearingRateDegPerSec(
+                    targetHeadingDeg = currentTarget,
+                    odomVelXInPerSec = odomVelXInPerSec,
+                    odomVelYInPerSec = odomVelYInPerSec,
+                    targetDistanceInches = targetDistanceInches
+                )
+                latestTargetBearingVelDegPerSec = bearingRate
+                wrapDegrees(currentTarget + bearingRate * dtSec).also { targetHeadingDeg = it }
+            } else {
+                if (!enableStrafeLead) latestTargetBearingVelDegPerSec = 0.0
+                currentTarget
+            }
+
+            return wrapDegrees(odomHeadingDeg - propagatedTarget)
         }
     }
 }

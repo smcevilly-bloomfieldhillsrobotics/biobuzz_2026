@@ -45,7 +45,41 @@ enum class StartSide {
 enum class ShootPos { STRAIGHT, ANGLED }
 enum class TraverseRoute { CORRIDOR, CENTER }
 enum class PathMode { FASTEST, FORCE_CENTER, FORCE_CORRIDOR, PER_CYCLE }
-enum class ParkTarget { NONE, BOTTOM_HALF, TOP_HALF }
+enum class ParkTarget {
+    NONE,
+    BOTTOM_HALF,
+    TOP_HALF;
+
+    fun isParkWallHalfFor(alliance: AllianceColor): Boolean =
+        (alliance == AllianceColor.RED && this == TOP_HALF) ||
+            (alliance == AllianceColor.BLUE && this == BOTTOM_HALF)
+
+    fun toFieldParkName(alliance: AllianceColor): String = when (this) {
+        NONE -> "NONE"
+        else -> if (isParkWallHalfFor(alliance)) "PARK WALL HALF" else "CENTER HALF"
+    }
+
+    fun toShortPlanLabel(alliance: AllianceColor): String = when (this) {
+        NONE -> "No Park"
+        else -> if (isParkWallHalfFor(alliance)) "Park WALL" else "Park CNTR"
+    }
+
+    fun mirrorAcrossAlliances(): ParkTarget = when (this) {
+        NONE -> NONE
+        TOP_HALF -> BOTTOM_HALF
+        BOTTOM_HALF -> TOP_HALF
+    }
+
+    companion object {
+        @JvmStatic
+        fun parkWallHalfFor(alliance: AllianceColor): ParkTarget =
+            if (alliance == AllianceColor.RED) TOP_HALF else BOTTOM_HALF
+
+        @JvmStatic
+        fun centerHalfFor(alliance: AllianceColor): ParkTarget =
+            if (alliance == AllianceColor.RED) BOTTOM_HALF else TOP_HALF
+    }
+}
 enum class AprilTagMode { REROUTE, WAIT_IN_PLACE, OFF }
 enum class CycleWaitCondition { NONE, TIME_DELAY, APRIL_TAG_MOVED }
 enum class PickupTarget {
@@ -117,7 +151,8 @@ data class CycleConfig(
     var requireTag: Boolean = false,
     var maxTagWaitMs: Long = 1000L,
     var waitCondition: CycleWaitCondition = CycleWaitCondition.NONE,
-    var waitDelaySec: Double = 1.0
+    var waitDelaySec: Double = 1.0,
+    var maxMoveWaitSec: Double = 0.0
 )
 
 data class AutoConfig(
@@ -158,6 +193,7 @@ data class AutoConfig(
         cycle2.side = cycle2.side.opposite()
         cycle3.side = cycle3.side.opposite()
         cycle4.side = cycle4.side.opposite()
+        parkTarget = parkTarget.mirrorAcrossAlliances()
         alliance = newAlliance
         sanitizeForAlliance()
         return true
@@ -188,6 +224,10 @@ data class AutoConfig(
 open class UniversalAutoOpMode @JvmOverloads constructor(
     private val lockedAlliance: AllianceColor? = null
 ) : NextOpMode() {
+
+    companion object {
+        @JvmField var ENABLE_AUTO_VISION_HEADING_TRIM = true
+    }
 
     private val config = AutoConfigManager.loadConfig().apply {
         if (lockedAlliance != null) {
@@ -437,6 +477,17 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid && tag.distanceInches > 0.0) tag.distanceInches else null
+            }
+
+            override fun getAllianceAimErrorDegrees(): Double? {
+                if (!ENABLE_AUTO_VISION_HEADING_TRIM) return null
+                aimingSubsystem.refresh()
+                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                return if (tag != null && tag.isValid) {
+                    tag.txDegrees - DriverControls.STATIC_AIM_OFFSET_DEGREES
+                } else {
+                    null
+                }
             }
 
             override fun setIntakeForward() {

@@ -237,4 +237,105 @@ class AprilTagAimOptimizerTest {
         )
         assertTrue("Error across ±180° wrap should shrink to +2.0°", abs(wrapAfterTurn!! - 2.0) < 0.01)
     }
+
+    @Test
+    fun strafeLeadCompensationAdvancesTargetBearingWhileMovingBetweenFrames() {
+        val tracker = AprilTagAimOptimizer.GyroFusedAimTracker(holdWindowMs = 220L, maxLatencyCompSec = 0.080)
+
+        // Facing North (90°), target straight ahead at 60" (tx = 0°), strafing RIGHT (+X = +40 in/s):
+        // Expected CCW bearing rate = deg(+40 * sin(90°) / 60) = +38.197 deg/s.
+        val expectedBearingRate = Math.toDegrees(40.0 / 60.0)
+        assertEquals(
+            expectedBearingRate,
+            AprilTagAimOptimizer.computeTargetBearingRateDegPerSec(
+                targetHeadingDeg = 90.0,
+                odomVelXInPerSec = 40.0,
+                odomVelYInPerSec = 0.0,
+                targetDistanceInches = 60.0
+            ),
+            0.01
+        )
+
+        // Frame 0 with 40ms latency while strafing right at +40 in/s with heading held at 90°:
+        // Target bearing moved CCW by +38.197 * 0.04 = +1.53° during camera latency -> target = 91.53°
+        // -> liveError = 90.0 - 91.53 = -1.53° (target is now to the LEFT, commanding CCW turn!)
+        val err0 = tracker.update(
+            nowMs = 1000L,
+            odomHeadingDeg = 90.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = 0.0,
+            visionValid = true,
+            aimOffsetDeg = 0.0,
+            visionTimestampMs = 100.0,
+            visionLatencySec = 0.040,
+            odomVelXInPerSec = 40.0,
+            odomVelYInPerSec = 0.0,
+            targetDistanceInches = 60.0,
+            enableStrafeLead = true
+        )
+        assertEquals(-expectedBearingRate * 0.040, err0!!, 0.05)
+        assertEquals(expectedBearingRate, tracker.latestTargetBearingVelDegPerSec, 0.1)
+
+        // 50ms later during vision gap (robot still at 90°, strafing right at +40 in/s):
+        // Target bearing advances another +38.2 * 0.05 = +1.91° -> total error ≈ -3.44°!
+        val err50 = tracker.update(
+            nowMs = 1050L,
+            odomHeadingDeg = 90.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = 0.0,
+            odomVelXInPerSec = 40.0,
+            odomVelYInPerSec = 0.0,
+            targetDistanceInches = 60.0,
+            enableStrafeLead = true
+        )
+        assertEquals(-expectedBearingRate * 0.090, err50!!, 0.10)
+    }
+
+    @Test
+    fun baselineMergerAndFloorHeightThresholdRejectSingleFrameDropoutAndSingleTagPitchNoise() {
+        val dropFrame0 = LimelightAimingSubsystem.AllianceTagSnapshot(
+            hasUprightElevatedTag = false,
+            hasAnyRawAllianceTag = false
+        )
+        val goodTag = LimelightAimingSubsystem.SingleTagPoseSample(
+            id = 31,
+            isUprightElevated = true,
+            floorHeightInches = 48.5,
+            tyDegrees = 4.0,
+            pitchDegrees = 25.0,
+            rollDegrees = 0.0
+        )
+        val goodSnap = LimelightAimingSubsystem.AllianceTagSnapshot(
+            hasUprightElevatedTag = true,
+            hasAnyRawAllianceTag = true,
+            floorHeightInches = 48.5,
+            tyDegrees = 4.0,
+            pitchDegrees = 25.0,
+            rollDegrees = 0.0,
+            tagsById = mapOf(31 to goodTag)
+        )
+
+        // Frame 0 dropped out, frames 1..3 saw the upright tag -> merged baseline must be upright!
+        val merged = LimelightAimingSubsystem.AllianceTagSnapshot.mergeBaseline(
+            listOf(dropFrame0, goodSnap, goodSnap, goodSnap)
+        )
+        assertTrue(merged.hasUprightElevatedTag)
+        assertFalse("Normal frame must not appear 'moved' from merged baseline", goodSnap.hasMovedFrom(merged))
+
+        // Single-tag 7.0° pitch wobble (below 9.0° single-tag threshold) must NOT false-trigger
+        val slightSingleTagPitchNoise = goodSnap.copy(
+            pitchDegrees = 32.0,
+            tagsById = mapOf(31 to goodTag.copy(pitchDegrees = 32.0))
+        )
+        assertFalse("7° single-tag PnP pitch wobble must not false-trigger", slightSingleTagPitchNoise.hasMovedFrom(merged))
+
+        // True 3.0" floor height drop (>= 2.5") MUST trigger movement
+        val realFloorDrop = goodSnap.copy(
+            floorHeightInches = 45.2,
+            tagsById = mapOf(31 to goodTag.copy(floorHeightInches = 45.2))
+        )
+        assertTrue("3.3\" floor-height shift must trigger movement", realFloorDrop.hasMovedFrom(merged))
+    }
 }

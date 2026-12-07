@@ -48,6 +48,12 @@ interface AutoExecutionHooks {
         )
     }
     fun getAllianceTagDistanceInches(): Double?
+    /**
+     * Optional signed AprilTag aiming error in degrees (`tx - aimOffset`, positive = target right).
+     * When non-null during [LaunchRoutineCommand], gently trims in-place chassis heading (`|turn| <= 0.22`)
+     * to cancel 1°–4° odometry heading drift accumulated after Garden/Flower wall seating.
+     */
+    fun getAllianceAimErrorDegrees(): Double? = null
     fun getBaseTargetVelocity(): Double = IntakeLauncherSubsystem.TARGET_VELOCITY
     fun getMeasuredFlywheelVelocity(): Double? = null
 
@@ -92,6 +98,7 @@ object UniversalAutoProgram {
     const val FLOWER_STALL_EARLY_DWELL_MS = 200L
     const val MIN_SPINUP_MS = 250L
     const val TAG_WAIT_INTAKE_SETTLE_MS = 1_200L
+    const val TAG_BASELINE_SETTLE_MS = 80L
     const val TAG_MOVE_CONFIRM_MS = 160L
     const val PRELOAD_LAUNCH_FEED_MS = 750L
     const val LAUNCH_FEED_MS = 1_000L
@@ -207,6 +214,14 @@ object UniversalAutoProgram {
                     clockMs = clock,
                     measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.launcherMotor?.velocity ?: 0.0) },
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
+                    aimErrorSupplier = { hooks.getAllianceAimErrorDegrees() },
+                    onAimTurnPower = { turn ->
+                        if (kotlin.math.abs(turn) > 1e-4) {
+                            hooks.applyWallSeatDrive(0.0, 0.0, turn)
+                        } else {
+                            hooks.clearWallSeatDrive()
+                        }
+                    },
                     onStart = { hooks.setStep("$labelPrefix: Spinning up & checking AprilTag...", AutoActivityKind.AIM_AND_SHOOT) }
                 )
             }
@@ -358,8 +373,15 @@ object UniversalAutoProgram {
                     }
                 }
                 CycleWaitCondition.APRIL_TAG_MOVED -> {
+                    val maxWaitMs = if (cycleConfig.maxMoveWaitSec > 0.0) {
+                        (cycleConfig.maxMoveWaitSec * 1000.0).roundToLong().coerceAtLeast(100L)
+                    } else {
+                        Long.MAX_VALUE
+                    }
                     object : NextCommand {
                         private var waitStartMs = 0L
+                        private val baselineSamples = mutableListOf<LimelightAimingSubsystem.AllianceTagSnapshot>()
+                        private var baselineLocked = false
                         private var baseline = LimelightAimingSubsystem.AllianceTagSnapshot(
                             hasUprightElevatedTag = false,
                             hasAnyRawAllianceTag = false
@@ -372,13 +394,20 @@ object UniversalAutoProgram {
                             waitStartMs = clock()
                             hooks.stopFlywheelsAndServos()
                             hooks.setIntakeStopped()
-                            baseline = hooks.getAllianceTagSnapshot()
+                            baselineSamples.clear()
+                            val firstSnap = hooks.getAllianceTagSnapshot()
+                            baselineSamples.add(firstSnap)
+                            baseline = firstSnap
+                            baselineLocked = false
                             movedSinceMs = null
                             confirmedMoved = false
                             lastStatusBucket = -1L
                             val baseDesc = if (baseline.hasUprightElevatedTag) "UP" else "DOWN"
+                            val timeoutSuffix = if (maxWaitMs < Long.MAX_VALUE) {
+                                String.format(Locale.US, " (max %.1fs)", cycleConfig.maxMoveWaitSec)
+                            } else ""
                             hooks.setStep(
-                                "C$cycleNum: Waiting for AprilTag / Hive movement from $baseDesc before starting cycle...",
+                                "C$cycleNum: Waiting for AprilTag / Hive movement from $baseDesc$timeoutSuffix before starting cycle...",
                                 AutoActivityKind.CYCLE_WAIT
                             )
                         }
@@ -387,7 +416,31 @@ object UniversalAutoProgram {
                             if (confirmedMoved) return
                             val now = clock()
                             val elapsed = now - waitStartMs
+
+                            if (maxWaitMs < Long.MAX_VALUE && elapsed >= maxWaitMs) {
+                                confirmedMoved = true
+                                hooks.setStep(
+                                    String.format(
+                                        Locale.US,
+                                        "C%d: Max AprilTag wait (%.1fs) reached! Starting cycle...",
+                                        cycleNum,
+                                        cycleConfig.maxMoveWaitSec
+                                    ),
+                                    AutoActivityKind.CYCLE_WAIT
+                                )
+                                return
+                            }
+
                             val current = hooks.getAllianceTagSnapshot()
+
+                            if (!baselineLocked) {
+                                baselineSamples.add(current)
+                                baseline = LimelightAimingSubsystem.AllianceTagSnapshot.mergeBaseline(baselineSamples)
+                                if (elapsed >= TAG_BASELINE_SETTLE_MS) {
+                                    baselineLocked = true
+                                }
+                                return
+                            }
 
                             if (current.hasMovedFrom(baseline)) {
                                 if (movedSinceMs == null) {
@@ -406,13 +459,17 @@ object UniversalAutoProgram {
                                 if (elapsed >= 500L && bucket != lastStatusBucket) {
                                     lastStatusBucket = bucket
                                     val baseDesc = if (baseline.hasUprightElevatedTag) "UP" else "DOWN"
+                                    val timeoutInfo = if (maxWaitMs < Long.MAX_VALUE) {
+                                        String.format(Locale.US, " / %.1fs max", cycleConfig.maxMoveWaitSec)
+                                    } else ""
                                     hooks.setStep(
                                         String.format(
                                             Locale.US,
-                                            "C%d: Waiting in place for AprilTag movement from %s (%.1fs)...",
+                                            "C%d: Waiting in place for AprilTag movement from %s (%.1fs%s)...",
                                             cycleNum,
                                             baseDesc,
-                                            elapsed / 1000.0
+                                            elapsed / 1000.0,
+                                            timeoutInfo
                                         ),
                                         AutoActivityKind.CYCLE_WAIT
                                     )

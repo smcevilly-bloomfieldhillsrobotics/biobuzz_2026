@@ -53,6 +53,10 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         private set
     var posY = 0.0
         private set
+    var velXInchesPerSec = 0.0
+        private set
+    var velYInchesPerSec = 0.0
+        private set
     var heading = 0.0
         private set
     var headingVelocityDegPerSec = 0.0
@@ -74,6 +78,8 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         val pose = pinpoint.position
         posX = pose.getX(DistanceUnit.INCH)
         posY = pose.getY(DistanceUnit.INCH)
+        velXInchesPerSec = pinpoint.getVelX(DistanceUnit.INCH)
+        velYInchesPerSec = pinpoint.getVelY(DistanceUnit.INCH)
         heading = pose.getHeading(AngleUnit.DEGREES)
         headingVelocityDegPerSec = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES)
     }
@@ -85,6 +91,8 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
     fun syncFromPose(xInches: Double, yInches: Double, headingRad: Double) {
         posX = xInches
         posY = yInches
+        velXInchesPerSec = 0.0
+        velYInchesPerSec = 0.0
         heading = Math.toDegrees(headingRad)
         headingVelocityDegPerSec = 0.0
     }
@@ -121,6 +129,8 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         val pose = pinpoint.position
         posX = pose.getX(DistanceUnit.INCH)
         posY = pose.getY(DistanceUnit.INCH)
+        velXInchesPerSec = pinpoint.getVelX(DistanceUnit.INCH)
+        velYInchesPerSec = pinpoint.getVelY(DistanceUnit.INCH)
         heading = pose.getHeading(AngleUnit.DEGREES)
         headingVelocityDegPerSec = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES)
 

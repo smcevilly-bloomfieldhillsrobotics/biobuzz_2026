@@ -372,6 +372,10 @@
       <input type="number" id="cfgC2WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
     </div>
     <div class="form-group">
+      <label>C2 Max Tag Wait (s, 0=Off)</label>
+      <input type="number" id="cfgC2MaxMoveWait" min="0" max="20" step="0.5" value="0.0" />
+    </div>
+    <div class="form-group">
       <label>C2 Route</label>
       <select id="cfgC2Route">
         <option value="CORRIDOR">CORRIDOR (Outer X=26.5/117.5)</option>
@@ -418,6 +422,10 @@
       <input type="number" id="cfgC3WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
     </div>
     <div class="form-group">
+      <label>C3 Max Tag Wait (s, 0=Off)</label>
+      <input type="number" id="cfgC3MaxMoveWait" min="0" max="20" step="0.5" value="0.0" />
+    </div>
+    <div class="form-group">
       <label>C3 Route</label>
       <select id="cfgC3Route">
         <option value="CENTER" selected>CENTER Tunnel (X=72.0)</option>
@@ -462,6 +470,10 @@
     <div class="form-group">
       <label>C4 Wait Delay (s)</label>
       <input type="number" id="cfgC4WaitDelay" min="0.5" max="15" step="0.5" value="1.0" />
+    </div>
+    <div class="form-group">
+      <label>C4 Max Tag Wait (s, 0=Off)</label>
+      <input type="number" id="cfgC4MaxMoveWait" min="0" max="20" step="0.5" value="0.0" />
     </div>
     <div class="form-group">
       <label>C4 Route</label>
@@ -1297,6 +1309,34 @@ function syncTargetOptionsForAlliance() {
       sel.value = coerced;
     }
   });
+
+  // Dynamically display alliance-relative GARDEN SIDE / PARK SIDE and PARK WALL HALF / CENTER HALF labels
+  const isBlue = alliance === "BLUE";
+  ["cfgStartSide", "cfgC2Side", "cfgC3Side", "cfgC4Side"].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const isStart = selId === "cfgStartSide";
+    Array.from(sel.options).forEach(opt => {
+      if (opt.value === "AUDIENCE") {
+        const rel = isBlue ? "PARK SIDE" : "GARDEN SIDE";
+        opt.textContent = isStart ? `${rel} (Audience Y=8.5")` : `${rel} (Audience)`;
+      } else if (opt.value === "FAR_SIDE") {
+        const rel = isBlue ? "GARDEN SIDE" : "PARK SIDE";
+        opt.textContent = isStart ? `${rel} (Far Wall Y=135.5")` : `${rel} (Far Wall)`;
+      }
+    });
+  });
+
+  const parkSel = document.getElementById("cfgParkTarget");
+  if (parkSel) {
+    Array.from(parkSel.options).forEach(opt => {
+      if (opt.value === "TOP_HALF") {
+        opt.textContent = isBlue ? "CENTER HALF (Top Half)" : "PARK WALL HALF (Top Half)";
+      } else if (opt.value === "BOTTOM_HALF") {
+        opt.textContent = isBlue ? "PARK WALL HALF (Bottom Half)" : "CENTER HALF (Bottom Half)";
+      }
+    });
+  }
 }
 
 // --- Closed-Loop Simulation Engine (50Hz Mecanum + Flywheel + Command Runner) ---
@@ -1650,6 +1690,8 @@ function simulateAuto(rawCfg, tagScenario) {
       };
     }
     if (cond === "APRIL_TAG_MOVED") {
+      const maxWaitSec = Math.max(0, Number(cc.maxMoveWaitSec ?? 0));
+      const maxWaitMs = maxWaitSec > 0 ? Math.max(100, Math.round(maxWaitSec * 1000)) : Infinity;
       let t0 = 0, baseSnap = null, movedSince = null, confirmed = false, lastB = -1;
       return {
         start() {
@@ -1657,12 +1699,23 @@ function simulateAuto(rawCfg, tagScenario) {
           targetFw = 0; servosOpen = false; intakeOn = false;
           baseSnap = getTagSnapshot();
           movedSince = null; confirmed = false; lastB = -1;
-          setStep(`C${num}: Waiting for AprilTag / Hive movement from ${baseSnap.hasUpright ? "UP" : "DOWN"} before starting cycle...`, "CYCLE_WAIT");
+          const maxSuffix = maxWaitMs < Infinity ? ` (max ${maxWaitSec.toFixed(1)}s)` : "";
+          setStep(`C${num}: Waiting for AprilTag / Hive movement from ${baseSnap.hasUpright ? "UP" : "DOWN"}${maxSuffix} before starting cycle...`, "CYCLE_WAIT");
         },
         execute() {
           if (confirmed) return;
           const el = nowMs - t0;
+          if (maxWaitMs < Infinity && el >= maxWaitMs) {
+            confirmed = true;
+            activeCycleWaitStartMs = null;
+            setStep(`C${num}: Max AprilTag wait (${maxWaitSec.toFixed(1)}s) reached! Starting cycle...`, "CYCLE_WAIT");
+            return;
+          }
           const cur = getTagSnapshot();
+          if (el < 80) {
+            baseSnap = cur;
+            return;
+          }
           if (snapshotMovedFrom(cur, baseSnap)) {
             if (movedSince === null) movedSince = nowMs;
             if (nowMs - movedSince >= 160) {
@@ -1676,7 +1729,8 @@ function simulateAuto(rawCfg, tagScenario) {
             const b = Math.floor(el / 500);
             if (el >= 500 && b !== lastB) {
               lastB = b;
-              setStep(`C${num}: Waiting in place for AprilTag movement from ${baseSnap.hasUpright ? "UP" : "DOWN"} (${(el / 1000).toFixed(1)}s)...`, "CYCLE_WAIT");
+              const maxInfo = maxWaitMs < Infinity ? ` / ${maxWaitSec.toFixed(1)}s max` : "";
+              setStep(`C${num}: Waiting in place for AprilTag movement from ${baseSnap.hasUpright ? "UP" : "DOWN"} (${(el / 1000).toFixed(1)}s${maxInfo})...`, "CYCLE_WAIT");
             }
           }
         },
@@ -2108,19 +2162,25 @@ function syncRouteControlsForPathMode() {
 
 function syncWaitDelayControls() {
   [
-    ["cfgC2Target", "cfgC2WaitCond", "cfgC2WaitDelay"],
-    ["cfgC3Target", "cfgC3WaitCond", "cfgC3WaitDelay"],
-    ["cfgC4Target", "cfgC4WaitCond", "cfgC4WaitDelay"]
-  ].forEach(([tId, cId, dId]) => {
+    ["cfgC2Target", "cfgC2WaitCond", "cfgC2WaitDelay", "cfgC2MaxMoveWait"],
+    ["cfgC3Target", "cfgC3WaitCond", "cfgC3WaitDelay", "cfgC3MaxMoveWait"],
+    ["cfgC4Target", "cfgC4WaitCond", "cfgC4WaitDelay", "cfgC4MaxMoveWait"]
+  ].forEach(([tId, cId, dId, mId]) => {
     const activeCycle = document.getElementById(tId).value !== "NONE";
     const condEl = document.getElementById(cId);
     const delayEl = document.getElementById(dId);
+    const maxEl = document.getElementById(mId);
     if (!condEl || !delayEl) return;
     condEl.disabled = !activeCycle;
     condEl.style.opacity = activeCycle ? "1.0" : "0.45";
     const enableDelay = activeCycle && condEl.value === "TIME_DELAY";
     delayEl.disabled = !enableDelay;
     delayEl.style.opacity = enableDelay ? "1.0" : "0.45";
+    if (maxEl) {
+      const enableMax = activeCycle && condEl.value === "APRIL_TAG_MOVED";
+      maxEl.disabled = !enableMax;
+      maxEl.style.opacity = enableMax ? "1.0" : "0.45";
+    }
   });
 }
 
@@ -2137,7 +2197,8 @@ function readConfigFromUI() {
       side: document.getElementById("cfgC2Side").value,
       shootPos: document.getElementById("cfgC2Shoot").value,
       waitCondition: document.getElementById("cfgC2WaitCond").value,
-      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC2WaitDelay").value || "1.0")))
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC2WaitDelay").value || "1.0"))),
+      maxMoveWaitSec: Math.max(0.0, Math.min(20.0, parseFloat(document.getElementById("cfgC2MaxMoveWait").value || "0.0")))
     },
     cycle3: {
       target: document.getElementById("cfgC3Target").value,
@@ -2145,7 +2206,8 @@ function readConfigFromUI() {
       side: document.getElementById("cfgC3Side").value,
       shootPos: document.getElementById("cfgC3Shoot").value,
       waitCondition: document.getElementById("cfgC3WaitCond").value,
-      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC3WaitDelay").value || "1.0")))
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC3WaitDelay").value || "1.0"))),
+      maxMoveWaitSec: Math.max(0.0, Math.min(20.0, parseFloat(document.getElementById("cfgC3MaxMoveWait").value || "0.0")))
     },
     cycle4: {
       target: document.getElementById("cfgC4Target").value,
@@ -2153,7 +2215,8 @@ function readConfigFromUI() {
       side: document.getElementById("cfgC4Side").value,
       shootPos: document.getElementById("cfgC4Shoot").value,
       waitCondition: document.getElementById("cfgC4WaitCond").value,
-      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC4WaitDelay").value || "1.0")))
+      waitDelaySec: Math.max(0.5, Math.min(15.0, parseFloat(document.getElementById("cfgC4WaitDelay").value || "1.0"))),
+      maxMoveWaitSec: Math.max(0.0, Math.min(20.0, parseFloat(document.getElementById("cfgC4MaxMoveWait").value || "0.0")))
     },
     aprilTagMode: document.getElementById("cfgStrictTag").value,
     strictAprilTag: document.getElementById("cfgStrictTag").value !== "OFF",
@@ -2174,18 +2237,21 @@ function applyConfigToUI(c, scenario = "ALWAYS_VISIBLE") {
   document.getElementById("cfgC2Target").value = coerceTargetForAlliance(c.cycle2.target, c.alliance);
   document.getElementById("cfgC2WaitCond").value = c.cycle2.waitCondition || "NONE";
   document.getElementById("cfgC2WaitDelay").value = (c.cycle2.waitDelaySec || 1.0).toFixed(1);
+  document.getElementById("cfgC2MaxMoveWait").value = (c.cycle2.maxMoveWaitSec || 0.0).toFixed(1);
   document.getElementById("cfgC2Route").value = c.cycle2.route;
   document.getElementById("cfgC2Side").value = c.cycle2.side;
   document.getElementById("cfgC2Shoot").value = c.cycle2.shootPos;
   document.getElementById("cfgC3Target").value = coerceTargetForAlliance(c.cycle3.target, c.alliance);
   document.getElementById("cfgC3WaitCond").value = c.cycle3.waitCondition || "NONE";
   document.getElementById("cfgC3WaitDelay").value = (c.cycle3.waitDelaySec || 1.0).toFixed(1);
+  document.getElementById("cfgC3MaxMoveWait").value = (c.cycle3.maxMoveWaitSec || 0.0).toFixed(1);
   document.getElementById("cfgC3Route").value = c.cycle3.route;
   document.getElementById("cfgC3Side").value = c.cycle3.side;
   document.getElementById("cfgC3Shoot").value = c.cycle3.shootPos;
   document.getElementById("cfgC4Target").value = coerceTargetForAlliance(c4.target || "NONE", c.alliance);
   document.getElementById("cfgC4WaitCond").value = c4.waitCondition || "NONE";
   document.getElementById("cfgC4WaitDelay").value = (c4.waitDelaySec || 1.0).toFixed(1);
+  document.getElementById("cfgC4MaxMoveWait").value = (c4.maxMoveWaitSec || 0.0).toFixed(1);
   document.getElementById("cfgC4Route").value = c4.route || "CORRIDOR";
   document.getElementById("cfgC4Side").value = c4.side || "FAR_SIDE";
   document.getElementById("cfgC4Shoot").value = c4.shootPos || "ANGLED";
@@ -2786,18 +2852,21 @@ document.getElementById("btnExportJson").onclick = () => {
     cycle2_side: c.cycle2.side,
     cycle2_waitCondition: c.cycle2.waitCondition,
     cycle2_waitDelaySec: c.cycle2.waitDelaySec,
+    cycle2_maxMoveWaitSec: c.cycle2.maxMoveWaitSec,
     cycle3_target: c.cycle3.target,
     cycle3_route: c.cycle3.route,
     cycle3_shootPos: c.cycle3.shootPos,
     cycle3_side: c.cycle3.side,
     cycle3_waitCondition: c.cycle3.waitCondition,
     cycle3_waitDelaySec: c.cycle3.waitDelaySec,
+    cycle3_maxMoveWaitSec: c.cycle3.maxMoveWaitSec,
     cycle4_target: c.cycle4.target,
     cycle4_route: c.cycle4.route,
     cycle4_shootPos: c.cycle4.shootPos,
     cycle4_side: c.cycle4.side,
     cycle4_waitCondition: c.cycle4.waitCondition,
     cycle4_waitDelaySec: c.cycle4.waitDelaySec,
+    cycle4_maxMoveWaitSec: c.cycle4.maxMoveWaitSec,
     aprilTagMode: c.aprilTagMode,
     strictAprilTag: c.strictAprilTag,
     parkTarget: c.parkTarget,
@@ -2830,7 +2899,8 @@ document.getElementById("fileImportJson").onchange = e => {
           shootPos: obj.cycle2_shootPos || "STRAIGHT",
           side: obj.cycle2_side || "AUDIENCE",
           waitCondition: obj.cycle2_waitCondition || "NONE",
-          waitDelaySec: obj.cycle2_waitDelaySec || 1.0
+          waitDelaySec: obj.cycle2_waitDelaySec || 1.0,
+          maxMoveWaitSec: obj.cycle2_maxMoveWaitSec || 0.0
         },
         cycle3: {
           target: obj.cycle3_target || "NONE",
@@ -2838,7 +2908,8 @@ document.getElementById("fileImportJson").onchange = e => {
           shootPos: obj.cycle3_shootPos || "STRAIGHT",
           side: obj.cycle3_side || "AUDIENCE",
           waitCondition: obj.cycle3_waitCondition || "NONE",
-          waitDelaySec: obj.cycle3_waitDelaySec || 1.0
+          waitDelaySec: obj.cycle3_waitDelaySec || 1.0,
+          maxMoveWaitSec: obj.cycle3_maxMoveWaitSec || 0.0
         },
         cycle4: {
           target: obj.cycle4_target || "NONE",
@@ -2846,7 +2917,8 @@ document.getElementById("fileImportJson").onchange = e => {
           shootPos: obj.cycle4_shootPos || "ANGLED",
           side: obj.cycle4_side || "FAR_SIDE",
           waitCondition: obj.cycle4_waitCondition || "NONE",
-          waitDelaySec: obj.cycle4_waitDelaySec || 1.0
+          waitDelaySec: obj.cycle4_waitDelaySec || 1.0,
+          maxMoveWaitSec: obj.cycle4_maxMoveWaitSec || 0.0
         },
         aprilTagMode: obj.aprilTagMode || (obj.strictAprilTag === false ? "OFF" : "REROUTE"),
         strictAprilTag: (obj.aprilTagMode ? obj.aprilTagMode !== "OFF" : obj.strictAprilTag !== false),

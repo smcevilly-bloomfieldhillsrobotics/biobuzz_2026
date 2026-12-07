@@ -247,7 +247,8 @@ object AutoSimulationEngine {
         frameSampleEveryMs: Long = 100L,
         flowerStopWallOffsetIn: Double = 0.0,
         customTagVisibility: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> Boolean)? = null,
-        customTagSnapshot: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> LimelightAimingSubsystem.AllianceTagSnapshot)? = null
+        customTagSnapshot: ((timeSec: Double, shotAttempt: Int, side: StartSide) -> LimelightAimingSubsystem.AllianceTagSnapshot)? = null,
+        customAimErrorDeg: ((timeSec: Double, shotAttempt: Int, pose: Pose) -> Double?)? = null
     ): SimulationResult {
         var nowMs = 1_000L
         val clock = { nowMs }
@@ -375,6 +376,12 @@ object AutoSimulationEngine {
                 if (!isAllianceTagVisible()) return null
                 val p = follower.pose()
                 return hypot(72.0 - p.x(), 72.0 - p.y()).coerceAtLeast(24.0)
+            }
+
+            override fun getAllianceAimErrorDegrees(): Double? {
+                if (customAimErrorDeg == null || !isAllianceTagVisible()) return null
+                val elapsedSec = (nowMs - 1_000L) / 1000.0
+                return customAimErrorDeg.invoke(elapsedSec, shotAttemptCount, follower.pose())
             }
 
             override fun getMeasuredFlywheelVelocity(): Double = measuredFlywheelVel

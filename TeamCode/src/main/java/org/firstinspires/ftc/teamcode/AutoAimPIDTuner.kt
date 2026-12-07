@@ -148,7 +148,9 @@ class AutoAimPIDTuner : LinearOpMode() {
                 odomHeadingVelDegPerSec = if (odometry.isInitialized) odometry.headingVelocityDegPerSec else null,
                 visionTimestampMs = aprilTag?.frameTimestampMs,
                 visionLatencySec = aprilTag?.totalLatencySec ?: 0.0,
-                forceAutoAim = forceAutoAim
+                forceAutoAim = forceAutoAim,
+                odomVelXInPerSec = if (odometry.isInitialized) odometry.velXInchesPerSec else 0.0,
+                odomVelYInPerSec = if (odometry.isInitialized) odometry.velYInchesPerSec else 0.0
             )
             val isTagValid = isLiveTagValid || controls.lastAimErrorDegrees != null
 

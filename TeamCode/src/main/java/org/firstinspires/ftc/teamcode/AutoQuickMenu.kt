@@ -115,6 +115,7 @@ object AutoQuickMenu {
             cycle.side = defaultShootSideFor(target, alliance)
             cycle.waitCondition = CycleWaitCondition.NONE
             cycle.waitDelaySec = 1.0
+            cycle.maxMoveWaitSec = 0.0
         }
 
         assignCycle(config.cycle2, pickupTargets.getOrElse(0) { PickupTarget.NONE })
@@ -217,15 +218,21 @@ object AutoQuickMenu {
         val cycles = listOf(config.cycle2, config.cycle3, config.cycle4)
         for (cycle in cycles) {
             if (cycle.target == PickupTarget.NONE) break
-            parts.add(cycle.target.toShortPlanLabel())
+            val waitBadge = when (cycle.waitCondition) {
+                CycleWaitCondition.NONE -> ""
+                CycleWaitCondition.TIME_DELAY -> String.format(Locale.US, "[+%.1fs] ", cycle.waitDelaySec)
+                CycleWaitCondition.APRIL_TAG_MOVED -> {
+                    if (cycle.maxMoveWaitSec > 0.0) {
+                        String.format(Locale.US, "[TagMove<=%.1fs] ", cycle.maxMoveWaitSec)
+                    } else {
+                        "[TagMove] "
+                    }
+                }
+            }
+            parts.add("$waitBadge${cycle.target.toShortPlanLabel()}")
         }
 
-        val parkText = when (config.parkTarget) {
-            ParkTarget.TOP_HALF -> "Park TOP"
-            ParkTarget.BOTTOM_HALF -> "Park BOT"
-            ParkTarget.NONE -> "No Park"
-        }
-        parts.add(parkText)
+        parts.add(config.parkTarget.toShortPlanLabel(config.alliance))
         return parts.joinToString(" -> ")
     }
 
@@ -329,7 +336,7 @@ object AutoQuickMenu {
 
             add(MenuEntry(
                 label = "End Game Park",
-                value = { config.parkTarget.name },
+                value = { config.parkTarget.toFieldParkName(config.alliance) },
                 onNext = { config.parkTarget = nextEnum(config.parkTarget) },
                 onPrev = { config.parkTarget = prevEnum(config.parkTarget) }
             ))
@@ -377,6 +384,23 @@ object AutoQuickMenu {
                         value = { String.format(Locale.US, "%.1fs", cycle.waitDelaySec) },
                         onNext = { cycle.waitDelaySec = (cycle.waitDelaySec + 0.5).coerceAtMost(15.0) },
                         onPrev = { cycle.waitDelaySec = (cycle.waitDelaySec - 0.5).coerceAtLeast(0.5) }
+                    ))
+                }
+                if (cycle.waitCondition == CycleWaitCondition.APRIL_TAG_MOVED) {
+                    add(MenuEntry(
+                        label = "$prefix Max Tag Wait",
+                        value = {
+                            if (cycle.maxMoveWaitSec <= 0.0) "NO TIMEOUT"
+                            else String.format(Locale.US, "%.1fs", cycle.maxMoveWaitSec)
+                        },
+                        onNext = {
+                            cycle.maxMoveWaitSec = if (cycle.maxMoveWaitSec <= 0.0) 1.0
+                            else (cycle.maxMoveWaitSec + 0.5).coerceAtMost(20.0)
+                        },
+                        onPrev = {
+                            cycle.maxMoveWaitSec = if (cycle.maxMoveWaitSec <= 1.0) 0.0
+                            else (cycle.maxMoveWaitSec - 0.5).coerceAtLeast(0.0)
+                        }
                     ))
                 }
                 if (showPerCycleRoutes) {
@@ -454,7 +478,7 @@ object AutoQuickMenu {
             ))
             add(MenuEntry(
                 label = "End Game Park",
-                value = { config.parkTarget.name },
+                value = { config.parkTarget.toFieldParkName(config.alliance) },
                 onNext = { config.parkTarget = nextEnum(config.parkTarget) },
                 onPrev = { config.parkTarget = prevEnum(config.parkTarget) }
             ))

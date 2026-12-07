@@ -62,6 +62,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         @JvmField var MIN_ELEVATED_TAG_HEIGHT_INCHES = 39.5
         @JvmField var USE_CELL_CENTER_PROJECTION = true
         @JvmField var USE_2D_TX_FOR_LATERAL = true
+        @JvmField var USE_NO_CROSSHAIR_TX = true
 
         fun currentCameraMount(): AprilTagAimOptimizer.CameraMount =
             AprilTagAimOptimizer.CameraMount(
@@ -229,13 +230,26 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val totalLatencySec: Double = 0.0
     )
 
+    private fun preferred2dTxDegrees(fr: com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult): Double {
+        if (!USE_NO_CROSSHAIR_TX) return fr.targetXDegrees
+        val noCross = fr.targetXDegreesNoCrosshair
+        return if (noCross != 0.0 || fr.targetXDegrees == 0.0) noCross else fr.targetXDegrees
+    }
+
+    private fun preferred2dTyDegrees(fr: com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult): Double {
+        if (!USE_NO_CROSSHAIR_TX) return fr.targetYDegrees
+        val noCross = fr.targetYDegreesNoCrosshair
+        return if (noCross != 0.0 || fr.targetYDegrees == 0.0) noCross else fr.targetYDegrees
+    }
+
     data class SingleTagPoseSample(
         val id: Int,
         val isUprightElevated: Boolean,
         val cameraVerticalInches: Double? = null,
         val tyDegrees: Double? = null,
         val pitchDegrees: Double? = null,
-        val rollDegrees: Double? = null
+        val rollDegrees: Double? = null,
+        val floorHeightInches: Double? = null
     )
 
     /**
@@ -250,27 +264,40 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val pitchDegrees: Double? = null,
         val rollDegrees: Double? = null,
         val hiveTiltDegrees: Double? = null,
-        val tagsById: Map<Int, SingleTagPoseSample> = emptyMap()
+        val tagsById: Map<Int, SingleTagPoseSample> = emptyMap(),
+        val floorHeightInches: Double? = null
     ) {
         /**
          * Option A — Returns true when the alliance AprilTag / Center Hive has physically moved
          * or flipped state relative to [baseline]:
          * 1. Upright-elevated visibility flipped (elevated tag dropped down, OR lowered tag rose into view),
          * 2. Raw alliance tag visibility flipped when no upright-elevated tag was initially present,
-         * 3. Any matched fiducial ID shifted vertically >= [VERTICAL_SHIFT_THRESHOLD_IN], shifted vertical
-         *    camera angle `ty` >= [TY_SHIFT_THRESHOLD_DEG], or tilted 3D pitch/roll >= [ORIENTATION_SHIFT_THRESHOLD_DEG],
+         * 3. Any matched fiducial ID shifted floor height (or vertical camera pos) >= [VERTICAL_SHIFT_THRESHOLD_IN],
+         *    shifted vertical camera angle `ty` >= [TY_SHIFT_THRESHOLD_DEG], or tilted 3D pitch/roll >=
+         *    orientation threshold ([SINGLE_TAG_ORIENTATION_SHIFT_THRESHOLD_DEG] when only 1 tag is visible,
+         *    [ORIENTATION_SHIFT_THRESHOLD_DEG] when 2+ tags confirm),
          * 4. MegaTag1 Hive tilt angle shifted >= [HIVE_TILT_SHIFT_THRESHOLD_DEG].
          */
         fun hasMovedFrom(baseline: AllianceTagSnapshot): Boolean {
             if (hasUprightElevatedTag != baseline.hasUprightElevatedTag) return true
             if (!hasUprightElevatedTag && hasAnyRawAllianceTag != baseline.hasAnyRawAllianceTag) return true
 
+            val sharedIds = tagsById.keys.intersect(baseline.tagsById.keys)
+            val orientThresh = if (sharedIds.size <= 1 && (tagsById.size <= 1 || baseline.tagsById.size <= 1)) {
+                SINGLE_TAG_ORIENTATION_SHIFT_THRESHOLD_DEG
+            } else {
+                ORIENTATION_SHIFT_THRESHOLD_DEG
+            }
+
             if (tagsById.isNotEmpty() && baseline.tagsById.isNotEmpty()) {
                 for ((id, curTag) in tagsById) {
                     val baseTag = baseline.tagsById[id] ?: continue
                     if (curTag.isUprightElevated != baseTag.isUprightElevated) return true
-                    if (curTag.cameraVerticalInches != null && baseTag.cameraVerticalInches != null &&
-                        abs(curTag.cameraVerticalInches - baseTag.cameraVerticalInches) >= VERTICAL_SHIFT_THRESHOLD_IN
+
+                    val curVert = curTag.floorHeightInches ?: curTag.cameraVerticalInches
+                    val baseVert = baseTag.floorHeightInches ?: baseTag.cameraVerticalInches
+                    if (curVert != null && baseVert != null &&
+                        abs(curVert - baseVert) >= VERTICAL_SHIFT_THRESHOLD_IN
                     ) {
                         return true
                     }
@@ -280,19 +307,21 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                         return true
                     }
                     if (curTag.pitchDegrees != null && baseTag.pitchDegrees != null &&
-                        angularDiffDeg(curTag.pitchDegrees, baseTag.pitchDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                        angularDiffDeg(curTag.pitchDegrees, baseTag.pitchDegrees) >= orientThresh
                     ) {
                         return true
                     }
                     if (curTag.rollDegrees != null && baseTag.rollDegrees != null &&
-                        angularDiffDeg(curTag.rollDegrees, baseTag.rollDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                        angularDiffDeg(curTag.rollDegrees, baseTag.rollDegrees) >= orientThresh
                     ) {
                         return true
                     }
                 }
             } else {
-                if (cameraVerticalInches != null && baseline.cameraVerticalInches != null &&
-                    abs(cameraVerticalInches - baseline.cameraVerticalInches) >= VERTICAL_SHIFT_THRESHOLD_IN
+                val curVert = floorHeightInches ?: cameraVerticalInches
+                val baseVert = baseline.floorHeightInches ?: baseline.cameraVerticalInches
+                if (curVert != null && baseVert != null &&
+                    abs(curVert - baseVert) >= VERTICAL_SHIFT_THRESHOLD_IN
                 ) {
                     return true
                 }
@@ -302,12 +331,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                     return true
                 }
                 if (pitchDegrees != null && baseline.pitchDegrees != null &&
-                    angularDiffDeg(pitchDegrees, baseline.pitchDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                    angularDiffDeg(pitchDegrees, baseline.pitchDegrees) >= orientThresh
                 ) {
                     return true
                 }
                 if (rollDegrees != null && baseline.rollDegrees != null &&
-                    angularDiffDeg(rollDegrees, baseline.rollDegrees) >= ORIENTATION_SHIFT_THRESHOLD_DEG
+                    angularDiffDeg(rollDegrees, baseline.rollDegrees) >= orientThresh
                 ) {
                     return true
                 }
@@ -325,6 +354,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             const val VERTICAL_SHIFT_THRESHOLD_IN = 2.5
             const val TY_SHIFT_THRESHOLD_DEG = 3.5
             const val ORIENTATION_SHIFT_THRESHOLD_DEG = 6.0
+            const val SINGLE_TAG_ORIENTATION_SHIFT_THRESHOLD_DEG = 9.0
             const val HIVE_TILT_SHIFT_THRESHOLD_DEG = 5.0
 
             private fun angularDiffDeg(a: Double, b: Double): Double {
@@ -332,6 +362,59 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 if (d > 180.0) d -= 360.0
                 if (d < -180.0) d += 360.0
                 return abs(d)
+            }
+
+            private fun avgNonNull(values: List<Double?>): Double? {
+                val nonNull = values.filterNotNull()
+                return if (nonNull.isNotEmpty()) nonNull.average() else null
+            }
+
+            /**
+             * Stabilizes a baseline snapshot across multiple initial frames (~80ms) using majority
+             * voting on visibility and per-ID averaging so a 1-frame camera dropout or recoil rock
+             * on frame 0 cannot poison the baseline and false-trigger `APRIL_TAG_MOVED`.
+             */
+            @JvmStatic
+            fun mergeBaseline(samples: List<AllianceTagSnapshot>): AllianceTagSnapshot {
+                if (samples.isEmpty()) {
+                    return AllianceTagSnapshot(hasUprightElevatedTag = false, hasAnyRawAllianceTag = false)
+                }
+                if (samples.size == 1) return samples.first()
+
+                val uprightVotes = samples.count { it.hasUprightElevatedTag }
+                val majUpright = uprightVotes * 2 >= samples.size
+                val consistent = samples.filter { it.hasUprightElevatedTag == majUpright }.ifEmpty { samples }
+                val rawVotes = consistent.count { it.hasAnyRawAllianceTag }
+                val majRaw = majUpright || (rawVotes * 2 >= consistent.size)
+
+                val allIds = consistent.flatMap { it.tagsById.keys }.toSet()
+                val mergedTags = LinkedHashMap<Int, SingleTagPoseSample>()
+                for (id in allIds) {
+                    val tagList = consistent.mapNotNull { it.tagsById[id] }
+                    if (tagList.isEmpty()) continue
+                    val tagUpright = tagList.count { it.isUprightElevated } * 2 >= tagList.size
+                    mergedTags[id] = SingleTagPoseSample(
+                        id = id,
+                        isUprightElevated = tagUpright,
+                        cameraVerticalInches = avgNonNull(tagList.map { it.cameraVerticalInches }),
+                        tyDegrees = avgNonNull(tagList.map { it.tyDegrees }),
+                        pitchDegrees = avgNonNull(tagList.map { it.pitchDegrees }),
+                        rollDegrees = avgNonNull(tagList.map { it.rollDegrees }),
+                        floorHeightInches = avgNonNull(tagList.map { it.floorHeightInches })
+                    )
+                }
+
+                return AllianceTagSnapshot(
+                    hasUprightElevatedTag = majUpright,
+                    hasAnyRawAllianceTag = majRaw,
+                    cameraVerticalInches = avgNonNull(consistent.map { it.cameraVerticalInches }),
+                    tyDegrees = avgNonNull(consistent.map { it.tyDegrees }),
+                    pitchDegrees = avgNonNull(consistent.map { it.pitchDegrees }),
+                    rollDegrees = avgNonNull(consistent.map { it.rollDegrees }),
+                    hiveTiltDegrees = avgNonNull(consistent.map { it.hiveTiltDegrees }),
+                    tagsById = mergedTags,
+                    floorHeightInches = avgNonNull(consistent.map { it.floorHeightInches })
+                )
             }
         }
     }
@@ -355,10 +438,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 val rollDeg = pose?.orientation?.getRoll(AngleUnit.DEGREES)
                 val pitchDeg = pose?.orientation?.getPitch(AngleUnit.DEGREES)
                 val yawDeg = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
+                val tx2d = preferred2dTxDegrees(fr)
+                val ty2d = preferred2dTyDegrees(fr)
                 val sample = AprilTagAimOptimizer.RawFiducialSample(
                     id = fr.fiducialId,
-                    tx2dDegrees = fr.targetXDegrees,
-                    ty2dDegrees = fr.targetYDegrees,
+                    tx2dDegrees = tx2d,
+                    ty2dDegrees = ty2d,
                     targetArea = fr.targetArea,
                     camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
                     camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
@@ -376,14 +461,16 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 )
                 val isUprightElevated = !projected.isUpsideDown && projected.isElevated
                 val camVertIn = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES }
+                val floorHeightIn = projected.tagHeightInches.takeIf { !it.isNaN() }
 
                 matchedSamples[fr.fiducialId] = SingleTagPoseSample(
                     id = fr.fiducialId,
                     isUprightElevated = isUprightElevated,
                     cameraVerticalInches = camVertIn,
-                    tyDegrees = fr.targetYDegrees,
+                    tyDegrees = ty2d,
                     pitchDegrees = pitchDeg,
-                    rollDegrees = rollDeg
+                    rollDegrees = rollDeg,
+                    floorHeightInches = floorHeightIn
                 )
             }
         }
@@ -400,6 +487,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val uprightList = matchedSamples.values.filter { it.isUprightElevated }
         val refList = uprightList.ifEmpty { matchedSamples.values.toList() }
         val vertValues = refList.mapNotNull { it.cameraVerticalInches }
+        val floorValues = refList.mapNotNull { it.floorHeightInches }
         val tyValues = refList.mapNotNull { it.tyDegrees }
         val pitchValues = refList.mapNotNull { it.pitchDegrees }
         val rollValues = refList.mapNotNull { it.rollDegrees }
@@ -419,7 +507,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             pitchDegrees = if (pitchValues.isNotEmpty()) pitchValues.average() else null,
             rollDegrees = if (rollValues.isNotEmpty()) rollValues.average() else null,
             hiveTiltDegrees = reliableHiveTilt,
-            tagsById = matchedSamples
+            tagsById = matchedSamples,
+            floorHeightInches = if (floorValues.isNotEmpty()) floorValues.average() else null
         )
     }
 
@@ -441,8 +530,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 val pose = fr.targetPoseCameraSpace
                 AprilTagAimOptimizer.RawFiducialSample(
                     id = fr.fiducialId,
-                    tx2dDegrees = fr.targetXDegrees,
-                    ty2dDegrees = fr.targetYDegrees,
+                    tx2dDegrees = preferred2dTxDegrees(fr),
+                    ty2dDegrees = preferred2dTyDegrees(fr),
                     targetArea = fr.targetArea,
                     camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
                     camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },

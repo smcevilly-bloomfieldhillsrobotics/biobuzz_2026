@@ -159,7 +159,9 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 odomHeadingDeg = if (usePinpointGyro) odometry.heading else null,
                 odomHeadingVelDegPerSec = if (usePinpointGyro) odometry.headingVelocityDegPerSec else null,
                 visionTimestampMs = aprilTag?.frameTimestampMs,
-                visionLatencySec = aprilTag?.totalLatencySec ?: 0.0
+                visionLatencySec = aprilTag?.totalLatencySec ?: 0.0,
+                odomVelXInPerSec = if (usePinpointGyro) odometry.velXInchesPerSec else 0.0,
+                odomVelYInPerSec = if (usePinpointGyro) odometry.velYInchesPerSec else 0.0
             )
             pedroMecanum.drive(powers, true)
 

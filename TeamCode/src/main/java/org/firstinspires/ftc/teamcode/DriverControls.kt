@@ -29,6 +29,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         @JvmField var KF = 0.09
         @JvmField var MAX_TURN_POWER = 1.0
         @JvmField var USE_GYRO_FUSED_AIM = true
+        @JvmField var USE_STRAFE_LEAD_COMPENSATION = true
     }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
@@ -118,7 +119,9 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         odomHeadingVelDegPerSec: Double? = null,
         visionTimestampMs: Double? = null,
         visionLatencySec: Double = 0.0,
-        forceAutoAim: Boolean = false
+        forceAutoAim: Boolean = false,
+        odomVelXInPerSec: Double = 0.0,
+        odomVelYInPerSec: Double = 0.0
     ): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble() * speedScale
         val strafe = -driver1.gamepad.left_stick_x.toDouble() * speedScale
@@ -143,7 +146,11 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
                 visionValid = isTagValid,
                 aimOffsetDeg = aimOffset,
                 visionTimestampMs = visionTimestampMs,
-                visionLatencySec = visionLatencySec
+                visionLatencySec = visionLatencySec,
+                odomVelXInPerSec = odomVelXInPerSec,
+                odomVelYInPerSec = odomVelYInPerSec,
+                targetDistanceInches = targetDistanceInches,
+                enableStrafeLead = USE_STRAFE_LEAD_COMPENSATION
             )
         } else {
             gyroAimTracker.reset()
@@ -170,8 +177,8 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
             }
 
             val derivative = if (useGyro) {
-                // For liveError = odomHeading - targetHeading, d(liveError)/dt = +odomHeadingVelDegPerSec
-                odomHeadingVelDegPerSec
+                // Relative angular error rate: d(odomHeading - targetHeading)/dt = odomHeadingVel - targetBearingVel
+                odomHeadingVelDegPerSec - gyroAimTracker.latestTargetBearingVelDegPerSec
             } else {
                 val currentTimeSec = nowMs / 1000.0
                 val isNewVisionFrame = visionTimestampMs == null ||

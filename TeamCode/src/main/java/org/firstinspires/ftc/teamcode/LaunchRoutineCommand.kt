@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode
 
 import org.firstinspires.ftc.teamcode.nextftc.NextCommand
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sign
 
 /**
  * Closed-loop Autonomous Flywheel Spin-Up, AprilTag Lock, and Ball Feed Command.
@@ -38,8 +40,16 @@ class LaunchRoutineCommand(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val measuredVelocitySupplier: (() -> Double)? = null,
     private val onActuatorState: ((targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) -> Unit)? = null,
+    private val aimErrorSupplier: (() -> Double?)? = null,
+    private val onAimTurnPower: ((Double) -> Unit)? = null,
     private val onStart: () -> Unit
 ) : NextCommand {
+
+    companion object {
+        const val AUTO_AIM_TRIM_TOLERANCE_DEG = 1.0
+        const val AUTO_AIM_MAX_ERROR_CLAMP_DEG = 12.0
+        const val AUTO_AIM_MAX_TURN_POWER = 0.22
+    }
 
     private var startTimeMs = 0L
     private var phase1StartTimeMs = 0L
@@ -145,6 +155,18 @@ class LaunchRoutineCommand(
             robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
             robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
         }
+
+        if (aimErrorSupplier != null && onAimTurnPower != null) {
+            val aimErr = aimErrorSupplier.invoke()
+            val turnPower = if (aimErr != null && abs(aimErr) > AUTO_AIM_TRIM_TOLERANCE_DEG) {
+                val clamped = aimErr.coerceIn(-AUTO_AIM_MAX_ERROR_CLAMP_DEG, AUTO_AIM_MAX_ERROR_CLAMP_DEG)
+                (-clamped * DriverControls.KP - sign(clamped) * (DriverControls.KF * 0.75))
+                    .coerceIn(-AUTO_AIM_MAX_TURN_POWER, AUTO_AIM_MAX_TURN_POWER)
+            } else {
+                0.0
+            }
+            onAimTurnPower.invoke(turnPower)
+        }
         onActuatorState?.invoke(targetVel, runIntake, servosOpen)
     }
 
@@ -166,6 +188,7 @@ class LaunchRoutineCommand(
         robot?.intake2?.power = 0.0
         robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
         robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+        onAimTurnPower?.invoke(0.0)
         onActuatorState?.invoke(0.0, false, false)
     }
 }

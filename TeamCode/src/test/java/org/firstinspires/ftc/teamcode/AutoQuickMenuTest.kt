@@ -22,19 +22,24 @@ class AutoQuickMenuTest {
         assertEquals("GARDEN SIDE", StartSide.FAR_SIDE.toFieldSideName(AllianceColor.BLUE))
         assertEquals("PARK SIDE", StartSide.AUDIENCE.toFieldSideName(AllianceColor.BLUE))
 
-        // Switching RED -> BLUE preserves GARDEN SIDE / PARK SIDE intent and remaps alliance flowers
+        // Switching RED -> BLUE preserves GARDEN SIDE / PARK SIDE intent, PARK WALL / CENTER half, and remaps alliance flowers
         val cfg = AutoConfig(
             alliance = AllianceColor.RED,
-            startSide = StartSide.gardenSideFor(AllianceColor.RED)
+            startSide = StartSide.gardenSideFor(AllianceColor.RED),
+            parkTarget = ParkTarget.parkWallHalfFor(AllianceColor.RED) // TOP_HALF on RED
         )
         AutoQuickMenu.applyPreset(cfg, QuickStrategy.FOUR_CYCLE, QuickPriority.GARDEN_FIRST)
         assertEquals("GARDEN SIDE", cfg.startSide.toFieldSideName(AllianceColor.RED))
+        assertEquals("PARK WALL HALF", cfg.parkTarget.toFieldParkName(AllianceColor.RED))
+        assertEquals(ParkTarget.TOP_HALF, cfg.parkTarget)
         assertEquals(PickupTarget.RED_GARDEN_SIDE, cfg.cycle3.target)
         assertEquals(PickupTarget.RED_PARK_SIDE, cfg.cycle4.target)
 
         assertTrue(cfg.switchAlliance(AllianceColor.BLUE))
         assertEquals(AllianceColor.BLUE, cfg.alliance)
         assertEquals("GARDEN SIDE", cfg.startSide.toFieldSideName(AllianceColor.BLUE))
+        assertEquals("PARK WALL HALF", cfg.parkTarget.toFieldParkName(AllianceColor.BLUE))
+        assertEquals(ParkTarget.BOTTOM_HALF, cfg.parkTarget) // Outer corner on BLUE!
         assertEquals(StartSide.FAR_SIDE, cfg.startSide)
         assertEquals("GARDEN SIDE", cfg.cycle2.side.toFieldSideName(AllianceColor.BLUE))
         assertEquals("GARDEN SIDE", cfg.cycle3.side.toFieldSideName(AllianceColor.BLUE))
@@ -160,7 +165,7 @@ class AutoQuickMenuTest {
         )
         assertFalse(advNone.any { it.label.startsWith("C2 Shoot") || it.label.startsWith("C3") || it.label.startsWith("C4") })
 
-        // Verify no menu entry value exposes AUDIENCE or FAR_SIDE in either mode
+        // Verify no menu entry value exposes AUDIENCE, FAR_SIDE, TOP_HALF, or BOTTOM_HALF in either mode
         AutoQuickMenu.applyPreset(cfg, QuickStrategy.FOUR_CYCLE, QuickPriority.FLOWERS_FIRST)
         for (alliance in AllianceColor.entries) {
             cfg.switchAlliance(alliance)
@@ -170,11 +175,33 @@ class AutoQuickMenuTest {
                     val v = entry.value()
                     assertFalse("Entry '${entry.label}' leaked AUDIENCE: $v", v.contains("AUDIENCE"))
                     assertFalse("Entry '${entry.label}' leaked FAR_SIDE: $v", v.contains("FAR_SIDE"))
+                    assertFalse("Entry '${entry.label}' leaked TOP_HALF: $v", v.contains("TOP_HALF"))
+                    assertFalse("Entry '${entry.label}' leaked BOTTOM_HALF: $v", v.contains("BOTTOM_HALF"))
                 }
             }
         }
 
+        // Verify wait badges ([+2.0s], [TagMove], [TagMove<=4.5s]) and alliance-relative Park labels in Plan:
+        cfg.switchAlliance(AllianceColor.RED)
+        cfg.parkTarget = ParkTarget.parkWallHalfFor(AllianceColor.RED)
+        cfg.cycle2.waitCondition = CycleWaitCondition.TIME_DELAY
+        cfg.cycle2.waitDelaySec = 2.0
+        cfg.cycle3.waitCondition = CycleWaitCondition.APRIL_TAG_MOVED
+        cfg.cycle3.maxMoveWaitSec = 0.0
+        cfg.cycle4.waitCondition = CycleWaitCondition.APRIL_TAG_MOVED
+        cfg.cycle4.maxMoveWaitSec = 4.5
+        val summary = AutoQuickMenu.formatPlanSummary(cfg)
+        assertTrue("Summary should show [+2.0s] wait badge: $summary", summary.contains("[+2.0s]"))
+        assertTrue("Summary should show [TagMove] wait badge: $summary", summary.contains("[TagMove]"))
+        assertTrue("Summary should show [TagMove<=4.5s] wait badge: $summary", summary.contains("[TagMove<=4.5s]"))
+        assertTrue("Summary should show Park WALL: $summary", summary.endsWith("Park WALL"))
+
+        val advWaitEntries = AutoQuickMenu.buildEntries(cfg, AllianceColor.RED, AutoMenuMode.ADVANCED, QuickPriority.FLOWERS_FIRST) {}
+        assertTrue("ADVANCED menu should expose Max Tag Wait under APRIL_TAG_MOVED", advWaitEntries.any { it.label == "C3 Max Tag Wait" && it.value() == "NO TIMEOUT" })
+        assertTrue("ADVANCED menu should format finite Max Tag Wait", advWaitEntries.any { it.label == "C4 Max Tag Wait" && it.value() == "4.5s" })
+
         // Editing C1 Shoot Pos to STRAIGHT in ADVANCED causes QUICK Strategy to detect as CUSTOM
+        AutoQuickMenu.applyPreset(cfg, QuickStrategy.FOUR_CYCLE, QuickPriority.FLOWERS_FIRST)
         cfg.c1Shoot = ShootPos.STRAIGHT
         assertEquals(QuickStrategy.CUSTOM, AutoQuickMenu.detectPreset(cfg, QuickPriority.FLOWERS_FIRST).strategy)
     }

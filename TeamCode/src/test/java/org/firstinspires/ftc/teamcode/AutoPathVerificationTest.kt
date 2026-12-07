@@ -971,4 +971,90 @@ class AutoPathVerificationTest {
         )
         assertEquals(0, neverMovesSim.collisions.size)
     }
+
+    @Test
+    fun hardenedAprilTagMovedBaselineTimeoutAndAutoVisionTrimTest() {
+        // 1. Frame-0 startup dropout at beginning of CYCLE_WAIT must NOT false-trigger APRIL_TAG_MOVED,
+        //    AND maxMoveWaitSec = 3.0s must release cleanly when partner never tips the Hive!
+        var c2WaitEntrySec: Double? = null
+        val timeoutCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            pathMode = PathMode.FASTEST,
+            startSide = StartSide.gardenSideFor(AllianceColor.RED),
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(
+                target = PickupTarget.GARDEN,
+                route = TraverseRoute.CORRIDOR,
+                shootPos = ShootPos.ANGLED,
+                side = StartSide.gardenSideFor(AllianceColor.RED),
+                waitCondition = CycleWaitCondition.APRIL_TAG_MOVED,
+                maxMoveWaitSec = 3.0
+            ),
+            cycle3 = CycleConfig(target = PickupTarget.NONE),
+            parkTarget = ParkTarget.parkWallHalfFor(AllianceColor.RED)
+        )
+        val timeoutSim = AutoSimulationEngine.simulate(
+            config = timeoutCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 40L,
+            customTagVisibility = { _, _, _ -> true },
+            customTagSnapshot = { tSec, shotAttempt, _ ->
+                if (shotAttempt == 1) {
+                    if (c2WaitEntrySec == null) c2WaitEntrySec = tSec
+                    val sinceWait = tSec - (c2WaitEntrySec ?: tSec)
+                    // Inject a 20ms frame-0 dropout right as CYCLE_WAIT starts!
+                    val startupGlitch = sinceWait < 0.025
+                    LimelightAimingSubsystem.AllianceTagSnapshot(
+                        hasUprightElevatedTag = !startupGlitch,
+                        hasAnyRawAllianceTag = !startupGlitch
+                    )
+                } else {
+                    LimelightAimingSubsystem.AllianceTagSnapshot(hasUprightElevatedTag = true)
+                }
+            }
+        )
+        val waitSpans = timeoutSim.activityTimeline.filter { it.activity == AutoActivityKind.CYCLE_WAIT }
+        assertEquals(1, waitSpans.size)
+        val waitDur = waitSpans[0].endSec - waitSpans[0].startSec
+        assertTrue(
+            "CYCLE_WAIT must ignore frame-0 dropout and hold until 3.0s maxMoveWaitSec (got ${waitDur}s)",
+            waitDur in 2.95..3.12
+        )
+        assertEquals("Both C1 and C2 must score after 3.0s maxMoveWaitSec release!", 2, timeoutSim.shotsCompleted)
+        assertTrue(timeoutSim.parkedCleanly && timeoutSim.finishedBefore30Sec)
+        assertEquals(0, timeoutSim.collisions.size)
+
+        // 2. Autonomous closed-loop vision heading trim during LaunchRoutineCommand:
+        //    Simulate a +4.5° heading bias relative to desired target heading (55.5° + 4.5° = 60.0° target -> err = -4.5°)
+        //    and verify the robot physically rotates in-place during spin-up/feed to trim error within <= 1.0°!
+        val desiredTrimHeadingDeg = 59.5 // +4.0° CCW from nominal 55.5° Red Garden-Side ANGLED shoot pose
+        var minAbsTrimErrDuringC1 = Double.POSITIVE_INFINITY
+        val trimCfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            startSide = StartSide.gardenSideFor(AllianceColor.RED),
+            c1Shoot = ShootPos.ANGLED,
+            cycle2 = CycleConfig(target = PickupTarget.NONE),
+            parkTarget = ParkTarget.parkWallHalfFor(AllianceColor.RED)
+        )
+        val trimSim = AutoSimulationEngine.simulate(
+            config = trimCfg,
+            dtMs = 10L,
+            frameSampleEveryMs = 40L,
+            customAimErrorDeg = { _, shotAttempt, pose ->
+                if (shotAttempt == 1) {
+                    val liveHeadingDeg = Math.toDegrees(pose.heading())
+                    val err = AprilTagAimOptimizer.wrapDegrees(liveHeadingDeg - desiredTrimHeadingDeg)
+                    minAbsTrimErrDuringC1 = minOf(minAbsTrimErrDuringC1, kotlin.math.abs(err))
+                    err
+                } else null
+            }
+        )
+        assertEquals(1, trimSim.shotsCompleted)
+        assertTrue(
+            "Autonomous vision heading trim must pull +4.0° error inside <= 1.0° tolerance during shot (minErr=${minAbsTrimErrDuringC1}°)",
+            minAbsTrimErrDuringC1 <= 1.0
+        )
+        assertTrue(trimSim.parkedCleanly && trimSim.finishedBefore30Sec)
+        assertEquals(0, trimSim.collisions.size)
+    }
 }
