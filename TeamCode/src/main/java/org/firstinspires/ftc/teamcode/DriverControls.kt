@@ -30,6 +30,11 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         @JvmField var MAX_TURN_POWER = 1.0
         @JvmField var USE_GYRO_FUSED_AIM = true
         @JvmField var USE_STRAFE_LEAD_COMPENSATION = true
+        const val AUTO_AIM_TRIGGER_THRESHOLD = 0.1f
+
+        @JvmStatic
+        fun isLeftTriggerAutoAimPulled(driver1LeftTrigger: Float, driver2LeftTrigger: Float): Boolean =
+            driver1LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD || driver2LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD
     }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
@@ -63,17 +68,14 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     private val gyroAimTracker = AprilTagAimOptimizer.GyroFusedAimTracker()
 
     /**
-     * Auto-aim activates when Left Trigger is pulled (or Driver 2 holds 'X'):
-     * - UNLESS Driver 2 holds 'Y' to temporarily disable auto-aim.
+     * Auto-aim activates while Left Trigger (LT) is held on EITHER Gamepad 1 or Gamepad 2.
+     * Releasing Left Trigger immediately restores manual rotation control.
      */
     val isAutoAimRequested: Boolean
-        get() {
-            // Holding 'Y' on Gamepad 2 (or Gamepad 1 fallback) disables auto-aim
-            if (driver2.gamepad.y || driver1.gamepad.y) return false
-
-            val leftTriggerPulled = driver2.gamepad.left_trigger > 0.1f || driver1.gamepad.left_trigger > 0.1f
-            return leftTriggerPulled || driver2.gamepad.x || driver1.gamepad.x
-        }
+        get() = isLeftTriggerAutoAimPulled(
+            driver1LeftTrigger = driver1.gamepad.left_trigger,
+            driver2LeftTrigger = driver2.gamepad.left_trigger
+        )
 
     /**
      * Target angle offset relative to center:

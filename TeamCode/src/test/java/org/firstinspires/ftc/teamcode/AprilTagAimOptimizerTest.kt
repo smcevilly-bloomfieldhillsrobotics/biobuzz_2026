@@ -432,4 +432,35 @@ class AprilTagAimOptimizerTest {
         )
         assertEquals(0.0, subsystem.intakePower, 1e-6)
     }
+
+    @Test
+    fun leftTriggerActivatesAutoAimIdenticallyOnBothControllers() {
+        val gp1 = com.qualcomm.robotcore.hardware.Gamepad()
+        val gp2 = com.qualcomm.robotcore.hardware.Gamepad()
+        val controls = DriverControls(
+            org.firstinspires.ftc.teamcode.nextftc.NextGamepad(gp1),
+            org.firstinspires.ftc.teamcode.nextftc.NextGamepad(gp2)
+        )
+
+        // Released on both -> false (even if X or Y is pressed!)
+        gp1.x = true
+        gp2.x = true
+        assertFalse("X button must not activate auto-aim", controls.isAutoAimRequested)
+        gp1.x = false
+        gp2.x = false
+
+        // Hold Left Trigger on Gamepad 1 -> true, release -> false
+        gp1.left_trigger = 0.5f
+        assertTrue("Gamepad 1 Left Trigger must activate auto-aim", controls.isAutoAimRequested)
+        gp1.left_trigger = 0.0f
+        assertFalse("Releasing Gamepad 1 Left Trigger must restore manual turn", controls.isAutoAimRequested)
+
+        // Hold Left Trigger on Gamepad 2 -> true (even if Y is held), release -> false
+        gp2.left_trigger = 0.5f
+        gp1.y = true
+        gp2.y = true
+        assertTrue("Gamepad 2 Left Trigger must activate auto-aim identically", controls.isAutoAimRequested)
+        gp2.left_trigger = 0.0f
+        assertFalse("Releasing Gamepad 2 Left Trigger must restore manual turn", controls.isAutoAimRequested)
+    }
 }

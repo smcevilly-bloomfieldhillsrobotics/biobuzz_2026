@@ -189,7 +189,7 @@ class AutoAimPIDTuner : LinearOpMode() {
                 autoAimActive && controls.isAimedAtTarget -> "LOCKED ON TARGET"
                 autoAimActive && isTagValid -> String.format(Locale.US, "TRACKING (tx: %+.2f° | error: %+.2f°)", targetTx ?: 0.0, error)
                 autoAimActive -> "SEARCHING FOR TARGET..."
-                else -> "OFF (Hold LT or Press START)"
+                else -> "OFF (Hold LT on GP1/GP2 or Press START)"
             }
 
             val allianceStr = if (isBlueAlliance) "BLUE ALLIANCE (Tags 38-45)" else "RED ALLIANCE (Tags 30-37)"

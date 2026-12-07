@@ -135,7 +135,7 @@ class BioBuzzTeleopTuning : NextOpMode() {
         } else if (controls.isAutoAimRequested) {
             "ACTIVE (Searching for Tag...)"
         } else {
-            "READY (Hold LT / LB)"
+            "READY (Hold LT on GP1/GP2)"
         }
 
         telemetry.addData("Auto-Aim Assist (Option A)", aimStatus)

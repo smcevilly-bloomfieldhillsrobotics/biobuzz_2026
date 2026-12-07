@@ -99,7 +99,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("--- BioBuzz Mecanum Teleop (Pedro) ---", "")
         telemetry.addData("Drive Mode", "Robot-Centric (Fixed)")
         telemetry.addData("Motors (FL, FR, BL, BR)", "%.2f, %.2f, %.2f, %.2f", flPower, frPower, blPower, brPower)
-        telemetry.addData("Controls", "A: Spin Up, RT: Nectar Launcher, LT: Pollen Launcher, RB: Intake, LB: Reverse/Unjam")
+        telemetry.addData("Controls", "LT (GP1/GP2): Auto-Aim | A: Spin Up | RT: Shoot | RB: Intake | LB: Reverse/Unjam")
         val scaleInfo = ""
         telemetry.addData("Launcher Velocity", "%.1f ticks/sec (Target: %.0f%s)", nectarLauncherVel, targetLauncherVel, scaleInfo)
         telemetry.addData(

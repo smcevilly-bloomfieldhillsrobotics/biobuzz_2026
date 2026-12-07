@@ -91,7 +91,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
         telemetry.addData("Alliance", allianceName)
         telemetry.addData("Recognized AprilTags", "$validTagIds (Upside-down tags strictly ignored)")
-        telemetry.addData("Controls", "D-Pad Up/Down: Scoop")
+        telemetry.addData("Controls", "Hold LT (GP1/GP2): Auto-Aim | GP2 D-Pad Up/Down: Scoop")
         telemetry.addData("Status", "TeleOp Initialized")
         telemetry.update()
 
