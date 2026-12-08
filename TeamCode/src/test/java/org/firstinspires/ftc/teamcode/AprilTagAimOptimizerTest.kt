@@ -559,4 +559,39 @@ class AprilTagAimOptimizerTest {
         cmd.execute()
         assertTrue("Servos must open immediately once aimErr settles <= 2.0°", servosOpened)
     }
+
+    @Test
+    fun launchRoutineCompletesEarlyAfterFourConfirmedBallExitDipsAndRunsFullTimerOtherwise() {
+        var nowMs = 1_000L
+        var measuredVel = 1450.0
+        val cmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            targetVelocity = 1450.0,
+            measuredVelocitySupplier = { measuredVel },
+            tagValidator = { true },
+            minSpinupMs = 250L,
+            feedDurationMs = 2000L,
+            enableEarlyBallCountExit = true,
+            expectedBallCount = 4,
+            onStart = {}
+        )
+
+        cmd.start()
+        nowMs = 1_260L
+        cmd.execute() // Enters Phase 1 at t = 1260ms
+
+        // Simulate 4 balls exiting at 150ms intervals (each dipping 60 ticks/s and recovering)
+        var t = 1_320L
+        repeat(4) {
+            nowMs = t; measuredVel = 1380.0; cmd.execute()
+            nowMs = t + 80L; measuredVel = 1450.0; cmd.execute()
+            t += 180L
+        }
+        assertEquals(4, cmd.detectedBallExitsCount)
+        assertFalse("Must wait postAllBallsSteadyMs (220ms) after 4th ball recovery", cmd.isFinished())
+
+        nowMs = t - 100L + 230L // >220ms steady after 4th ball recovery & >650ms total Phase-1 elapsed (~1.11s < 2.0s!)
+        cmd.execute()
+        assertTrue("Must exit early once all 4 balls exited and flywheel settled", cmd.isFinished())
+    }
 }

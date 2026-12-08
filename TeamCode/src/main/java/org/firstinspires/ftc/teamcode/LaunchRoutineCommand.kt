@@ -45,6 +45,10 @@ class LaunchRoutineCommand(
     private val maxAimSettleWaitMs: Long = AUTO_AIM_MAX_SETTLE_WAIT_MS,
     private val onAimTurnPower: ((Double) -> Unit)? = null,
     private val shootingIntakePowerSupplier: () -> Double = { IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER },
+    private val enableEarlyBallCountExit: Boolean = false,
+    private val expectedBallCount: Int = 4,
+    private val ballDipThresholdTicks: Double = BALL_EXIT_DIP_THRESHOLD_TICKS,
+    private val postAllBallsSteadyMs: Long = POST_ALL_BALLS_STEADY_MS,
     private val onStart: () -> Unit
 ) : NextCommand {
 
@@ -54,11 +58,20 @@ class LaunchRoutineCommand(
         const val AUTO_AIM_MAX_SETTLE_WAIT_MS = 350L
         const val AUTO_AIM_MAX_ERROR_CLAMP_DEG = 12.0
         const val AUTO_AIM_MAX_TURN_POWER = 0.22
+        const val BALL_EXIT_DIP_THRESHOLD_TICKS = 35.0
+        const val POST_ALL_BALLS_STEADY_MS = 220L
+        const val MIN_EARLY_EXIT_FEED_MS = 650L
     }
 
     private var startTimeMs = 0L
     private var phase1StartTimeMs = 0L
     private var aimSettleStartMs = -1L
+    private var phase1RollingPeakVel = 0.0
+    private var inBallExitDip = false
+    private var steadyAfterAllBallsSinceMs = -1L
+
+    var detectedBallExitsCount = 0
+        private set
     private var phase = 0 // 0 = Spin-up & Tag Wait, 1 = Feeding/Launching, 2 = Aborted (No Tag)
     private var tagSeenInSpinup = false
     private var lastHoldStatusBucket = -1L
@@ -84,6 +97,10 @@ class LaunchRoutineCommand(
         startTimeMs = clockMs()
         phase1StartTimeMs = 0L
         aimSettleStartMs = -1L
+        phase1RollingPeakVel = 0.0
+        inBallExitDip = false
+        steadyAfterAllBallsSinceMs = -1L
+        detectedBallExitsCount = 0
         phase = 0
         isLaunching = false
         abortedNoTag = false
@@ -105,6 +122,7 @@ class LaunchRoutineCommand(
         val elapsed = now - startTimeMs
         val targetVel = launcherTargetVelocity
 
+        val measuredVel = readMeasuredVelocity()
         val tagVisibleNow = tagValidator?.invoke() ?: true
         if (tagVisibleNow) {
             tagSeenInSpinup = true
@@ -112,7 +130,7 @@ class LaunchRoutineCommand(
         val liveAimErr = aimErrorSupplier?.invoke()
 
         if (phase == 0) {
-            val launcherAtSpeed = readMeasuredVelocity() >= launcherMinVelocity
+            val launcherAtSpeed = measuredVel >= launcherMinVelocity
             val tagConfirmed = if (requireLiveTagAtLaunch) tagVisibleNow else tagSeenInSpinup
 
             if (tagConfirmed && launcherAtSpeed && elapsed >= minSpinupMs) {
@@ -151,6 +169,31 @@ class LaunchRoutineCommand(
                         String.format(Locale.US, "Waiting in place for upright AprilTag (%.1fs)...", elapsed / 1000.0)
                     )
                 }
+            }
+        }
+
+        if (phase == 1 && enableEarlyBallCountExit) {
+            if (measuredVel > phase1RollingPeakVel) {
+                phase1RollingPeakVel = measuredVel
+            }
+            val recoveryVel = launcherMinVelocity - 10.0
+            if (!inBallExitDip) {
+                if (phase1RollingPeakVel >= recoveryVel && (phase1RollingPeakVel - measuredVel) >= ballDipThresholdTicks) {
+                    inBallExitDip = true
+                    detectedBallExitsCount++
+                    steadyAfterAllBallsSinceMs = -1L
+                }
+            } else if (measuredVel >= recoveryVel) {
+                inBallExitDip = false
+                phase1RollingPeakVel = measuredVel
+            }
+
+            if (!inBallExitDip && detectedBallExitsCount >= expectedBallCount && measuredVel >= recoveryVel) {
+                if (steadyAfterAllBallsSinceMs < 0L) {
+                    steadyAfterAllBallsSinceMs = now
+                }
+            } else {
+                steadyAfterAllBallsSinceMs = -1L
             }
         }
 
@@ -194,7 +237,17 @@ class LaunchRoutineCommand(
         if (phase == 2) return true // Aborted due to missing AprilTag: exit immediately!
         val now = clockMs()
         if (phase == 1) {
-            return (now - phase1StartTimeMs) >= feedDurationMs
+            val phase1Elapsed = now - phase1StartTimeMs
+            if (phase1Elapsed >= feedDurationMs) return true
+            if (enableEarlyBallCountExit &&
+                phase1Elapsed >= MIN_EARLY_EXIT_FEED_MS &&
+                detectedBallExitsCount >= expectedBallCount &&
+                steadyAfterAllBallsSinceMs >= 0L &&
+                (now - steadyAfterAllBallsSinceMs) >= postAllBallsSteadyMs
+            ) {
+                return true
+            }
+            return false
         }
         if (durationMs <= 0L || durationMs == Long.MAX_VALUE) return false
         return (now - startTimeMs) >= durationMs

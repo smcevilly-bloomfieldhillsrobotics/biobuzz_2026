@@ -108,6 +108,7 @@ object UniversalAutoProgram {
     const val TAG_MOVE_CONFIRM_MS = 160L
     const val PRELOAD_LAUNCH_FEED_MS = 1_750L
     const val LAUNCH_FEED_MS = 2_000L
+    @JvmField var ENABLE_BALL_DIP_EARLY_EXIT = true
 
     fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
         PickupTarget.NONE -> "None"
@@ -223,6 +224,7 @@ object UniversalAutoProgram {
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
                     aimErrorSupplier = { hooks.getAllianceAimErrorDegrees() },
                     angularVelocityDegPerSecSupplier = { hooks.getChassisAngularVelocityDegPerSec() },
+                    enableEarlyBallCountExit = ENABLE_BALL_DIP_EARLY_EXIT,
                     onAimTurnPower = { turn ->
                         if (kotlin.math.abs(turn) > 1e-4) {
                             hooks.applyWallSeatDrive(0.0, 0.0, turn)
@@ -739,9 +741,12 @@ object UniversalAutoProgram {
                         hooks.clearWallSeatDrive()
                     }
                 })
+                // Pre-spin flywheels (servos remain closed!) as soon as Flower dwell finishes so
+                // the ~1.0s SCOOP_RETRACT back-out overlaps flywheel acceleration!
+                routine.add(instant { hooks.preSpinFlywheels() })
                 routine.add(
                     followSegmentsDynamic(
-                        stepLabel = "C$cycleNum: Backing 14.0\" clear of ${cycleConfig.target.name} with intake active...",
+                        stepLabel = "C$cycleNum: Backing 14.0\" clear of ${cycleConfig.target.name} with intake & pre-spin active...",
                         activity = AutoActivityKind.SCOOP_RETRACT,
                         activeFlower = cycleConfig.target,
                         finalSegmentTimeoutMs = FLOWER_SCOOP_RETRACT_TIMEOUT_MS
