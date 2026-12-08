@@ -1,5 +1,13 @@
 package org.firstinspires.ftc.teamcode
 
+import org.firstinspires.ftc.teamcode.opmodes.auto.*
+import org.firstinspires.ftc.teamcode.opmodes.teleop.*
+import org.firstinspires.ftc.teamcode.opmodes.tuning.*
+import org.firstinspires.ftc.teamcode.auto.*
+import org.firstinspires.ftc.teamcode.subsystems.*
+import org.firstinspires.ftc.teamcode.vision.*
+import org.firstinspires.ftc.teamcode.legacy.*
+
 import com.pedropathing.api.PoseFactory
 import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.drivetrain.Drivetrain

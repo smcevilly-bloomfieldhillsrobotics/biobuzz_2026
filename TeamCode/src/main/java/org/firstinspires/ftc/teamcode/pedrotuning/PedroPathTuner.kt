@@ -11,8 +11,8 @@ import com.pedropathing.paths.Path
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
-import org.firstinspires.ftc.teamcode.OdometrySubsystem
-import org.firstinspires.ftc.teamcode.RobotHardware
+import org.firstinspires.ftc.teamcode.subsystems.OdometrySubsystem
+import org.firstinspires.ftc.teamcode.subsystems.RobotHardware
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot

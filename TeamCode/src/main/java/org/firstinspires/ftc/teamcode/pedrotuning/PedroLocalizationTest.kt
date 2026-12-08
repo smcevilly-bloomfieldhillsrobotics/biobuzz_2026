@@ -7,8 +7,8 @@ import com.pedropathing.drivetrain.DrivePowers
 import com.pedropathing.revhub.drivetrains.Mecanum
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp
-import org.firstinspires.ftc.teamcode.OdometrySubsystem
-import org.firstinspires.ftc.teamcode.RobotHardware
+import org.firstinspires.ftc.teamcode.subsystems.OdometrySubsystem
+import org.firstinspires.ftc.teamcode.subsystems.RobotHardware
 import kotlin.math.cos
 import kotlin.math.sin
 

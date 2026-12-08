@@ -2,7 +2,7 @@ package org.firstinspires.ftc.teamcode.nextftc
 
 import com.pedropathing.follower.Follower
 import com.pedropathing.paths.Path
-import org.firstinspires.ftc.teamcode.PassThroughMode
+import org.firstinspires.ftc.teamcode.auto.PassThroughMode
 
 /**
  * NextFTC Pedro Pathing Follow Path Command (https://nextftc.dev/).
