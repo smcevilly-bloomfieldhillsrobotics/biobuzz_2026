@@ -280,14 +280,16 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
             }
         )
 
-        val savedBaseVel = IntakeLauncherSubsystem.TARGET_VELOCITY
+        val savedNectarBaseVel = IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
+        val savedPollenBaseVel = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
         val shootTrigger = max(driver2.gamepad.right_trigger, driver1.gamepad.right_trigger)
         val intakeFwd = driver2.gamepad.right_bumper || driver1.gamepad.right_bumper
         val intakeRev = driver2.gamepad.left_bumper || driver1.gamepad.left_bumper
 
         if (!useLiveFormulaMode) {
-            // Temporarily drive subsystem at exact manualTestVelocity (distance = 0 bypasses distance slope)
-            IntakeLauncherSubsystem.TARGET_VELOCITY = manualTestVelocity
+            // Temporarily drive both independent launchers at exact manualTestVelocity (distance = 0 bypasses distance slope)
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = manualTestVelocity
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = manualTestVelocity
             intakeLauncher.update(
                 spinUpLaunchers = flywheelsEnabled,
                 nectarTrigger = shootTrigger,
@@ -298,7 +300,8 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
                 isAimedAtTarget = controls.isAimedAtTarget,
                 tagHeightInches = IntakeLauncherSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES
             )
-            IntakeLauncherSubsystem.TARGET_VELOCITY = savedBaseVel
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = savedNectarBaseVel
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = savedPollenBaseVel
         } else {
             intakeLauncher.update(
                 spinUpLaunchers = flywheelsEnabled,
@@ -471,8 +474,12 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
         latestFit = fit
         if (fit != null) {
             IntakeLauncherSubsystem.TARGET_VELOCITY = fit.targetVelocityAtBase
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = fit.targetVelocityAtBase
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = fit.targetVelocityAtBase
             IntakeLauncherSubsystem.VELOCITY_STEP_TICKS = fit.velocityStepPer10In
             LauncherConfig.TARGET_VELOCITY = fit.targetVelocityAtBase
+            LauncherConfig.NECTAR_TARGET_VELOCITY = fit.targetVelocityAtBase
+            LauncherConfig.POLLEN_TARGET_VELOCITY = fit.targetVelocityAtBase
             LauncherConfig.VELOCITY_STEP_TICKS = fit.velocityStepPer10In
         }
     }

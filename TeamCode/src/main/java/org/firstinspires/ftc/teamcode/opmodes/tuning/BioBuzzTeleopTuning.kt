@@ -77,21 +77,34 @@ class BioBuzzTeleopTuning : NextOpMode() {
         odometry.resetPosition(0.0, 0.0, 0.0)
         follower.setPose(Pose(0.0, 0.0, 0.0))
 
-        // Bind driver controls to live tuning callbacks:
+        // Bind driver controls to live tuning callbacks (dynamic step size: 1, 5, 10, 25, 50, 100, 200 ticks/sec):
         controls.bind(
             onResetOdometry = {
                 odometry.resetPosition(0.0, 0.0, 0.0)
                 follower.setPose(Pose(0.0, 0.0, 0.0))
+                controls.resetAimTracker()
             },
-
-            onNectarVelocityUp = { intakeLauncher.adjustNectarLauncherVelocity(50.0) },
-            onNectarVelocityDown = { intakeLauncher.adjustNectarLauncherVelocity(-50.0) },
-            onPollenVelocityUp = { intakeLauncher.adjustPollenLauncherVelocity(50.0) },
-            onPollenVelocityDown = { intakeLauncher.adjustPollenLauncherVelocity(-50.0) },
+            onNectarVelocityUp = { intakeLauncher.adjustNectarLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) },
+            onNectarVelocityDown = { intakeLauncher.adjustNectarLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) },
+            onPollenVelocityUp = { intakeLauncher.adjustPollenLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) },
+            onPollenVelocityDown = { intakeLauncher.adjustPollenLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) },
         )
 
+        // Step size controls: Gamepad 2 Y/B or Gamepad 1 RB/LB (1 -> 5 -> 10 -> 25 -> 50 -> 100 -> 200 ticks/sec)
+        driver2.y.onPress { intakeLauncher.increaseVelocityTuningStep() }
+        driver2.b.onPress { intakeLauncher.decreaseVelocityTuningStep() }
+        driver1.rightBumper.onPress { intakeLauncher.increaseVelocityTuningStep() }
+        driver1.leftBumper.onPress { intakeLauncher.decreaseVelocityTuningStep() }
+
+        // Also mirror D-Pad speed tuning onto Gamepad 1 so 1-controller solo tuning works seamlessly
+        driver1.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadRight.onPress { intakeLauncher.adjustPollenLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadLeft.onPress { intakeLauncher.adjustPollenLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
+
         telemetry.addData("Status", "TeleOp Tuning Mode Initialized")
-        telemetry.addData("Controls", "D-Pad Up/Down: Nectar RPM | D-Pad Left/Right: Pollen RPM")
+        telemetry.addData("Speed Tuning", "D-Pad U/D: Nectar (Right) | D-Pad L/R: Pollen (Left)")
+        telemetry.addData("Step Size", "GP2 Y/B or GP1 RB/LB (1, 5, 10, 25, 50, 100, 200)")
         telemetry.update()
     }
 
@@ -104,19 +117,50 @@ class BioBuzzTeleopTuning : NextOpMode() {
             odometry.update(null)
         }
         aimingSubsystem.refresh()
-        val aprilTag = aimingSubsystem.getStableAprilTag(ignoreUpsideDown = false)
+        val usePinpointGyro = odometry.isInitialized && !isCommandActive
+        val aprilTag = if (usePinpointGyro) {
+            aimingSubsystem.getBestAprilTag(ignoreUpsideDown = true)
+        } else {
+            aimingSubsystem.getStableAprilTag(ignoreUpsideDown = true)
+        }
+        val filteredDist = if (usePinpointGyro) {
+            aimingSubsystem.getFilteredHorizontalDistanceInches(
+                liveTag = aprilTag,
+                odomHeadingDeg = odometry.heading,
+                odomVelXInPerSec = odometry.velXInchesPerSec,
+                odomVelYInPerSec = odometry.velYInchesPerSec
+            )
+        } else null
+        val targetDist = filteredDist ?: aprilTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
 
         if (!isCommandActive) {
-            val powers = controls.getDrivePowersWithAutoAim(aprilTag?.txDegrees, aprilTag?.isValid == true)
+            val powers = controls.getDrivePowersWithAutoAim(
+                targetTxDegrees = aprilTag?.txDegrees,
+                isTagValid = aprilTag?.isValid == true,
+                targetDistanceInches = targetDist,
+                odomHeadingDeg = if (usePinpointGyro) odometry.heading else null,
+                odomHeadingVelDegPerSec = if (usePinpointGyro) odometry.headingVelocityDegPerSec else null,
+                visionTimestampMs = aprilTag?.frameTimestampMs,
+                visionLatencySec = aprilTag?.totalLatencySec ?: 0.0,
+                odomVelXInPerSec = if (usePinpointGyro) odometry.velXInchesPerSec else 0.0,
+                odomVelYInPerSec = if (usePinpointGyro) odometry.velYInchesPerSec else 0.0,
+                odomXIn = if (usePinpointGyro) odometry.posX else null,
+                odomYIn = if (usePinpointGyro) odometry.posY else null,
+                visionTagCount = aprilTag?.tagCount ?: 1
+            )
             pedroMecanum.drive(powers, true)
 
-            // Driver 2: Dual Launcher & Intake controls
+            // Dual Launcher & Intake controls (shootTrigger works from GP2 RT or GP1 RT for solo tuning)
+            val shootTrigger = kotlin.math.max(controls.nectarLauncherTrigger, driver1.gamepad.right_trigger)
             intakeLauncher.update(
                 controls.spinUpLaunchers,
-                controls.nectarLauncherTrigger,
+                shootTrigger,
                 controls.pollenLauncherTrigger,
                 controls.intakeForward,
-                controls.intakeReverse
+                controls.intakeReverse,
+                targetDist,
+                controls.isAimedAtTarget,
+                aprilTag?.avgTagHeightInches
             )
         } else {
             val p = controls.drivePowers
@@ -145,7 +189,14 @@ class BioBuzzTeleopTuning : NextOpMode() {
             "READY (Hold LT on GP1/GP2)"
         }
 
-        telemetry.addData("Auto-Aim Assist (Option A)", aimStatus)
+        telemetry.addData(
+            "Velocity Step Size",
+            "%.0f ticks/sec (GP2 Y/B or GP1 RB/LB to change | Base N:%.0f P:%.0f)",
+            intakeLauncher.tuningVelocityStepTicks,
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
+        )
+        telemetry.addData("Auto-Aim Assist", aimStatus)
         telemetry.addData("Auto Routine Status", autoStatusMessage)
         telemetrySubsystem.publishBioBuzzTeleopData(
             fieldCentric,
@@ -156,7 +207,8 @@ class BioBuzzTeleopTuning : NextOpMode() {
             intakeLauncher.measuredNectarVelocity,
             intakeLauncher.measuredPollenVelocity,
             robot.nectarLauncherServo?.position ?: 0.0,
-            robot.pollenLauncherServo?.position ?: 0.0
+            robot.pollenLauncherServo?.position ?: 0.0,
+            targetDist
         )
     }
 }

@@ -326,7 +326,9 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
         val currentTx = aprilTag?.txDegrees
         val aimErrorDeg = controls.lastAimErrorDegrees ?: if (currentTx != null) currentTx - expectedOffset else null
-        val servosOpenNow = abs((robot.nectarLauncherServo?.position ?: IntakeLauncherSubsystem.SERVO_REST_POSITION) - IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION) < 0.08
+        val servosOpenNow = intakeLauncher.isNectarFiringLatched || intakeLauncher.isPollenFiringLatched ||
+            abs((robot.nectarLauncherServo?.position ?: IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION) - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08 ||
+            abs((robot.pollenLauncherServo?.position ?: IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION) - IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION) < 0.08
         flightLogger?.log(
             RobotFlightLogger.LogRow(
                 phaseOrStep = if (isCommandActive) "AUTO_ROUTINE" else "MANUAL_DRIVE",

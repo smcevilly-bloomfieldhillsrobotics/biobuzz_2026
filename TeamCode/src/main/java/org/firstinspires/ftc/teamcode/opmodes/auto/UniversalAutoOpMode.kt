@@ -635,19 +635,23 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
 
             override fun preSpinFlywheels(targetVel: Double) {
-                robot.launcherMotor?.velocity = targetVel
-                robot.pollenLauncher?.velocity = targetVel
+                preSpinDualFlywheels(targetVel, targetVel)
+            }
+
+            override fun preSpinDualFlywheels(nectarTargetVel: Double, pollenTargetVel: Double) {
+                robot.nectarLauncher?.velocity = nectarTargetVel
+                robot.pollenLauncher?.velocity = pollenTargetVel
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
-                intakeLauncher.recordExternalActuatorState(targetVel, intakeLauncher.intakePower)
+                intakeLauncher.recordExternalActuatorState(nectarTargetVel, intakeLauncher.intakePower, pollenTargetVel)
             }
 
             override fun stopFlywheelsAndServos() {
-                robot.launcherMotor?.velocity = 0.0
+                robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
-                intakeLauncher.recordExternalActuatorState(0.0, intakeLauncher.intakePower)
+                intakeLauncher.recordExternalActuatorState(0.0, intakeLauncher.intakePower, 0.0)
             }
 
             override fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {
@@ -763,11 +767,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         FieldPoseHandoff.record(pose.x(), pose.y(), Math.toDegrees(pose.heading()), config.alliance)
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
-        val nectarVel = robot.launcherMotor?.velocity ?: 0.0
+        val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
         val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
         val rightServo = robot.nectarLauncherServo?.position ?: 0.0
         val leftServo = robot.pollenLauncherServo?.position ?: 0.0
-        val servosOpenNow = kotlin.math.abs(rightServo - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08
+        val servosOpenNow = kotlin.math.abs(rightServo - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08 ||
+            kotlin.math.abs(leftServo - IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION) < 0.08
         val effectiveDist = latestFilteredAutoDistInches ?: tag?.horizontalDistanceInches?.takeIf { it > 0.0 }
         val aimOff = DriverControls.computeAimOffsetDegrees(effectiveDist)
         val aimErr = latestGyroFusedAutoAimErrDeg ?: if (tag != null && tag.isValid) tag.txDegrees - aimOff else null

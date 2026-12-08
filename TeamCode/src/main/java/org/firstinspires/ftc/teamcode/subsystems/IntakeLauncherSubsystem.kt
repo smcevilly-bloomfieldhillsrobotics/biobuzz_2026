@@ -42,15 +42,19 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     companion object {
         /**
-         * The SINGLE master target velocity for the launcher flywheel at base horizontal floor
-         * distance (56.0" robot-center-to-tag horizontal floor distance into a TIPPED_UP Hive).
-         * Tunable live via FTC Dashboard (http://192.168.43.1:8080/dash) or Gamepad D-Pad.
-         * Default: 1450.0 ticks/sec.
+         * Master baseline velocity @ 56.0" horizontal floor distance into a TIPPED_UP Hive.
+         * Left motor = Pollen ([POLLEN_TARGET_VELOCITY]), Right motor = Nectar ([NECTAR_TARGET_VELOCITY]).
+         * Both sides can be tuned independently via FTC Dashboard or Gamepad while sharing
+         * single-button spin-up ('A') and single-button speed-gated latched shooting ('RT').
          */
         @JvmField var TARGET_VELOCITY = 1450.0
+        @JvmField var NECTAR_TARGET_VELOCITY = 1450.0 // Right side motor (Nectar)
+        @JvmField var POLLEN_TARGET_VELOCITY = 1450.0 // Left side motor (Pollen)
         const val MIN_VELOCITY_TOLERANCE_TICKS = 15.0
 
         val MIN_VELOCITY: Double get() = TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
+        val NECTAR_MIN_VELOCITY: Double get() = NECTAR_TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
+        val POLLEN_MIN_VELOCITY: Double get() = POLLEN_TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
 
         // Reference horizontal floor distance (robot center to AprilTag cluster plumb-line on floor).
         @JvmField var BASE_DISTANCE_INCHES = 56.0
@@ -134,6 +138,10 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         @JvmField var SCOOPER_UP_POSITION = 1.0
         @JvmField var SCOOPER_DOWN_POSITION = 0.0
 
+        // Live Gamepad Velocity Tuning Step Sizes (ticks/sec)
+        val VELOCITY_TUNING_STEPS = doubleArrayOf(1.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0)
+        const val DEFAULT_VELOCITY_STEP_INDEX = 4 // 50.0 ticks/sec default
+
         // Intake Power Levels (tunable live via FTC Dashboard):
         // - Full power (1.0) during normal floor/Garden/Flower intaking
         // - Reduced power (0.55) while shooting so balls space out and flywheels recover RPM between shots
@@ -144,8 +152,28 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     var intakePower: Double = 0.0
         private set
 
-    var currentTargetVelocity: Double = 0.0
+    var currentNectarTargetVelocity: Double = 0.0
         private set
+
+    var currentPollenTargetVelocity: Double = 0.0
+        private set
+
+    private var velocityStepIndex: Int = DEFAULT_VELOCITY_STEP_INDEX
+    val tuningVelocityStepTicks: Double
+        get() = VELOCITY_TUNING_STEPS[velocityStepIndex]
+
+    fun increaseVelocityTuningStep(): Double {
+        velocityStepIndex = (velocityStepIndex + 1).coerceAtMost(VELOCITY_TUNING_STEPS.lastIndex)
+        return tuningVelocityStepTicks
+    }
+
+    fun decreaseVelocityTuningStep(): Double {
+        velocityStepIndex = (velocityStepIndex - 1).coerceAtLeast(0)
+        return tuningVelocityStepTicks
+    }
+
+    val currentTargetVelocity: Double
+        get() = if (currentNectarTargetVelocity > 0.0) currentNectarTargetVelocity else currentPollenTargetVelocity
 
     var scooperPosition: Double = SCOOPER_UP_POSITION
         private set
@@ -159,18 +187,29 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     val isScooperEngaged: Boolean
         get() = abs(scooperPosition - SCOOPER_DOWN_POSITION) < 0.1
 
-    /** Latched firing state: once speed is reached during trigger hold, stay open until trigger is released */
-    private var isFiringLatched = false
+    /**
+     * Independent per-side latched firing states:
+     * When the single shoot trigger (RT) is held, each side's feeder servo opens ONLY once its own
+     * motor reaches its respective target speed, and then stays latched open until RT is released.
+     */
+    var isNectarFiringLatched: Boolean = false
+        private set
+
+    var isPollenFiringLatched: Boolean = false
+        private set
 
     // Last-commanded actuator cache to avoid redundant RS-485/PWM writes on unchanged values
-    private var lastCmdTargetVel = Double.NaN
+    private var lastSyncedMasterTargetVel = TARGET_VELOCITY
+    private var lastCmdNectarTargetVel = Double.NaN
+    private var lastCmdPollenTargetVel = Double.NaN
     private var lastCmdIntakePower = Double.NaN
     private var lastCmdRightServo = Double.NaN
     private var lastCmdLeftServo = Double.NaN
     private var lastCmdScooperServo = Double.NaN
 
     fun invalidateCommandCache() {
-        lastCmdTargetVel = Double.NaN
+        lastCmdNectarTargetVel = Double.NaN
+        lastCmdPollenTargetVel = Double.NaN
         lastCmdIntakePower = Double.NaN
         lastCmdRightServo = Double.NaN
         lastCmdLeftServo = Double.NaN
@@ -178,19 +217,26 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     }
 
     /**
-     * Syncs tracked target velocity, intake power, and sampled encoder speeds when an external
+     * Syncs tracked target velocities, intake power, and sampled encoder speeds when an external
      * autonomous command ([LaunchRoutineCommand] or pre-spin hook) drives the actuators directly,
      * keeping Driver Hub telemetry, FTC Dashboard plots, and [RobotFlightLogger] CSVs accurate.
      */
-    fun recordExternalActuatorState(targetVel: Double, intakePowerCmd: Double) {
-        currentTargetVelocity = targetVel
+    @JvmOverloads
+    fun recordExternalActuatorState(
+        nectarTargetVel: Double,
+        intakePowerCmd: Double,
+        pollenTargetVel: Double = nectarTargetVel
+    ) {
+        currentNectarTargetVelocity = nectarTargetVel
+        currentPollenTargetVelocity = pollenTargetVel
         intakePower = intakePowerCmd
-        measuredNectarVelocity = robot.nectarLauncher?.velocity ?: (robot.pollenLauncher?.velocity ?: 0.0)
+        measuredNectarVelocity = robot.nectarLauncher?.velocity ?: 0.0
         measuredPollenVelocity = robot.pollenLauncher?.velocity ?: 0.0
     }
 
     init {
-        robot.launcherServo?.position = SERVO_REST_POSITION
+        robot.nectarLauncherServo?.position = RIGHT_SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION
         lastCmdScooperServo = SCOOPER_UP_POSITION
         applyPIDFCoefficients()
@@ -198,18 +244,35 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
 
     fun applyPIDFCoefficients() {
         val pidf = PIDFCoefficients(LAUNCHER_P, LAUNCHER_I, LAUNCHER_D, LAUNCHER_F)
-        robot.launcherMotor?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
+        robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
         robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
     }
 
+    /** Adjusts both Nectar (Right) and Pollen (Left) target velocities together. */
     fun adjustVelocity(delta: Double) {
-        TARGET_VELOCITY = (TARGET_VELOCITY + delta).coerceIn(800.0, 2200.0)
+        NECTAR_TARGET_VELOCITY = (NECTAR_TARGET_VELOCITY + delta).coerceIn(800.0, 2200.0)
+        POLLEN_TARGET_VELOCITY = (POLLEN_TARGET_VELOCITY + delta).coerceIn(800.0, 2200.0)
+        TARGET_VELOCITY = NECTAR_TARGET_VELOCITY
+        lastSyncedMasterTargetVel = TARGET_VELOCITY
+        LauncherConfig.NECTAR_TARGET_VELOCITY = NECTAR_TARGET_VELOCITY
+        LauncherConfig.POLLEN_TARGET_VELOCITY = POLLEN_TARGET_VELOCITY
+        LauncherConfig.TARGET_VELOCITY = TARGET_VELOCITY
     }
 
-    fun adjustNectarLauncherVelocity(delta: Double) = adjustVelocity(delta)
-    fun adjustPollenLauncherVelocity(delta: Double) = adjustVelocity(delta)
-    fun adjustLauncher1Velocity(delta: Double) = adjustVelocity(delta)
-    fun adjustLauncher2Velocity(delta: Double) = adjustVelocity(delta)
+    /** Adjusts only the Right-side Nectar launcher base target velocity. */
+    fun adjustNectarLauncherVelocity(delta: Double) {
+        NECTAR_TARGET_VELOCITY = (NECTAR_TARGET_VELOCITY + delta).coerceIn(800.0, 2200.0)
+        LauncherConfig.NECTAR_TARGET_VELOCITY = NECTAR_TARGET_VELOCITY
+    }
+
+    /** Adjusts only the Left-side Pollen launcher base target velocity. */
+    fun adjustPollenLauncherVelocity(delta: Double) {
+        POLLEN_TARGET_VELOCITY = (POLLEN_TARGET_VELOCITY + delta).coerceIn(800.0, 2200.0)
+        LauncherConfig.POLLEN_TARGET_VELOCITY = POLLEN_TARGET_VELOCITY
+    }
+
+    fun adjustLauncher1Velocity(delta: Double) = adjustNectarLauncherVelocity(delta)
+    fun adjustLauncher2Velocity(delta: Double) = adjustPollenLauncherVelocity(delta)
 
     fun adjustPulseDuration(deltaMs: Long) {
         SERVO_PULSE_DURATION_MS = (SERVO_PULSE_DURATION_MS + deltaMs).coerceAtLeast(5L)
@@ -300,6 +363,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
      * - [distanceToAprilTagInches]: Auto-adjusts launch velocity if within valid target distance
      * - [isAimedAtTarget]: Guards servo opening until robot is at the correct heading angle
      */
+    @JvmOverloads
     fun update(
         spinUpLaunchers: Boolean,
         nectarTrigger: Float,
@@ -308,7 +372,9 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         leftBumper: Boolean,
         distanceToAprilTagInches: Double? = null,
         isAimedAtTarget: Boolean = true,
-        tagHeightInches: Double? = null
+        tagHeightInches: Double? = null,
+        measuredNectarVelOverride: Double? = null,
+        measuredPollenVelOverride: Double? = null
     ) {
         // Sync live PIDF changes made via FTC Dashboard
         if (LAUNCHER_P != lastP || LAUNCHER_I != lastI || LAUNCHER_D != lastD || LAUNCHER_F != lastF) {
@@ -319,54 +385,88 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             lastF = LAUNCHER_F
         }
 
-        val rightTriggerPressed = nectarTrigger > 0.1f
+        // If legacy master TARGET_VELOCITY was edited externally (e.g. calibrator or Dashboard), sync both sides
+        if (TARGET_VELOCITY != lastSyncedMasterTargetVel) {
+            NECTAR_TARGET_VELOCITY = TARGET_VELOCITY
+            POLLEN_TARGET_VELOCITY = TARGET_VELOCITY
+            lastSyncedMasterTargetVel = TARGET_VELOCITY
+        }
 
-        // 1. Launcher Flywheel Spin Up: Turned ON via Button 'A' (spinUpLaunchers)
-        val currentTarget = if (spinUpLaunchers) {
-             if (distanceToAprilTagInches != null && distanceToAprilTagInches > 0.0) {
-                 getDistanceScaledVelocity(TARGET_VELOCITY, distanceToAprilTagInches, tagHeightInches)
-             } else {
-                 getDistanceScaledVelocity(TARGET_VELOCITY, 0.0, tagHeightInches)
-             }
+        val shootTriggerPressed = nectarTrigger > 0.1f
+
+        // 1. Dual Launcher Flywheel Spin Up: Single button ('A' / spinUpLaunchers) commands each
+        //    motor (Right = Nectar, Left = Pollen) to its own independent distance-scaled velocity.
+        val dist = if (distanceToAprilTagInches != null && distanceToAprilTagInches > 0.0) {
+            distanceToAprilTagInches
         } else {
             0.0
         }
-        currentTargetVelocity = currentTarget
-        if (lastCmdTargetVel.isNaN() || abs(lastCmdTargetVel - currentTarget) > 1e-2) {
-            lastCmdTargetVel = currentTarget
-            robot.launcherMotor?.velocity = currentTarget
-            robot.pollenLauncher?.velocity = currentTarget
+        val nectarTarget = if (spinUpLaunchers) {
+            getDistanceScaledVelocity(NECTAR_TARGET_VELOCITY, dist, tagHeightInches)
+        } else {
+            0.0
+        }
+        val pollenTarget = if (spinUpLaunchers) {
+            getDistanceScaledVelocity(POLLEN_TARGET_VELOCITY, dist, tagHeightInches)
+        } else {
+            0.0
         }
 
-        // 2. Feeder Servo Actuation (computed before intake so releasing RT clears latch immediately):
-        // Sample motor velocities once from the per-loop bulk read cache
-        measuredNectarVelocity = robot.nectarLauncher?.velocity ?: (robot.pollenLauncher?.velocity ?: 0.0)
-        measuredPollenVelocity = robot.pollenLauncher?.velocity ?: 0.0
-        val currentVelocity = measuredNectarVelocity
-        val minAcceptableVel = if (currentTarget > 0) currentTarget - MIN_VELOCITY_TOLERANCE_TICKS else MIN_VELOCITY
-        val atSpeed = spinUpLaunchers && currentVelocity >= minAcceptableVel
+        currentNectarTargetVelocity = nectarTarget
+        currentPollenTargetVelocity = pollenTarget
 
-        if (rightTriggerPressed) {
-            if (atSpeed) {
-                isFiringLatched = true
+        if (lastCmdNectarTargetVel.isNaN() || abs(lastCmdNectarTargetVel - nectarTarget) > 1e-2) {
+            lastCmdNectarTargetVel = nectarTarget
+            robot.nectarLauncher?.velocity = nectarTarget
+        }
+        if (lastCmdPollenTargetVel.isNaN() || abs(lastCmdPollenTargetVel - pollenTarget) > 1e-2) {
+            lastCmdPollenTargetVel = pollenTarget
+            robot.pollenLauncher?.velocity = pollenTarget
+        }
+
+        // 2. Per-Side Feeder Servo Actuation:
+        //    Single shoot trigger (RT) initiates shooting for both sides, but each side's servo
+        //    opens ONLY once its respective motor hits its target velocity, and stays latched open
+        //    until the shoot trigger is released.
+        measuredNectarVelocity = measuredNectarVelOverride ?: (robot.nectarLauncher?.velocity ?: 0.0)
+        measuredPollenVelocity = measuredPollenVelOverride ?: (robot.pollenLauncher?.velocity ?: 0.0)
+
+        val minAcceptableNectarVel = if (nectarTarget > 0.0) nectarTarget - MIN_VELOCITY_TOLERANCE_TICKS else NECTAR_MIN_VELOCITY
+        val minAcceptablePollenVel = if (pollenTarget > 0.0) pollenTarget - MIN_VELOCITY_TOLERANCE_TICKS else POLLEN_MIN_VELOCITY
+
+        val hasNectarFeedback = measuredNectarVelOverride != null || robot.nectarLauncher != null
+        val hasPollenFeedback = measuredPollenVelOverride != null || robot.pollenLauncher != null
+
+        val nectarAtSpeed = spinUpLaunchers && nectarTarget > 0.0 &&
+            hasNectarFeedback && measuredNectarVelocity >= minAcceptableNectarVel
+        val pollenAtSpeed = spinUpLaunchers && pollenTarget > 0.0 &&
+            hasPollenFeedback && measuredPollenVelocity >= minAcceptablePollenVel
+
+        if (shootTriggerPressed && spinUpLaunchers) {
+            if (nectarAtSpeed) {
+                isNectarFiringLatched = true
+            }
+            if (pollenAtSpeed) {
+                isPollenFiringLatched = true
             }
         } else {
-            isFiringLatched = false
+            isNectarFiringLatched = false
+            isPollenFiringLatched = false
         }
 
         // 3. Dual Intake Control:
-        //    When shooting (Right Trigger pulled or latched), feed at slower SHOOTING_INTAKE_POWER
+        //    When shooting (Right Trigger pulled or either side latched), feed at slower SHOOTING_INTAKE_POWER
         //    even if Driver 2 is simultaneously holding Right Bumper, then restore full power on release.
-        val isShootingFeed = rightTriggerPressed || isFiringLatched
+        val isShootingFeed = shootTriggerPressed || isNectarFiringLatched || isPollenFiringLatched
         when {
-            leftBumper && !rightTriggerPressed -> runIntakeReverse()
+            leftBumper && !shootTriggerPressed -> runIntakeReverse()
             isShootingFeed -> runIntakeForShooting()
             rightBumper -> runIntakeForward()
             else -> stopIntake()
         }
 
-        val rightServoPos = if (isFiringLatched) SERVO_LAUNCH_POSITION else SERVO_REST_POSITION
-        val leftServoPos = if (isFiringLatched) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
+        val rightServoPos = if (isNectarFiringLatched) RIGHT_SERVO_LAUNCH_POSITION else RIGHT_SERVO_REST_POSITION
+        val leftServoPos = if (isPollenFiringLatched) LEFT_SERVO_LAUNCH_POSITION else LEFT_SERVO_REST_POSITION
 
         if (lastCmdRightServo.isNaN() || abs(lastCmdRightServo - rightServoPos) > 1e-4) {
             lastCmdRightServo = rightServoPos
@@ -383,15 +483,18 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     }
 
     override fun stop() {
-        isFiringLatched = false
+        isNectarFiringLatched = false
+        isPollenFiringLatched = false
+        currentNectarTargetVelocity = 0.0
+        currentPollenTargetVelocity = 0.0
         intakePower = 0.0
         invalidateCommandCache()
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
-        robot.nectarLauncherServo?.position = SERVO_REST_POSITION
+        robot.nectarLauncherServo?.position = RIGHT_SERVO_REST_POSITION
         robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION
-        robot.launcherMotor?.velocity = 0.0
+        robot.nectarLauncher?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
     }
 }

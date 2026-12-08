@@ -38,33 +38,48 @@ object TeleopCornerIntakeShootCommand {
         val bestTarget = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
         val distInches = bestTarget?.horizontalDistanceInches ?: 36.0
         val tagHeightInches = bestTarget?.avgTagHeightInches
-        val launchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-            IntakeLauncherSubsystem.TARGET_VELOCITY,
+        val nectarLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+            distInches,
+            tagHeightInches
+        )
+        val pollenLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
             distInches,
             tagHeightInches
         )
 
         return series(
-            // 1. Initial Launch Sequence (distance-scaled RPM)
+            // 1. Initial Launch Sequence (distance-scaled RPM per side)
             instant {
-                onStatusUpdate?.invoke("TeleOp Auto: 1st Launch @ ${launchVel.toInt()} RPM (${distInches.toInt()}\")...")
+                onStatusUpdate?.invoke("TeleOp Auto: 1st Launch @ N:${nectarLaunchVel.toInt()} / P:${pollenLaunchVel.toInt()} (${distInches.toInt()}\")...")
             },
             LaunchRoutineCommand(
                 robot = robot,
                 durationMs = 4000L,
-                targetVelocity = launchVel,
-                minVelocity = launchVel - 15.0,
+                targetVelocity = nectarLaunchVel,
+                pollenTargetVelocity = pollenLaunchVel,
+                minVelocity = null,
+                pollenMinVelocity = null,
                 velocitySupplier = {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                        IntakeLauncherSubsystem.TARGET_VELOCITY,
+                        IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+                        t?.horizontalDistanceInches ?: distInches,
+                        t?.avgTagHeightInches ?: tagHeightInches
+                    )
+                },
+                pollenVelocitySupplier = {
+                    val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                        IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
                         t?.horizontalDistanceInches ?: distInches,
                         t?.avgTagHeightInches ?: tagHeightInches
                     )
                 },
                 tagValidator = { true },
                 onStatusUpdate = onStatusUpdate,
-                onStart = { onStatusUpdate?.invoke("Spinning up flywheels...") }
+                onStart = { onStatusUpdate?.invoke("Spinning up dual flywheels...") }
             ),
 
             // 2. Drive through Tile 7 to (0, 0) corner @ 270° with intake already running (servos closed)
@@ -74,7 +89,7 @@ object TeleopCornerIntakeShootCommand {
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
                 robot.intake?.power = -1.0
                 robot.intake2?.power = 1.0
-                robot.launcherMotor?.velocity = 0.0
+                robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
             },
             *toOriginPaths.toTypedArray(),
@@ -102,26 +117,41 @@ object TeleopCornerIntakeShootCommand {
             instant {
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 val secondDist = tag?.horizontalDistanceInches ?: distInches
-                val secondLaunchVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                    IntakeLauncherSubsystem.TARGET_VELOCITY,
+                val secondNectarVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                    IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+                    secondDist,
+                    tag?.avgTagHeightInches ?: tagHeightInches
+                )
+                val secondPollenVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                    IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
                     secondDist,
                     tag?.avgTagHeightInches ?: tagHeightInches
                 )
                 if (tag != null && tag.isValid) {
-                    onStatusUpdate?.invoke("AprilTag confirmed! 2nd Launch @ ${secondLaunchVel.toInt()} RPM (${secondDist.toInt()}\")...")
+                    onStatusUpdate?.invoke("AprilTag confirmed! 2nd Launch @ N:${secondNectarVel.toInt()} / P:${secondPollenVel.toInt()} (${secondDist.toInt()}\")...")
                 } else {
-                    onStatusUpdate?.invoke("Checking AprilTag... attempting 2nd Launch @ ${secondLaunchVel.toInt()} RPM...")
+                    onStatusUpdate?.invoke("Checking AprilTag... attempting 2nd Launch @ N:${secondNectarVel.toInt()} / P:${secondPollenVel.toInt()}...")
                 }
             },
             LaunchRoutineCommand(
                 robot = robot,
                 durationMs = 4000L,
-                targetVelocity = launchVel,
-                minVelocity = launchVel - 15.0,
+                targetVelocity = nectarLaunchVel,
+                pollenTargetVelocity = pollenLaunchVel,
+                minVelocity = null,
+                pollenMinVelocity = null,
                 velocitySupplier = {
                     val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                     IntakeLauncherSubsystem.getDistanceScaledVelocity(
-                        IntakeLauncherSubsystem.TARGET_VELOCITY,
+                        IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+                        t?.horizontalDistanceInches ?: distInches,
+                        t?.avgTagHeightInches ?: tagHeightInches
+                    )
+                },
+                pollenVelocitySupplier = {
+                    val t = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+                    IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                        IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
                         t?.horizontalDistanceInches ?: distInches,
                         t?.avgTagHeightInches ?: tagHeightInches
                     )
@@ -131,12 +161,12 @@ object TeleopCornerIntakeShootCommand {
                     tag != null && tag.isValid
                 },
                 onStatusUpdate = onStatusUpdate,
-                onStart = { onStatusUpdate?.invoke("Spinning up flywheels & verifying AprilTag for 2nd launch...") }
+                onStart = { onStatusUpdate?.invoke("Spinning up dual flywheels & verifying AprilTag for 2nd launch...") }
             ),
             instant {
                 robot.intake?.power = 0.0
                 robot.intake2?.power = 0.0
-                robot.launcherMotor?.velocity = 0.0
+                robot.nectarLauncher?.velocity = 0.0
                 robot.pollenLauncher?.velocity = 0.0
                 onStatusUpdate?.invoke("TeleOp Auto Sequence Complete! Manual Control Restored.")
             }

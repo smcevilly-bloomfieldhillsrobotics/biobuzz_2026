@@ -1012,4 +1012,149 @@ class AprilTagAimOptimizerTest {
         assertEquals("Pinpoint IMU heading must stay 100% preserved during XY collision recovery", 90.0, recRes.newHeadingDeg, 1e-6)
         assertEquals(1, localizer.collisionRecoveriesCount)
     }
+
+    @Test
+    fun independentDualLaunchersUseSingleShootTriggerAndLatchEachServoOnlyAfterItsSideHitsSpeed() {
+        val savedMaster = IntakeLauncherSubsystem.TARGET_VELOCITY
+        val savedNectar = IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
+        val savedPollen = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
+        try {
+            assertEquals(1450.0, LauncherConfig.NECTAR_TARGET_VELOCITY, 1e-6)
+            assertEquals(1450.0, LauncherConfig.POLLEN_TARGET_VELOCITY, 1e-6)
+
+            val hw = RobotHardware()
+            val subsystem = IntakeLauncherSubsystem(hw)
+
+            // Verify dynamic tuning step cycling (default 50 -> down to 25, 10, 5, 1 and up to 100, 200)
+            assertEquals(50.0, subsystem.tuningVelocityStepTicks, 1e-6)
+            assertEquals(25.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
+            assertEquals(10.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
+            assertEquals(5.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
+            assertEquals(1.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
+            assertEquals(1.0, subsystem.decreaseVelocityTuningStep(), 1e-6) // clamps at min 1.0
+            subsystem.adjustNectarLauncherVelocity(subsystem.tuningVelocityStepTicks)
+            assertEquals(1451.0, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, 1e-6)
+            assertEquals(1450.0, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, 1e-6)
+            repeat(6) { subsystem.increaseVelocityTuningStep() }
+            assertEquals(200.0, subsystem.tuningVelocityStepTicks, 1e-6)
+            assertEquals(200.0, subsystem.increaseVelocityTuningStep(), 1e-6) // clamps at max 200.0
+
+            // Configure independent speeds: Right (Nectar) = 1550, Left (Pollen) = 1400 (@ 56" base distance)
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1550.0
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1400.0
+
+            // 1. Single spin-up button (A) + Single shoot trigger (RT = 0.8f, LT = 0.0f) at 66.0" (+25 ticks/s distance scale):
+            //    Expected targets: Nectar = 1575.0 (min 1560.0), Pollen = 1425.0 (min 1410.0).
+            //    Pollen (Left) has already reached 1418.0 (>= 1410.0), while Nectar (Right) is still at 1490.0 (< 1560.0).
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.8f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false,
+                distanceToAprilTagInches = 66.0,
+                tagHeightInches = 49.0,
+                measuredNectarVelOverride = 1490.0,
+                measuredPollenVelOverride = 1418.0
+            )
+            assertEquals(1575.0, subsystem.currentNectarTargetVelocity, 1e-6)
+            assertEquals(1425.0, subsystem.currentPollenTargetVelocity, 1e-6)
+            assertTrue("Left (Pollen) servo must open once Pollen reaches speed", subsystem.isPollenFiringLatched)
+            assertFalse("Right (Nectar) servo must remain closed until Nectar reaches speed", subsystem.isNectarFiringLatched)
+
+            // 2. Next tick (RT still held): a Pollen ball exits and dips Pollen RPM to 1320 (< 1410),
+            //    while Nectar (Right) finishes spinning up to 1565 (>= 1560):
+            //    - Left (Pollen) servo MUST STAY LATCHED OPEN until RT is released!
+            //    - Right (Nectar) servo NOW OPENS & LATCHES!
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.8f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false,
+                distanceToAprilTagInches = 66.0,
+                tagHeightInches = 49.0,
+                measuredNectarVelOverride = 1565.0,
+                measuredPollenVelOverride = 1320.0
+            )
+            assertTrue("Left (Pollen) servo must stay latched open through ball RPM dips while RT is held", subsystem.isPollenFiringLatched)
+            assertTrue("Right (Nectar) servo must open once Nectar hits speed", subsystem.isNectarFiringLatched)
+
+            // 3. Releasing RT closes BOTH servos immediately
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.0f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false,
+                distanceToAprilTagInches = 66.0,
+                tagHeightInches = 49.0,
+                measuredNectarVelOverride = 1575.0,
+                measuredPollenVelOverride = 1425.0
+            )
+            assertFalse("Releasing RT must close Right (Nectar) servo immediately", subsystem.isNectarFiringLatched)
+            assertFalse("Releasing RT must close Left (Pollen) servo immediately", subsystem.isPollenFiringLatched)
+
+            // 4. Autonomous LaunchRoutineCommand: independent speeds, per-side servo latching, and dual-barrel 4-ball dip exit
+            var nowMs = 1_000L
+            var measNectar = 1480.0
+            var measPollen = 1395.0
+            val autoCmd = LaunchRoutineCommand(
+                clockMs = { nowMs },
+                targetVelocity = 1550.0,
+                pollenTargetVelocity = 1400.0,
+                measuredVelocitySupplier = { measNectar },
+                measuredPollenVelocitySupplier = { measPollen },
+                tagValidator = { true },
+                minSpinupMs = 250L,
+                feedDurationMs = 2500L,
+                enableEarlyBallCountExit = true,
+                expectedBallCount = 4,
+                onStart = {}
+            )
+            autoCmd.start()
+            nowMs = 1_260L
+            autoCmd.execute()
+            assertTrue("Pollen servo must latch open at 1395 (>= 1385)", autoCmd.isPollenServoOpen)
+            assertFalse("Nectar servo must stay closed while at 1480 (< 1535)", autoCmd.isNectarServoOpen)
+            assertFalse("Full 2-barrel launch timer waits for second barrel spin-up", autoCmd.isLaunching)
+
+            // Nectar hits 1545 while Pollen dips slightly -> both latched open & Phase 1 launches!
+            nowMs = 1_320L
+            measNectar = 1545.0
+            measPollen = 1340.0
+            autoCmd.execute()
+            assertTrue(autoCmd.isPollenServoOpen)
+            assertTrue(autoCmd.isNectarServoOpen)
+            assertTrue(autoCmd.isLaunching)
+
+            // Recover both barrels, then fire 2 balls from Left (Pollen) + 2 balls from Right (Nectar) = 4 total exits!
+            nowMs = 1_360L
+            measNectar = 1550.0
+            measPollen = 1400.0
+            autoCmd.execute()
+
+            // 2 Pollen ball dips
+            for (step in 0 until 2) {
+                nowMs += 80L; measPollen = 1330.0; autoCmd.execute()
+                nowMs += 80L; measPollen = 1400.0; autoCmd.execute()
+            }
+            // 2 Nectar ball dips
+            for (step in 0 until 2) {
+                nowMs += 80L; measNectar = 1480.0; autoCmd.execute()
+                nowMs += 80L; measNectar = 1550.0; autoCmd.execute()
+            }
+            assertEquals(4, autoCmd.detectedBallExitsCount)
+            nowMs += 250L
+            autoCmd.execute()
+            assertTrue("LaunchRoutineCommand must finish early after 2 Pollen + 2 Nectar ball exits settle", autoCmd.isFinished())
+        } finally {
+            IntakeLauncherSubsystem.TARGET_VELOCITY = savedMaster
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = savedNectar
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = savedPollen
+            LauncherConfig.TARGET_VELOCITY = savedMaster
+            LauncherConfig.NECTAR_TARGET_VELOCITY = savedNectar
+            LauncherConfig.POLLEN_TARGET_VELOCITY = savedPollen
+        }
+    }
 }

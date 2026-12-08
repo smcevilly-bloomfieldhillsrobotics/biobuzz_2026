@@ -38,12 +38,25 @@ class BioBuzzLauncherTeleop : NextOpMode() {
         pedroMecanum = robot.createPedroMecanum(hardwareMap)
         intakeLauncher = IntakeLauncherSubsystem(robot)
 
-        driver2.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(50.0) }
-        driver2.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-50.0) }
-        driver2.dpadRight.onPress { intakeLauncher.adjustPollenLauncherVelocity(50.0) }
-        driver2.dpadLeft.onPress { intakeLauncher.adjustPollenLauncherVelocity(-50.0) }
+        // Independent speed adjustments using live selectable step size (1, 5, 10, 25, 50, 100, 200 ticks/sec)
+        driver2.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver2.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
+        driver2.dpadRight.onPress { intakeLauncher.adjustPollenLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver2.dpadLeft.onPress { intakeLauncher.adjustPollenLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
 
-        telemetry.addData("Status", "Launcher Subsystem & Drivetrain Ready (Dedicated Controllers)")
+        driver1.dpadUp.onPress { intakeLauncher.adjustNectarLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadDown.onPress { intakeLauncher.adjustNectarLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadRight.onPress { intakeLauncher.adjustPollenLauncherVelocity(intakeLauncher.tuningVelocityStepTicks) }
+        driver1.dpadLeft.onPress { intakeLauncher.adjustPollenLauncherVelocity(-intakeLauncher.tuningVelocityStepTicks) }
+
+        // Step size controls: GP2 Y/B or GP1 RB/LB
+        driver2.y.onPress { intakeLauncher.increaseVelocityTuningStep() }
+        driver2.b.onPress { intakeLauncher.decreaseVelocityTuningStep() }
+        driver1.rightBumper.onPress { intakeLauncher.increaseVelocityTuningStep() }
+        driver1.leftBumper.onPress { intakeLauncher.decreaseVelocityTuningStep() }
+
+        telemetry.addData("Status", "Launcher Subsystem & Drivetrain Ready")
+        telemetry.addData("Step Size", "GP2 Y/B or GP1 RB/LB (1, 5, 10, 25, 50, 100, 200)")
         telemetry.update()
     }
 
@@ -66,8 +79,8 @@ class BioBuzzLauncherTeleop : NextOpMode() {
             pedroMecanum.stop()
         }
 
-        val spinUpLaunchers = driver2.gamepad.a
-        val nectarLauncherTrigger = driver2.gamepad.right_trigger
+        val spinUpLaunchers = driver2.gamepad.a || driver1.gamepad.a
+        val nectarLauncherTrigger = kotlin.math.max(driver2.gamepad.right_trigger, driver1.gamepad.right_trigger)
         val pollenLauncherTrigger = driver2.gamepad.left_trigger
         val intakeForward = driver2.gamepad.right_bumper
         val intakeReverse = driver2.gamepad.left_bumper
@@ -79,19 +92,27 @@ class BioBuzzLauncherTeleop : NextOpMode() {
             intakeReverse
         )
 
-        val launcherVel = robot.launcherMotor?.velocity ?: 0.0
+        val nectarVel = intakeLauncher.measuredNectarVelocity
+        val pollenVel = intakeLauncher.measuredPollenVelocity
 
         val packet = TelemetryPacket()
-        packet.put("Launcher Vel", launcherVel)
-        packet.put("Launcher Target", IntakeLauncherSubsystem.TARGET_VELOCITY)
+        packet.put("Launcher Vel", nectarVel)
+        packet.put("Launcher Target", IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
+        packet.put("Nectar (Right) Vel", nectarVel)
+        packet.put("Nectar (Right) Target", IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY)
+        packet.put("Pollen (Left) Vel", pollenVel)
+        packet.put("Pollen (Left) Target", IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+        packet.put("Velocity Step Size", intakeLauncher.tuningVelocityStepTicks)
         packet.put("Intake Power", intakeLauncher.intakePower)
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
         // Telemetry
-        telemetry.addData("--- BioBuzz Launcher Tuning ---", "")
-        telemetry.addData("Controls", "A: Spin Up, RT/LT: Launcher, RB: Intake, LB: Reverse/Unjam")
-        telemetry.addData("Tuning", "D-Pad Up/Down: Launcher Speed")
-        telemetry.addData("Launcher Vel", "%.1f ticks/sec (Target: %.0f)", launcherVel, IntakeLauncherSubsystem.TARGET_VELOCITY)
+        telemetry.addData("--- BioBuzz Dual Launcher Tuning ---", "")
+        telemetry.addData("Controls", "A: Spin Up Both | RT: Shoot Both (Per-Side Speed Latched) | GP2 RB/LB: Intake")
+        telemetry.addData("Speed Tuning", "D-Pad U/D: Nectar (Right) | D-Pad R/L: Pollen (Left)")
+        telemetry.addData("Step Size", "%.0f ticks/sec (GP2 Y/B or GP1 RB/LB to change)", intakeLauncher.tuningVelocityStepTicks)
+        telemetry.addData("Nectar (Right)", "%.1f ticks/sec (Target: %.0f | Servo: %s)", nectarVel, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, if (intakeLauncher.isNectarFiringLatched) "OPEN" else "REST")
+        telemetry.addData("Pollen (Left)", "%.1f ticks/sec (Target: %.0f | Servo: %s)", pollenVel, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, if (intakeLauncher.isPollenFiringLatched) "OPEN" else "REST")
         telemetry.addData("Intake Power", "%.2f", intakeLauncher.intakePower)
         
         telemetry.update()

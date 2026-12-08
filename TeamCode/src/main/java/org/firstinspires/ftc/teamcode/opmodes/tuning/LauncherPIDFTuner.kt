@@ -49,13 +49,14 @@ class LauncherPIDFTuner : LinearOpMode() {
     private var lastD = -1.0
     private var lastF = -1.0
 
-    // Selected parameter for Gamepad adjustment: 0=P, 1=I, 2=D, 3=F
-    private var selectedParam = 0
-    private val paramNames = arrayOf("P", "I", "D", "F")
+    // Selected parameter for Gamepad adjustment:
+    // 0=P, 1=I, 2=D, 3=F, 4=Nectar Vel (Right), 5=Pollen Vel (Left), 6=Both Vel
+    private var selectedParam = 4
+    private val paramNames = arrayOf("P", "I", "D", "F", "Nectar Vel (Right)", "Pollen Vel (Left)", "Both Vel")
 
-    // Master step sizes for PIDF adjustment (Added 10.0 per request)
-    private val stepSizes = arrayOf(0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0)
-    private var currentStepIndex = 6 // Defaults to 10.0
+    // Master step sizes for PIDF & Velocity adjustment (0.01 up to 200.0 ticks/sec)
+    private val stepSizes = arrayOf(0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0)
+    private var currentStepIndex = 8 // Defaults to 50.0
 
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
 
@@ -73,6 +74,9 @@ class LauncherPIDFTuner : LinearOpMode() {
     private var lastLeftBumper = false
 
     private var flywheelsSpinning = false
+    private var isNectarLatched = false
+    private var isPollenLatched = false
+    private var lastSyncedMasterTarget = LauncherConfig.TARGET_VELOCITY
 
     override fun runOpMode() {
         telemetry = MultipleTelemetry(telemetry, FtcDashboard.getInstance().telemetry)
@@ -81,8 +85,9 @@ class LauncherPIDFTuner : LinearOpMode() {
         robot.initLimelight(hardwareMap)
         aimingSubsystem = LimelightAimingSubsystem(hardwareMap, robot.limelight)
 
-        // Set initial rest servo position
-        robot.launcherServo?.position = LauncherConfig.SERVO_REST_POS
+        // Set initial rest servo positions (Right = Nectar, Left = Pollen)
+        robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
 
         applyPIDF(force = true)
 
@@ -106,41 +111,56 @@ class LauncherPIDFTuner : LinearOpMode() {
                 applyPIDF()
             }
 
-            // Single launcher motor velocity command (Pure positive speed)
-            if (flywheelsSpinning) {
-                robot.launcherMotor?.velocity = LauncherConfig.TARGET_VELOCITY
-                robot.pollenLauncher?.velocity = LauncherConfig.TARGET_VELOCITY
-            } else {
-                robot.launcherMotor?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+            // If legacy master TARGET_VELOCITY was edited in Dashboard, sync both independent targets
+            if (LauncherConfig.TARGET_VELOCITY != lastSyncedMasterTarget) {
+                LauncherConfig.NECTAR_TARGET_VELOCITY = LauncherConfig.TARGET_VELOCITY
+                LauncherConfig.POLLEN_TARGET_VELOCITY = LauncherConfig.TARGET_VELOCITY
+                lastSyncedMasterTarget = LauncherConfig.TARGET_VELOCITY
             }
 
-            // Feeder servo controls:
-            // - Right Trigger (RT): Controls Right Feeder Servo (Rest: 0.50, Launch: 0.15)
-            // - Left Trigger (LT): Controls Left Feeder Servo (Rest: 0.15, Launch: 0.50)
-            val rightTriggerPressed = gamepad1.right_trigger > 0.1f
-            val leftTriggerPressed = gamepad1.left_trigger > 0.1f
+            // Dual independent launcher motor velocity commands (Right = Nectar, Left = Pollen)
+            val nectarTarget = if (flywheelsSpinning) LauncherConfig.NECTAR_TARGET_VELOCITY else 0.0
+            val pollenTarget = if (flywheelsSpinning) LauncherConfig.POLLEN_TARGET_VELOCITY else 0.0
+            robot.nectarLauncher?.velocity = nectarTarget
+            robot.pollenLauncher?.velocity = pollenTarget
 
-            val rightServoPos = if (rightTriggerPressed) LauncherConfig.SERVO_LAUNCH_POS else LauncherConfig.SERVO_REST_POS
-            val leftServoPos = if (leftTriggerPressed) 0.50 else 0.15
+            // Velocity feedback per side
+            val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
+            val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
+            val nectarError = LauncherConfig.NECTAR_TARGET_VELOCITY - nectarVel
+            val pollenError = LauncherConfig.POLLEN_TARGET_VELOCITY - pollenVel
+
+            // Single shoot button (Right Trigger) with per-side speed-gated latches (stays open until RT released)
+            val shootTriggerPressed = gamepad1.right_trigger > 0.1f
+            val nectarAtSpeed = flywheelsSpinning && robot.nectarLauncher != null &&
+                nectarVel >= (nectarTarget - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
+            val pollenAtSpeed = flywheelsSpinning && robot.pollenLauncher != null &&
+                pollenVel >= (pollenTarget - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
+
+            if (shootTriggerPressed && flywheelsSpinning) {
+                if (nectarAtSpeed) isNectarLatched = true
+                if (pollenAtSpeed) isPollenLatched = true
+            } else {
+                isNectarLatched = false
+                isPollenLatched = false
+            }
+
+            val rightServoPos = if (isNectarLatched) LauncherConfig.SERVO_LAUNCH_POS else LauncherConfig.SERVO_REST_POS
+            val leftServoPos = if (isPollenLatched) IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION else IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
 
             robot.nectarLauncherServo?.position = rightServoPos
             robot.pollenLauncherServo?.position = leftServoPos
 
-            // Intake control via 'B' button (uses slower SHOOTING_INTAKE_POWER while triggers are open)
-            val isShootingNow = rightTriggerPressed || leftTriggerPressed
+            // Intake control via 'B' button (uses slower SHOOTING_INTAKE_POWER while shooting)
+            val isShootingNow = shootTriggerPressed || isNectarLatched || isPollenLatched
             val activeIntakeMag = if (isShootingNow) {
                 LauncherConfig.SHOOTING_INTAKE_POWER.coerceIn(0.0, 1.0)
             } else {
                 LauncherConfig.INTAKE_FORWARD_POWER.coerceIn(0.0, 1.0)
             }
-            val intakePower = if (gamepad1.b) activeIntakeMag else 0.0
+            val intakePower = if (gamepad1.b) -activeIntakeMag else 0.0
             robot.intake?.power = intakePower
             robot.intake2?.power = -intakePower
-
-            // Velocity feedback
-            val launcherVel = robot.launcherMotor?.velocity ?: 0.0
-            val error = LauncherConfig.TARGET_VELOCITY - launcherVel
 
             // Sync distance & tip-height parameters from LauncherConfig (FTC Dashboard)
             syncScalingConfigFromDashboard()
@@ -150,20 +170,25 @@ class LauncherPIDFTuner : LinearOpMode() {
             val slantDist = aprilTag?.distanceInches ?: 0.0
             val tagHeight = aprilTag?.avgTagHeightInches
             val tipBoost = IntakeLauncherSubsystem.computeTipHeightVelocityBoost(tagHeight)
-            val projectedVel = if (horizDist > 0.0) {
-                IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.TARGET_VELOCITY, horizDist, tagHeight)
-            } else {
-                IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.TARGET_VELOCITY, 0.0, tagHeight)
-            }
+            val distArg = if (horizDist > 0.0) horizDist else 0.0
+            val projectedNectarVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.NECTAR_TARGET_VELOCITY, distArg, tagHeight)
+            val projectedPollenVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.POLLEN_TARGET_VELOCITY, distArg, tagHeight)
 
             // Read hardware PIDF to confirm what the hub is actually running
-            val hwPIDF = robot.launcherMotor?.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER)
+            val hwPIDF = robot.nectarLauncher?.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER)
+                ?: robot.pollenLauncher?.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER)
 
             // Send packet to FTC Dashboard graph
             val packet = TelemetryPacket()
-            packet.put("Target Vel", if (flywheelsSpinning) LauncherConfig.TARGET_VELOCITY else 0.0)
-            packet.put("Launcher Vel", launcherVel)
-            packet.put("Error", if (flywheelsSpinning) error else 0.0)
+            packet.put("Target Vel", nectarTarget)
+            packet.put("Launcher Vel", nectarVel)
+            packet.put("Nectar (Right) Target", nectarTarget)
+            packet.put("Nectar (Right) Vel", nectarVel)
+            packet.put("Nectar (Right) Error", if (flywheelsSpinning) nectarError else 0.0)
+            packet.put("Pollen (Left) Target", pollenTarget)
+            packet.put("Pollen (Left) Vel", pollenVel)
+            packet.put("Pollen (Left) Error", if (flywheelsSpinning) pollenError else 0.0)
+            packet.put("Error", if (flywheelsSpinning) nectarError else 0.0)
             packet.put("P", LauncherConfig.P)
             packet.put("I", LauncherConfig.I)
             packet.put("D", LauncherConfig.D)
@@ -174,22 +199,28 @@ class LauncherPIDFTuner : LinearOpMode() {
                 tagHeight?.let { packet.put("AprilTag Floor Height (in)", it) }
                 packet.put("Tip Height Boost (ticks/s)", tipBoost)
                 packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
-                packet.put("Projected Vel (Scaled)", projectedVel)
+                packet.put("Projected Vel (Scaled)", projectedNectarVel)
+                packet.put("Projected Pollen Vel (Scaled)", projectedPollenVel)
             }
             FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
             // Driver Station telemetry
-            val stateStr = if (flywheelsSpinning) String.format(Locale.US, "SPINNING (Target: %.0f)", LauncherConfig.TARGET_VELOCITY) else "STOPPED"
+            val stateStr = if (flywheelsSpinning) {
+                String.format(Locale.US, "SPINNING (N:%.0f | P:%.0f)", LauncherConfig.NECTAR_TARGET_VELOCITY, LauncherConfig.POLLEN_TARGET_VELOCITY)
+            } else {
+                "STOPPED"
+            }
             telemetry.addData("1. State", stateStr)
-            telemetry.addData("2. Actual Launcher Vel", "%.1f ticks/sec (Error: %+.1f)", launcherVel, error)
+            telemetry.addData("2a. Nectar (Right)", "%.1f ticks/s (Err: %+.1f | Servo: %s)", nectarVel, nectarError, if (isNectarLatched) "OPEN" else "REST")
+            telemetry.addData("2b. Pollen (Left)", "%.1f ticks/s (Err: %+.1f | Servo: %s)", pollenVel, pollenError, if (isPollenLatched) "OPEN" else "REST")
 
             if (aprilTag != null && aprilTag.isValid) {
                 val tagStr = if (aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
                 val heightStr = tagHeight?.let { String.format(Locale.US, "%.1f\"", it) } ?: "N/A"
                 telemetry.addData(
                     "3. AprilTag",
-                    "%s | Horiz: %.1f\" (3D: %.1f\") | H: %s (Tip: %+.0f) | Scaled: %.0f",
-                    tagStr, horizDist, slantDist, heightStr, tipBoost, projectedVel
+                    "%s | Horiz: %.1f\" (3D: %.1f\") | H: %s (Tip: %+.0f) | N:%.0f P:%.0f",
+                    tagStr, horizDist, slantDist, heightStr, tipBoost, projectedNectarVel, projectedPollenVel
                 )
             } else {
                 telemetry.addData("3. AprilTag", "No Target Detected (Point camera at Hive)")
@@ -207,15 +238,17 @@ class LauncherPIDFTuner : LinearOpMode() {
                     hwPIDF.p, hwPIDF.i, hwPIDF.d, hwPIDF.f
                 )
             }
-            telemetry.addData("Selected Param (Gamepad)", "${paramNames[selectedParam]} (Use D-Pad Up/Down to adjust by %.2f)", stepSizes[currentStepIndex])
-            telemetry.addData("Controls", "START: Spin | B: Run Intake | RT: Right Servo | LT: Left Servo | Bumpers: Step Size")
+            telemetry.addData("Selected Param", "${paramNames[selectedParam]} | Step: %.2f (D-Pad L/R: Param, Bumpers: Step, D-Pad U/D: +/-)", stepSizes[currentStepIndex])
+            telemetry.addData("Controls", "START: Spin | RT: Shoot Both (Speed-Latched) | B: Intake | X/Y/Back/A: P/I/D/F")
             telemetry.update()
 
             sleep(10)
         }
 
-        robot.launcherMotor?.velocity = 0.0
+        robot.nectarLauncher?.velocity = 0.0
         robot.pollenLauncher?.velocity = 0.0
+        robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+        robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
         robot.intake?.power = 0.0
         robot.intake2?.power = 0.0
     }
@@ -224,7 +257,7 @@ class LauncherPIDFTuner : LinearOpMode() {
         if (!force && LauncherConfig.P == lastP && LauncherConfig.I == lastI && LauncherConfig.D == lastD && LauncherConfig.F == lastF) return
 
         val pidf = PIDFCoefficients(LauncherConfig.P, LauncherConfig.I, LauncherConfig.D, LauncherConfig.F)
-        robot.launcherMotor?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
+        robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
         robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
 
         lastP = LauncherConfig.P
@@ -237,11 +270,14 @@ class LauncherPIDFTuner : LinearOpMode() {
         IntakeLauncherSubsystem.LAUNCHER_I = LauncherConfig.I
         IntakeLauncherSubsystem.LAUNCHER_D = LauncherConfig.D
         IntakeLauncherSubsystem.LAUNCHER_F = LauncherConfig.F
-        IntakeLauncherSubsystem.TARGET_VELOCITY = LauncherConfig.TARGET_VELOCITY
+        IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = LauncherConfig.NECTAR_TARGET_VELOCITY
+        IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = LauncherConfig.POLLEN_TARGET_VELOCITY
         syncScalingConfigFromDashboard()
     }
 
     private fun syncScalingConfigFromDashboard() {
+        IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = LauncherConfig.NECTAR_TARGET_VELOCITY
+        IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = LauncherConfig.POLLEN_TARGET_VELOCITY
         IntakeLauncherSubsystem.BASE_DISTANCE_INCHES = LauncherConfig.BASE_DISTANCE_INCHES
         IntakeLauncherSubsystem.VELOCITY_STEP_TICKS = LauncherConfig.VELOCITY_STEP_TICKS
         IntakeLauncherSubsystem.DISTANCE_SCALE_STEP_INCHES = LauncherConfig.DISTANCE_SCALE_STEP_INCHES
@@ -273,14 +309,12 @@ class LauncherPIDFTuner : LinearOpMode() {
         }
         lastStart = startPressed
 
-        // Target Velocity tuning via D-Pad Left/Right (+/- 50)
+        // Cycle active parameter (P, I, D, F, Nectar Vel, Pollen Vel, Both Vel) via D-Pad Left/Right
         if (gamepad1.dpad_right && !lastDpadRight) {
-            LauncherConfig.TARGET_VELOCITY += 50.0
-            applyPIDF()
+            selectedParam = (selectedParam + 1) % paramNames.size
         }
         if (gamepad1.dpad_left && !lastDpadLeft) {
-            LauncherConfig.TARGET_VELOCITY = (LauncherConfig.TARGET_VELOCITY - 50.0).coerceAtLeast(200.0)
-            applyPIDF()
+            selectedParam = (selectedParam - 1 + paramNames.size) % paramNames.size
         }
         lastDpadRight = gamepad1.dpad_right
         lastDpadLeft = gamepad1.dpad_left
@@ -295,7 +329,7 @@ class LauncherPIDFTuner : LinearOpMode() {
         lastRightBumper = gamepad1.right_bumper
         lastLeftBumper = gamepad1.left_bumper
 
-        // Parameter increment/decrement via D-Pad Up/Down
+        // Parameter increment/decrement via D-Pad Up/Down using selectable step size
         val step = stepSizes[currentStepIndex]
 
         if (gamepad1.dpad_up && !lastDpadUp) {
@@ -304,8 +338,16 @@ class LauncherPIDFTuner : LinearOpMode() {
                 1 -> LauncherConfig.I += step
                 2 -> LauncherConfig.D += step
                 3 -> LauncherConfig.F += step
+                4 -> LauncherConfig.NECTAR_TARGET_VELOCITY = (LauncherConfig.NECTAR_TARGET_VELOCITY + step).coerceIn(200.0, 2400.0)
+                5 -> LauncherConfig.POLLEN_TARGET_VELOCITY = (LauncherConfig.POLLEN_TARGET_VELOCITY + step).coerceIn(200.0, 2400.0)
+                6 -> {
+                    LauncherConfig.NECTAR_TARGET_VELOCITY = (LauncherConfig.NECTAR_TARGET_VELOCITY + step).coerceIn(200.0, 2400.0)
+                    LauncherConfig.POLLEN_TARGET_VELOCITY = (LauncherConfig.POLLEN_TARGET_VELOCITY + step).coerceIn(200.0, 2400.0)
+                    LauncherConfig.TARGET_VELOCITY = LauncherConfig.NECTAR_TARGET_VELOCITY
+                    lastSyncedMasterTarget = LauncherConfig.TARGET_VELOCITY
+                }
             }
-            applyPIDF()
+            applyPIDF(force = true)
         }
         if (gamepad1.dpad_down && !lastDpadDown) {
             when (selectedParam) {
@@ -313,8 +355,16 @@ class LauncherPIDFTuner : LinearOpMode() {
                 1 -> LauncherConfig.I = (LauncherConfig.I - step).coerceAtLeast(0.0)
                 2 -> LauncherConfig.D = (LauncherConfig.D - step).coerceAtLeast(0.0)
                 3 -> LauncherConfig.F = (LauncherConfig.F - step).coerceAtLeast(0.0)
+                4 -> LauncherConfig.NECTAR_TARGET_VELOCITY = (LauncherConfig.NECTAR_TARGET_VELOCITY - step).coerceAtLeast(200.0)
+                5 -> LauncherConfig.POLLEN_TARGET_VELOCITY = (LauncherConfig.POLLEN_TARGET_VELOCITY - step).coerceAtLeast(200.0)
+                6 -> {
+                    LauncherConfig.NECTAR_TARGET_VELOCITY = (LauncherConfig.NECTAR_TARGET_VELOCITY - step).coerceAtLeast(200.0)
+                    LauncherConfig.POLLEN_TARGET_VELOCITY = (LauncherConfig.POLLEN_TARGET_VELOCITY - step).coerceAtLeast(200.0)
+                    LauncherConfig.TARGET_VELOCITY = LauncherConfig.NECTAR_TARGET_VELOCITY
+                    lastSyncedMasterTarget = LauncherConfig.TARGET_VELOCITY
+                }
             }
-            applyPIDF()
+            applyPIDF(force = true)
         }
         lastDpadUp = gamepad1.dpad_up
         lastDpadDown = gamepad1.dpad_down

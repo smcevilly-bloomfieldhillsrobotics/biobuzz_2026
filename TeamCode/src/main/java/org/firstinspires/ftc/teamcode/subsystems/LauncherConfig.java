@@ -10,6 +10,10 @@ import com.acmerobotics.dashboard.config.Config;
 @Config
 public class LauncherConfig {
     public static double TARGET_VELOCITY = 1450.0;
+    /** Right launcher motor (Nectar) base target velocity @ 56.0" into TIPPED_UP Hive */
+    public static double NECTAR_TARGET_VELOCITY = 1450.0;
+    /** Left launcher motor (Pollen) base target velocity @ 56.0" into TIPPED_UP Hive */
+    public static double POLLEN_TARGET_VELOCITY = 1450.0;
     public static double BASE_DISTANCE_INCHES = 56.0;
     public static double VELOCITY_STEP_TICKS = 25.0;
     public static double DISTANCE_SCALE_STEP_INCHES = 10.0;

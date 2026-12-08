@@ -37,6 +37,9 @@ class LaunchRoutineCommand(
     private val targetVelocity: Double? = null,
     private val minVelocity: Double? = null,
     private val velocitySupplier: (() -> Double)? = null,
+    private val pollenTargetVelocity: Double? = null,
+    private val pollenMinVelocity: Double? = null,
+    private val pollenVelocitySupplier: (() -> Double)? = null,
     private val tagValidator: (() -> Boolean)? = null,
     private val onStatusUpdate: ((String) -> Unit)? = null,
     private val maxTagWaitMs: Long = 1000L,
@@ -46,6 +49,7 @@ class LaunchRoutineCommand(
     private val intakeHoldSettleMs: Long = Long.MAX_VALUE,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val measuredVelocitySupplier: (() -> Double)? = null,
+    private val measuredPollenVelocitySupplier: (() -> Double)? = null,
     private val onActuatorState: ((targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) -> Unit)? = null,
     private val aimErrorSupplier: (() -> Double?)? = null,
     private val angularVelocityDegPerSecSupplier: (() -> Double)? = null,
@@ -76,8 +80,12 @@ class LaunchRoutineCommand(
     private var phase1StartTimeMs = 0L
     private var aimSettleStartMs = -1L
     private var isAimLocked = false
-    private var phase1RollingPeakVel = 0.0
-    private var inBallExitDip = false
+
+    // Independent per-side ball-exit RPM dip detectors (Right = Nectar, Left = Pollen)
+    private var nectarRollingPeakVel = 0.0
+    private var inNectarExitDip = false
+    private var pollenRollingPeakVel = 0.0
+    private var inPollenExitDip = false
     private var steadyAfterAllBallsSinceMs = -1L
 
     var detectedBallExitsCount = 0
@@ -89,18 +97,54 @@ class LaunchRoutineCommand(
     var isLaunching = false
         private set
 
+    /** True once the Right (Nectar) servo has hit speed & latched open for this launch. */
+    var isNectarServoOpen = false
+        private set
+
+    /** True once the Left (Pollen) servo has hit speed & latched open for this launch. */
+    var isPollenServoOpen = false
+        private set
+
     var abortedNoTag = false
         private set
 
-    private val launcherTargetVelocity: Double
-        get() = velocitySupplier?.invoke() ?: targetVelocity ?: IntakeLauncherSubsystem.TARGET_VELOCITY
+    private val nectarTargetVelocityResolved: Double
+        get() = velocitySupplier?.invoke() ?: targetVelocity ?: IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
 
-    private val launcherMinVelocity: Double
-        get() = minVelocity ?: (launcherTargetVelocity - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
+    private val pollenTargetVelocityResolved: Double
+        get() = pollenVelocitySupplier?.invoke()
+            ?: pollenTargetVelocity
+            ?: velocitySupplier?.invoke()
+            ?: targetVelocity
+            ?: IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
 
-    private fun readMeasuredVelocity(): Double {
+    private val nectarMinVelocityResolved: Double
+        get() = minVelocity ?: (nectarTargetVelocityResolved - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
+
+    private val pollenMinVelocityResolved: Double
+        get() = pollenMinVelocity
+            ?: if (pollenVelocitySupplier != null || pollenTargetVelocity != null) {
+                pollenTargetVelocityResolved - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS
+            } else {
+                nectarMinVelocityResolved
+            }
+
+    private val hasDistinctPollenSensor: Boolean
+        get() = measuredPollenVelocitySupplier != null || robot?.pollenLauncher != null
+
+    private val hasNectarSensor: Boolean
+        get() = measuredVelocitySupplier != null || robot?.nectarLauncher != null
+
+    private fun readMeasuredNectarVelocity(): Double {
         if (measuredVelocitySupplier != null) return measuredVelocitySupplier.invoke()
-        return robot?.launcherMotor?.velocity ?: 0.0
+        return robot?.nectarLauncher?.velocity ?: 0.0
+    }
+
+    private fun readMeasuredPollenVelocity(fallbackNectarVel: Double): Double {
+        if (measuredPollenVelocitySupplier != null) return measuredPollenVelocitySupplier.invoke()
+        val hwPollen = robot?.pollenLauncher
+        if (hwPollen != null) return hwPollen.velocity
+        return fallbackNectarVel
     }
 
     override fun start() {
@@ -108,32 +152,45 @@ class LaunchRoutineCommand(
         phase1StartTimeMs = 0L
         aimSettleStartMs = -1L
         isAimLocked = false
-        phase1RollingPeakVel = 0.0
-        inBallExitDip = false
+        nectarRollingPeakVel = 0.0
+        inNectarExitDip = false
+        pollenRollingPeakVel = 0.0
+        inPollenExitDip = false
         steadyAfterAllBallsSinceMs = -1L
         detectedBallExitsCount = 0
         phase = 0
         isLaunching = false
+        isNectarServoOpen = false
+        isPollenServoOpen = false
         abortedNoTag = false
         lastHoldStatusBucket = -1L
         tagSeenInSpinup = (tagValidator == null)
         onStart()
 
-        val targetVel = launcherTargetVelocity
+        val nectarVel = nectarTargetVelocityResolved
+        val pollenVel = pollenTargetVelocityResolved
         val feedPowerMag = shootingIntakePowerSupplier().coerceIn(0.1, 1.0)
-        robot?.launcherMotor?.velocity = targetVel
-        robot?.pollenLauncher?.velocity = targetVel
+        robot?.nectarLauncher?.velocity = nectarVel
+        robot?.pollenLauncher?.velocity = pollenVel
         robot?.intake?.power = -feedPowerMag
         robot?.intake2?.power = feedPowerMag
-        onActuatorState?.invoke(targetVel, true, false)
+        onActuatorState?.invoke(nectarVel, true, false)
     }
 
     override fun execute() {
         val now = clockMs()
         val elapsed = now - startTimeMs
-        val targetVel = launcherTargetVelocity
+        val nectarTargetVel = nectarTargetVelocityResolved
+        val pollenTargetVel = pollenTargetVelocityResolved
 
-        val measuredVel = readMeasuredVelocity()
+        val measuredNectarVel = readMeasuredNectarVelocity()
+        val measuredPollenVel = readMeasuredPollenVelocity(measuredNectarVel)
+        val nectarMinVel = nectarMinVelocityResolved
+        val pollenMinVel = pollenMinVelocityResolved
+
+        val nectarAtSpeed = !hasNectarSensor || measuredNectarVel >= nectarMinVel
+        val pollenAtSpeed = !hasDistinctPollenSensor || measuredPollenVel >= pollenMinVel
+
         val tagVisibleNow = tagValidator?.invoke() ?: true
         if (tagVisibleNow) {
             tagSeenInSpinup = true
@@ -150,11 +207,11 @@ class LaunchRoutineCommand(
             }
         }
 
-        if (phase == 0) {
-            val launcherAtSpeed = measuredVel >= launcherMinVelocity
-            val tagConfirmed = if (requireLiveTagAtLaunch) tagVisibleNow else tagSeenInSpinup
+        val tagConfirmed = if (requireLiveTagAtLaunch) tagVisibleNow else tagSeenInSpinup
 
-            if (tagConfirmed && launcherAtSpeed && elapsed >= minSpinupMs) {
+        if (phase == 0) {
+            val eitherAtSpeed = (hasNectarSensor && nectarAtSpeed) || (hasDistinctPollenSensor && pollenAtSpeed) || (!hasNectarSensor && !hasDistinctPollenSensor)
+            if (tagConfirmed && eitherAtSpeed && elapsed >= minSpinupMs) {
                 if (aimSettleStartMs < 0L) {
                     aimSettleStartMs = now
                 }
@@ -165,32 +222,60 @@ class LaunchRoutineCommand(
                     maxAimSettleWaitMs <= 0L ||
                     settleElapsed >= maxAimSettleWaitMs
                 if (aimSettled) {
-                    phase = 1
-                    phase1StartTimeMs = now
-                    isLaunching = true
-                    onStatusUpdate?.invoke(
-                        String.format(Locale.US, "Flywheel @ %.0f & AprilTag locked! Launching elements.", targetVel)
-                    )
+                    // Latch open each side ONLY once its own motor reaches target speed
+                    if (nectarAtSpeed) isNectarServoOpen = true
+                    if (pollenAtSpeed) isPollenServoOpen = true
+
+                    if (isNectarServoOpen && isPollenServoOpen) {
+                        phase = 1
+                        phase1StartTimeMs = now
+                        isLaunching = true
+                        onStatusUpdate?.invoke(
+                            String.format(
+                                Locale.US,
+                                "Launchers @ N:%.0f / P:%.0f & AprilTag locked! Launching elements.",
+                                nectarTargetVel,
+                                pollenTargetVel
+                            )
+                        )
+                    }
                 }
             } else if (maxTagWaitMs < Long.MAX_VALUE && elapsed >= maxTagWaitMs) {
                 if (tagValidator == null) {
-                    // Blind-fire mode (AprilTagMode.OFF): launch once maxTagWaitMs spin-up guard elapses
-                    phase = 1
-                    phase1StartTimeMs = now
-                    isLaunching = true
-                    onStatusUpdate?.invoke(String.format(Locale.US, "Blind-launching @ %.0f!", targetVel))
+                    // Blind-fire mode (AprilTagMode.OFF): latch sides that hit speed (or force after spin-up grace)
+                    if (nectarAtSpeed) isNectarServoOpen = true
+                    if (pollenAtSpeed) isPollenServoOpen = true
+                    val graceExpired = elapsed >= maxTagWaitMs + maxAimSettleWaitMs.coerceAtLeast(250L)
+                    if ((isNectarServoOpen && isPollenServoOpen) || graceExpired) {
+                        if (graceExpired) {
+                            if (nectarAtSpeed || !hasNectarSensor) isNectarServoOpen = true
+                            if (pollenAtSpeed || !hasDistinctPollenSensor) isPollenServoOpen = true
+                        }
+                        phase = 1
+                        phase1StartTimeMs = now
+                        isLaunching = true
+                        onStatusUpdate?.invoke(
+                            String.format(Locale.US, "Blind-launching @ N:%.0f / P:%.0f!", nectarTargetVel, pollenTargetVel)
+                        )
+                    }
                 } else if (tagConfirmed) {
+                    if (nectarAtSpeed) isNectarServoOpen = true
+                    if (pollenAtSpeed) isPollenServoOpen = true
                     // Tag WAS seen, still finishing spin-up or aim settle: grant up to maxAimSettleWaitMs grace
                     if (elapsed >= maxTagWaitMs + maxAimSettleWaitMs.coerceAtLeast(250L)) {
                         phase = 1
                         phase1StartTimeMs = now
                         isLaunching = true
-                        onStatusUpdate?.invoke(String.format(Locale.US, "Launching elements @ %.0f!", targetVel))
+                        onStatusUpdate?.invoke(
+                            String.format(Locale.US, "Launching elements @ N:%.0f / P:%.0f!", nectarTargetVel, pollenTargetVel)
+                        )
                     }
                 } else {
                     // Strict AprilTag required and missing: abort immediately for fast recovery!
                     phase = 2
                     isLaunching = false
+                    isNectarServoOpen = false
+                    isPollenServoOpen = false
                     abortedNoTag = true
                     onStatusUpdate?.invoke("AprilTag NOT found after ${maxTagWaitMs}ms! Aborting launch.")
                 }
@@ -205,23 +290,55 @@ class LaunchRoutineCommand(
             }
         }
 
+        // In Phase 1, if one side hadn't yet finished spinning up before grace timeout, still latch it open once it hits speed!
+        if (phase == 1) {
+            if (!isNectarServoOpen && nectarAtSpeed) isNectarServoOpen = true
+            if (!isPollenServoOpen && pollenAtSpeed) isPollenServoOpen = true
+        }
+
         if (phase == 1 && enableEarlyBallCountExit) {
-            if (measuredVel > phase1RollingPeakVel) {
-                phase1RollingPeakVel = measuredVel
+            // Monitor Right (Nectar) barrel RPM dips
+            if (measuredNectarVel > nectarRollingPeakVel) {
+                nectarRollingPeakVel = measuredNectarVel
             }
-            val recoveryVel = launcherMinVelocity - 10.0
-            if (!inBallExitDip) {
-                if (phase1RollingPeakVel >= recoveryVel && (phase1RollingPeakVel - measuredVel) >= ballDipThresholdTicks) {
-                    inBallExitDip = true
+            val nectarRecoveryVel = nectarMinVel - 10.0
+            if (!inNectarExitDip) {
+                if (nectarRollingPeakVel >= nectarRecoveryVel &&
+                    (nectarRollingPeakVel - measuredNectarVel) >= ballDipThresholdTicks
+                ) {
+                    inNectarExitDip = true
                     detectedBallExitsCount++
                     steadyAfterAllBallsSinceMs = -1L
                 }
-            } else if (measuredVel >= recoveryVel) {
-                inBallExitDip = false
-                phase1RollingPeakVel = measuredVel
+            } else if (measuredNectarVel >= nectarRecoveryVel) {
+                inNectarExitDip = false
+                nectarRollingPeakVel = measuredNectarVel
             }
 
-            if (!inBallExitDip && detectedBallExitsCount >= expectedBallCount && measuredVel >= recoveryVel) {
+            // Monitor Left (Pollen) barrel RPM dips independently when a separate Pollen motor is present
+            val pollenRecoveryVel = pollenMinVel - 10.0
+            if (hasDistinctPollenSensor) {
+                if (measuredPollenVel > pollenRollingPeakVel) {
+                    pollenRollingPeakVel = measuredPollenVel
+                }
+                if (!inPollenExitDip) {
+                    if (pollenRollingPeakVel >= pollenRecoveryVel &&
+                        (pollenRollingPeakVel - measuredPollenVel) >= ballDipThresholdTicks
+                    ) {
+                        inPollenExitDip = true
+                        detectedBallExitsCount++
+                        steadyAfterAllBallsSinceMs = -1L
+                    }
+                } else if (measuredPollenVel >= pollenRecoveryVel) {
+                    inPollenExitDip = false
+                    pollenRollingPeakVel = measuredPollenVel
+                }
+            }
+
+            val bothSteady = !inNectarExitDip && measuredNectarVel >= nectarRecoveryVel &&
+                (!hasDistinctPollenSensor || (!inPollenExitDip && measuredPollenVel >= pollenRecoveryVel))
+
+            if (bothSteady && detectedBallExitsCount >= expectedBallCount) {
                 if (steadyAfterAllBallsSinceMs < 0L) {
                     steadyAfterAllBallsSinceMs = now
                 }
@@ -230,26 +347,29 @@ class LaunchRoutineCommand(
             }
         }
 
-        val servosOpen = (phase == 1 && isLaunching)
+        val anyServoOpen = (phase != 2) && (isNectarServoOpen || isPollenServoOpen)
         val runIntake = when (phase) {
             1 -> true
-            0 -> elapsed < intakeHoldSettleMs
+            0 -> anyServoOpen || elapsed < intakeHoldSettleMs
             else -> false
         }
 
         val feedPowerMag = shootingIntakePowerSupplier().coerceIn(0.1, 1.0)
         val cmdIntakePower = if (runIntake) -feedPowerMag else 0.0
-        robot?.launcherMotor?.velocity = targetVel
-        robot?.pollenLauncher?.velocity = targetVel
+        robot?.nectarLauncher?.velocity = nectarTargetVel
+        robot?.pollenLauncher?.velocity = pollenTargetVel
         robot?.intake?.power = cmdIntakePower
         robot?.intake2?.power = -cmdIntakePower
 
-        if (servosOpen) {
-            robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
-            robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
+        robot?.nectarLauncherServo?.position = if (phase != 2 && isNectarServoOpen) {
+            IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
         } else {
-            robot?.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
-            robot?.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+            IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+        }
+        robot?.pollenLauncherServo?.position = if (phase != 2 && isPollenServoOpen) {
+            IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
+        } else {
+            IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
         }
 
         if (aimErrorSupplier != null && onAimTurnPower != null) {
@@ -265,7 +385,7 @@ class LaunchRoutineCommand(
             }
             onAimTurnPower.invoke(turnPower)
         }
-        onActuatorState?.invoke(targetVel, runIntake, servosOpen)
+        onActuatorState?.invoke(nectarTargetVel, runIntake, anyServoOpen)
     }
 
     override fun isFinished(): Boolean {
@@ -290,7 +410,9 @@ class LaunchRoutineCommand(
 
     override fun end(interrupted: Boolean) {
         isLaunching = false
-        robot?.launcherMotor?.velocity = 0.0
+        isNectarServoOpen = false
+        isPollenServoOpen = false
+        robot?.nectarLauncher?.velocity = 0.0
         robot?.pollenLauncher?.velocity = 0.0
         robot?.intake?.power = 0.0
         robot?.intake2?.power = 0.0

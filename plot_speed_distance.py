@@ -25,7 +25,10 @@ MIN_VEL = 1250.0
 MAX_VEL = 1650.0
 
 # Current IntakeLauncherSubsystem / LauncherConfig constants (Bistable TIPPED_UP Hive)
+# Left motor = Pollen (POLLEN_TARGET_VELOCITY), Right motor = Nectar (NECTAR_TARGET_VELOCITY)
 TARGET_VELOCITY = 1450.0
+NECTAR_TARGET_VELOCITY = 1450.0
+POLLEN_TARGET_VELOCITY = 1450.0
 BASE_DISTANCE_INCHES = 56.0
 VELOCITY_STEP_TICKS = 25.0
 DISTANCE_SCALE_STEP_INCHES = 10.0
@@ -44,7 +47,7 @@ def to_screen(d, v):
     return x, y
 
 
-def get_vel(dist_inches, tag_height_inches=TIPPED_UP_TAG_HEIGHT_INCHES):
+def get_vel(dist_inches, tag_height_inches=TIPPED_UP_TAG_HEIGHT_INCHES, base_vel=TARGET_VELOCITY):
     # Matches IntakeLauncherSubsystem.getDistanceScaledVelocity(...) for bistable Hive
     state_offset = (
         TIPPED_DOWN_VELOCITY_OFFSET_TICKS
@@ -52,8 +55,8 @@ def get_vel(dist_inches, tag_height_inches=TIPPED_UP_TAG_HEIGHT_INCHES):
         else 0.0
     )
     if dist_inches <= 0.0:
-        return min(2400.0, max(1000.0, TARGET_VELOCITY + state_offset))
-    vel = TARGET_VELOCITY + (dist_inches - BASE_DISTANCE_INCHES) * SLOPE + state_offset
+        return min(2400.0, max(1000.0, base_vel + state_offset))
+    vel = base_vel + (dist_inches - BASE_DISTANCE_INCHES) * SLOPE + state_offset
     return min(2400.0, max(1000.0, vel))
 
 
@@ -79,10 +82,10 @@ for d in key_distances:
     draw.line([x, HEIGHT - PAD_B, x, HEIGHT - PAD_B + 6], fill="#6b7280", width=2)
 
 # Draw Title and Subtitles
-draw.text((PAD_L, 20), "BioBuzz Launcher: Target Velocity vs. Pitch-Invariant Horizontal Distance", fill="#ffffff")
+draw.text((PAD_L, 20), "BioBuzz Dual Launchers (Right=Nectar, Left=Pollen): Target Velocity vs. Horizontal Distance", fill="#ffffff")
 draw.text(
     (PAD_L, 43),
-    f'Formula (TIPPED_UP Hive): {TARGET_VELOCITY:.0f} + (HorizDist - {BASE_DISTANCE_INCHES:.0f}") * ({VELOCITY_STEP_TICKS:.0f}/{DISTANCE_SCALE_STEP_INCHES:.0f} ticks/in) | PIDF: P=300, I=0, D=0, F=13.54',
+    f'Formula (TIPPED_UP): Base(N={NECTAR_TARGET_VELOCITY:.0f}, P={POLLEN_TARGET_VELOCITY:.0f}) + (HorizDist - {BASE_DISTANCE_INCHES:.0f}") * ({VELOCITY_STEP_TICKS:.0f}/{DISTANCE_SCALE_STEP_INCHES:.0f} ticks/in) | PIDF: P=300, F=13.54',
     fill="#38bdf8",
 )
 draw.text(
