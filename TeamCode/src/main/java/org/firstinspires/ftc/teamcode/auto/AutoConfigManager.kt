@@ -56,6 +56,7 @@ object AutoConfigManager {
         editor.putString("parkTarget", config.parkTarget.name)
         editor.putString("parkRoute", config.parkRoute.name)
         editor.putString("quickPriority", config.quickPriority.name)
+        editor.putBoolean("autoDetectStart", config.autoDetectStart)
         
         editor.apply()
         AutoTeleOpPreselector.syncPreselectedTeleOp(
@@ -137,6 +138,7 @@ object AutoConfigManager {
                 config.parkTarget = ParkTarget.valueOf(obj.getString("parkTarget"))
                 config.parkRoute = TraverseRoute.valueOf(obj.getString("parkRoute"))
                 config.quickPriority = parseQuickPriority(obj.optString("quickPriority", ""))
+                config.autoDetectStart = obj.optBoolean("autoDetectStart", config.autoDetectStart)
                 
                 // Save to shared prefs immediately so it persists, then delete the file
                 saveConfig(config)
@@ -200,6 +202,7 @@ object AutoConfigManager {
                 config.parkTarget = ParkTarget.valueOf(prefs.getString("parkTarget", config.parkTarget.name)!!)
                 config.parkRoute = TraverseRoute.valueOf(prefs.getString("parkRoute", config.parkRoute.name)!!)
                 config.quickPriority = parseQuickPriority(prefs.getString("quickPriority", null))
+                config.autoDetectStart = prefs.getBoolean("autoDetectStart", config.autoDetectStart)
             }
         } catch (e: Exception) {
             // Fallback to defaults

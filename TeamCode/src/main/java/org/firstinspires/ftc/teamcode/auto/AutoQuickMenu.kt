@@ -278,21 +278,24 @@ object AutoQuickMenu {
      * Builds the ordered Driver Station menu rows for either [AutoMenuMode.QUICK] or
      * [AutoMenuMode.ADVANCED].
      */
+    @JvmOverloads
     fun buildEntries(
         config: AutoConfig,
         lockedAlliance: AllianceColor?,
         menuMode: AutoMenuMode,
         preferredPriority: QuickPriority,
+        onManualStartOverride: (() -> Unit)? = null,
         onPriorityChanged: (QuickPriority) -> Unit
     ): List<MenuEntry> = when (menuMode) {
-        AutoMenuMode.QUICK -> buildQuickEntries(config, lockedAlliance, preferredPriority, onPriorityChanged)
-        AutoMenuMode.ADVANCED -> buildAdvancedEntries(config, lockedAlliance)
+        AutoMenuMode.QUICK -> buildQuickEntries(config, lockedAlliance, preferredPriority, onManualStartOverride, onPriorityChanged)
+        AutoMenuMode.ADVANCED -> buildAdvancedEntries(config, lockedAlliance, onManualStartOverride)
     }
 
     private fun buildQuickEntries(
         config: AutoConfig,
         lockedAlliance: AllianceColor?,
         preferredPriority: QuickPriority,
+        onManualStartOverride: (() -> Unit)?,
         onPriorityChanged: (QuickPriority) -> Unit
     ): List<MenuEntry> {
         val detected = detectPreset(config, preferredPriority)
@@ -342,12 +345,14 @@ object AutoQuickMenu {
                 label = "Start Side",
                 value = { config.startSide.toFieldSideName(config.alliance) },
                 onNext = {
+                    onManualStartOverride?.invoke()
                     config.startSide = config.startSide.opposite()
                     if (detected.strategy != QuickStrategy.CUSTOM) {
                         applyPreset(config, detected.strategy, detected.priority)
                     }
                 },
                 onPrev = {
+                    onManualStartOverride?.invoke()
                     config.startSide = config.startSide.opposite()
                     if (detected.strategy != QuickStrategy.CUSTOM) {
                         applyPreset(config, detected.strategy, detected.priority)
@@ -359,11 +364,13 @@ object AutoQuickMenu {
                 label = "Shoot Pos",
                 value = { uniformShootPosOrNull(config)?.name ?: "MIXED" },
                 onNext = {
+                    onManualStartOverride?.invoke()
                     val current = uniformShootPosOrNull(config)
                     val nextPos = if (current == ShootPos.ANGLED) ShootPos.STRAIGHT else ShootPos.ANGLED
                     applyQuickShootPos(config, nextPos)
                 },
                 onPrev = {
+                    onManualStartOverride?.invoke()
                     val current = uniformShootPosOrNull(config)
                     val prevPos = if (current == ShootPos.STRAIGHT) ShootPos.ANGLED else ShootPos.STRAIGHT
                     applyQuickShootPos(config, prevPos)
@@ -401,7 +408,8 @@ object AutoQuickMenu {
 
     private fun buildAdvancedEntries(
         config: AutoConfig,
-        lockedAlliance: AllianceColor?
+        lockedAlliance: AllianceColor?,
+        onManualStartOverride: (() -> Unit)?
     ): List<MenuEntry> {
         val showC3 = config.cycle2.target != PickupTarget.NONE
         val showC4 = showC3 && config.cycle3.target != PickupTarget.NONE
@@ -487,8 +495,14 @@ object AutoQuickMenu {
             add(MenuEntry(
                 label = "Start Side",
                 value = { config.startSide.toFieldSideName(config.alliance) },
-                onNext = { config.startSide = config.startSide.opposite() },
-                onPrev = { config.startSide = config.startSide.opposite() }
+                onNext = {
+                    onManualStartOverride?.invoke()
+                    config.startSide = config.startSide.opposite()
+                },
+                onPrev = {
+                    onManualStartOverride?.invoke()
+                    config.startSide = config.startSide.opposite()
+                }
             ))
             add(MenuEntry(
                 label = "C1 Start Delay",
@@ -499,8 +513,14 @@ object AutoQuickMenu {
             add(MenuEntry(
                 label = "C1 Shoot Pos",
                 value = { config.c1Shoot.name },
-                onNext = { config.c1Shoot = nextEnum(config.c1Shoot) },
-                onPrev = { config.c1Shoot = prevEnum(config.c1Shoot) }
+                onNext = {
+                    onManualStartOverride?.invoke()
+                    config.c1Shoot = nextEnum(config.c1Shoot)
+                },
+                onPrev = {
+                    onManualStartOverride?.invoke()
+                    config.c1Shoot = prevEnum(config.c1Shoot)
+                }
             ))
 
             addCycleEntries("C2", config.cycle2)

@@ -175,7 +175,8 @@ data class AutoConfig(
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
     var parkRoute: TraverseRoute = TraverseRoute.CORRIDOR,
     var aprilTagMode: AprilTagMode = if (strictAprilTag) AprilTagMode.REROUTE else AprilTagMode.OFF,
-    var quickPriority: QuickPriority = QuickPriority.GARDEN_FIRST
+    var quickPriority: QuickPriority = QuickPriority.GARDEN_FIRST,
+    var autoDetectStart: Boolean = true
 ) {
     init {
         strictAprilTag = (aprilTagMode != AprilTagMode.OFF)
@@ -235,6 +236,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     companion object {
         @JvmField var ENABLE_AUTO_VISION_HEADING_TRIM = true
         @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = true
+        @JvmField var USE_REFINED_START_X_FROM_VISION = true
     }
 
     private val config = AutoConfigManager.loadConfig().apply {
@@ -281,15 +283,33 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private var lastDpadDown = false
     private var lastDpadLeft = false
     private var lastDpadRight = false
+    private var lastA = false
     private var lastX = false
     private var lastB = false
     private var lastY = false
+    private val startPoseLatch = AprilTagStartPoseDetector.StartPoseAutoLatch()
+    private var manualAllianceOverrideInInit: AllianceColor? = null
 
     private val validTagIds: IntRange
         get() = if (config.alliance == AllianceColor.BLUE) 38..45 else 30..37
 
     private fun getStartPose(): Pose =
         AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
+
+    private fun resolveEffectiveStartPose(): Pose {
+        val latched = startPoseLatch.latchedDetection
+        if (config.autoDetectStart &&
+            USE_REFINED_START_X_FROM_VISION &&
+            latched != null &&
+            !latched.wrongAllianceWarning &&
+            latched.alliance == config.alliance &&
+            latched.startSide == config.startSide &&
+            latched.shootPos == config.c1Shoot
+        ) {
+            return latched.refinedPose
+        }
+        return getStartPose()
+    }
 
     private fun syncPreselectedTeleOpIfNeeded(): String {
         val targetTeleOp = AutoTeleOpPreselector.teleOpForAlliance(config.alliance)
@@ -308,6 +328,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         autoStopTriggered = false
         menuMode = AutoMenuMode.QUICK
         menuIndex = 0
+        startPoseLatch.reset()
+        manualAllianceOverrideInInit = null
         if (lockedAlliance != null) {
             config.switchAlliance(lockedAlliance)
         } else {
@@ -365,6 +387,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         aimingSubsystem.update(null)
         val gp = gamepad1
 
+        // 'A' button toggles AprilTag Start-Position Auto-Detect ON <-> MANUAL during INIT
+        if (gp.a && !lastA) {
+            config.autoDetectStart = !config.autoDetectStart
+            if (config.autoDetectStart) {
+                startPoseLatch.reset()
+                manualAllianceOverrideInInit = null
+            }
+            AutoConfigManager.saveConfig(config)
+        }
+
         if (gp.y && !lastY) {
             menuMode = menuMode.toggle()
             menuIndex = 0
@@ -374,11 +406,42 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             config.switchAlliance(lockedAlliance)
         } else {
             if (gp.x && !lastX && config.alliance != AllianceColor.BLUE) {
+                manualAllianceOverrideInInit = AllianceColor.BLUE
+                startPoseLatch.reset()
                 config.switchAlliance(AllianceColor.BLUE)
                 AutoConfigManager.saveConfig(config)
             }
             if (gp.b && !lastB && config.alliance != AllianceColor.RED) {
+                manualAllianceOverrideInInit = AllianceColor.RED
+                startPoseLatch.reset()
                 config.switchAlliance(AllianceColor.RED)
+                AutoConfigManager.saveConfig(config)
+            }
+        }
+
+        // Run AprilTag wall-slot detection across all 16 Hive fiducials (including TIPPED_DOWN faces)
+        val effectiveLockedAlliance = lockedAlliance ?: manualAllianceOverrideInInit
+        val rawHiveSamples = aimingSubsystem.getRawHiveFiducialSamples()
+        val mt1Est = aimingSubsystem.getCachedVisionEstimate()
+        val reliableTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
+            mt1Est.hiveAngleDeg
+        } else null
+        val frameTs = aimingSubsystem.getCachedFrameTiming()?.first ?: Double.NaN
+        val liveDetection = AprilTagStartPoseDetector.detectFromSamples(
+            samples = rawHiveSamples,
+            mount = LimelightAimingSubsystem.currentCameraMount(),
+            lockedAlliance = effectiveLockedAlliance,
+            tippedUpHeightInches = LimelightAimingSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES,
+            tippedDownHeightInches = LimelightAimingSubsystem.TIPPED_DOWN_TAG_HEIGHT_INCHES,
+            mt1HiveAngleDeg = reliableTilt,
+            useMeasuredXTrim = USE_REFINED_START_X_FROM_VISION
+        )
+        startPoseLatch.update(liveDetection, frameTs)
+
+        val latchedStart = startPoseLatch.latchedDetection
+        if (config.autoDetectStart && latchedStart != null && !latchedStart.wrongAllianceWarning) {
+            if (AprilTagStartPoseDetector.applyDetectionToConfig(config, latchedStart, effectiveLockedAlliance)) {
+                config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
                 AutoConfigManager.saveConfig(config)
             }
         }
@@ -388,6 +451,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             lockedAlliance = lockedAlliance,
             menuMode = menuMode,
             preferredPriority = config.quickPriority,
+            onManualStartOverride = {
+                config.autoDetectStart = false
+            },
             onPriorityChanged = { config.quickPriority = it }
         )
 
@@ -398,25 +464,36 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         if (gp.dpad_down && !lastDpadDown) menuIndex = (menuIndex + 1) % numMenuItems
 
         if (gp.dpad_right && !lastDpadRight) {
+            val editedLabel = entries[menuIndex].label
             entries[menuIndex].onNext()
+            if (editedLabel == "Alliance" && lockedAlliance == null) {
+                manualAllianceOverrideInInit = config.alliance
+                startPoseLatch.reset()
+            }
             config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
             AutoConfigManager.saveConfig(config)
         }
         if (gp.dpad_left && !lastDpadLeft) {
+            val editedLabel = entries[menuIndex].label
             entries[menuIndex].onPrev()
+            if (editedLabel == "Alliance" && lockedAlliance == null) {
+                manualAllianceOverrideInInit = config.alliance
+                startPoseLatch.reset()
+            }
             config.quickPriority = AutoQuickMenu.detectPreset(config, config.quickPriority).priority
             AutoConfigManager.saveConfig(config)
         }
 
-        lastX = gp.x; lastB = gp.b; lastY = gp.y
+        lastA = gp.a; lastX = gp.x; lastB = gp.b; lastY = gp.y
         lastDpadUp = gp.dpad_up; lastDpadDown = gp.dpad_down
         lastDpadLeft = gp.dpad_left; lastDpadRight = gp.dpad_right
 
-        val startPose = getStartPose()
+        val startPose = resolveEffectiveStartPose()
         follower.setPose(startPose)
 
         val otherModeLabel = if (menuMode == AutoMenuMode.QUICK) "Advanced" else "Quick"
-        telemetry.addLine("=== ${config.alliance.name} AUTO [${menuMode.displayName}] (Y: $otherModeLabel) ===")
+        val autoStartBadge = if (config.autoDetectStart) "AUTO" else "MANUAL"
+        telemetry.addLine("=== ${config.alliance.name} AUTO [${menuMode.displayName}] (Y: $otherModeLabel | A: Start=$autoStartBadge) ===")
         telemetry.addLine("D-Pad Up/Down: Select | L/R: Change")
 
         entries.forEachIndexed { idx, entry ->
@@ -429,6 +506,23 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         telemetry.addLine("Plan: ${AutoQuickMenu.formatPlanSummary(config)}")
         telemetry.addLine("Start: ${AutoQuickMenu.formatStartPosition(config)}")
 
+        val activeLatched = startPoseLatch.latchedDetection
+        val autoStartStatusLine = when {
+            activeLatched != null && activeLatched.wrongAllianceWarning ->
+                String.format(java.util.Locale.US, "*** WARN: ROBOT AT X=%.1f\" (OPPOSITE ALLIANCE WALL)! ***", activeLatched.measuredXInches)
+            config.autoDetectStart && activeLatched != null && startPoseLatch.isLiveVisible ->
+                "Auto-Start [LIVE ${activeLatched.tagCount} tags]: ${activeLatched.toAllianceRelativeLabel(config.alliance)}"
+            config.autoDetectStart && activeLatched != null ->
+                "Auto-Start [LATCHED - OCCLUDED]: ${activeLatched.toAllianceRelativeLabel(config.alliance)}"
+            config.autoDetectStart ->
+                "Auto-Start [SEARCHING TAGS -> Holding Saved Start]"
+            activeLatched != null && (activeLatched.startSide != config.startSide || activeLatched.shootPos != config.c1Shoot) ->
+                "Auto-Start [MANUAL | Camera sees ${activeLatched.toAllianceRelativeLabel(config.alliance)}]"
+            else ->
+                "Auto-Start [MANUAL - Press A to enable AprilTag Auto-Start]"
+        }
+        telemetry.addLine(autoStartStatusLine)
+
         val nextOpModeStr = if (lockedAlliance != null) {
             AutoTeleOpPreselector.teleOpForAlliance(lockedAlliance)
         } else {
@@ -436,10 +530,10 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         telemetry.addLine("Next TeleOp: $nextOpModeStr (Auto-Init)")
 
-        val target = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+        val target = aimingSubsystem.getAnyElevationAprilTag(validTagIds, ignoreUpsideDown = true)
         if (target != null && target.isValid) {
             val hStr = target.avgTagHeightInches?.let { String.format(java.util.Locale.US, " | H: %.1f\"", it) } ?: ""
-            telemetry.addData("Limelight", "Tag #${target.id} | Horiz: %.1f\"%s", target.horizontalDistanceInches, hStr)
+            telemetry.addData("Limelight", "Tag #${target.id} [%s] | Horiz: %.1f\"%s", target.hiveState.name, target.horizontalDistanceInches, hStr)
         } else {
             telemetry.addData("Limelight", "Searching for tags in range $validTagIds...")
         }
@@ -453,13 +547,26 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         } else {
             AutoConfigManager.saveConfig(config)
         }
+        val effectiveStartPose = resolveEffectiveStartPose()
+        follower.setPose(effectiveStartPose)
+        FieldPoseHandoff.record(
+            effectiveStartPose.x(),
+            effectiveStartPose.y(),
+            Math.toDegrees(effectiveStartPose.heading()),
+            config.alliance
+        )
         AutoTeleOpPreselector.armTransitionOnStop(this, config.alliance)
+        val startModeTag = if (config.autoDetectStart && startPoseLatch.latchedDetection != null) {
+            "AUTO(${startPoseLatch.latchedDetection?.slotCode},X=${String.format(java.util.Locale.US, "%.1f", effectiveStartPose.x())})"
+        } else {
+            "MANUAL(X=${String.format(java.util.Locale.US, "%.1f", effectiveStartPose.x())})"
+        }
         flightLogger?.close()
         flightLogger = RobotFlightLogger("Auto_${config.alliance.name}").also {
             it.log(
                 RobotFlightLogger.LogRow(
                     phaseOrStep = "AUTO_START",
-                    event = "PLAN: ${AutoQuickMenu.formatPlanSummary(config)}"
+                    event = "START=$startModeTag | PLAN: ${AutoQuickMenu.formatPlanSummary(config)}"
                 )
             )
         }

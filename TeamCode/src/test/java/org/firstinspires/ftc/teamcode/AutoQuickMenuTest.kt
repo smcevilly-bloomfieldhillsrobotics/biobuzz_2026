@@ -299,4 +299,179 @@ class AutoQuickMenuTest {
         println("=== QUICK MODE PRESET CLOSED-LOOP SIMULATION SUMMARY ($totalRuns runs) ===")
         summaryLines.forEach { println("  $it") }
     }
+
+    @Test
+    fun aprilTagStartPoseDetectorIdentifiesAllEightStartsWithinRealLimelightFovAndHandlesLatchAndOverrides() {
+        val mount = AprilTagAimOptimizer.CameraMount(
+            offsetRightInches = -3.25,
+            offsetForwardInches = -4.0,
+            heightInches = 15.5,
+            pitchUpDegrees = 30.0
+        )
+
+        // Realistic pinhole camera simulator enforcing Limelight 3A's ±31.65° HFOV and ±24.85° VFOV
+        fun simulateVisibleHiveTagsFromPose(
+            robotX: Double,
+            robotY: Double,
+            robotHeadingDeg: Double,
+            redAudUp: Boolean = true,
+            blueFarUp: Boolean = true
+        ): List<AprilTagAimOptimizer.RawFiducialSample> {
+            val hRad = Math.toRadians(robotHeadingDeg)
+            val fwdX = kotlin.math.cos(hRad)
+            val fwdY = kotlin.math.sin(hRad)
+            // Robot-right unit vector (90° CW from forward)
+            val rightX = kotlin.math.sin(hRad)
+            val rightY = -kotlin.math.cos(hRad)
+
+            val samples = mutableListOf<AprilTagAimOptimizer.RawFiducialSample>()
+            for (faceGroup in 0..3) {
+                val isAudienceFace = (faceGroup == 1 || faceGroup == 2)
+                // Only front-facing tags are visible from each side of the field
+                if (isAudienceFace && robotY > 72.0) continue
+                if (!isAudienceFace && robotY < 72.0) continue
+
+                val state = when (faceGroup) {
+                    1 -> if (redAudUp) HiveCellState.TIPPED_UP else HiveCellState.TIPPED_DOWN
+                    0 -> if (redAudUp) HiveCellState.TIPPED_DOWN else HiveCellState.TIPPED_UP
+                    3 -> if (blueFarUp) HiveCellState.TIPPED_UP else HiveCellState.TIPPED_DOWN
+                    else -> if (blueFarUp) HiveCellState.TIPPED_DOWN else HiveCellState.TIPPED_UP
+                }
+                val tagHeight = if (state == HiveCellState.TIPPED_UP) 49.0 else 35.5
+                val (cellX, cellY) = AprilTagAimOptimizer.getHiveFaceCenterPedroXY(faceGroup, state, 27.0)!!
+                val firstId = 30 + faceGroup * 4
+
+                for (id in firstId..(firstId + 3)) {
+                    // When viewing an upright face from the wall, +right shift to cell center means tag sits -shift right
+                    val shiftRightToCenter = AprilTagAimOptimizer.tagToCellCenterRightInches(id)
+                    val tagX = cellX - shiftRightToCenter * rightX
+                    val tagY = cellY - shiftRightToCenter * rightY
+
+                    val dx = tagX - robotX
+                    val dy = tagY - robotY
+                    val robotFwd = dx * fwdX + dy * fwdY
+                    val robotRight = dx * rightX + dy * rightY
+
+                    val camRight = robotRight - mount.offsetRightInches
+                    val camHorizFwd = robotFwd - mount.offsetForwardInches
+                    if (camHorizFwd <= 5.0) continue
+                    val camDeltaUp = tagHeight - mount.heightInches
+
+                    val pRad = Math.toRadians(mount.pitchUpDegrees)
+                    val camZ = camHorizFwd * kotlin.math.cos(pRad) + camDeltaUp * kotlin.math.sin(pRad)
+                    val camY = camHorizFwd * kotlin.math.sin(pRad) - camDeltaUp * kotlin.math.cos(pRad)
+                    val camX = camRight
+                    if (camZ <= 5.0) continue
+
+                    val tx2d = Math.toDegrees(kotlin.math.atan2(camX, camZ))
+                    val ty2d = Math.toDegrees(kotlin.math.atan2(-camY, camZ))
+                    // Strictly enforce physical Limelight 3A FOV (±31.65° horizontal, ±24.85° vertical)
+                    if (kotlin.math.abs(tx2d) <= 31.65 && kotlin.math.abs(ty2d) <= 24.85) {
+                        samples.add(
+                            AprilTagAimOptimizer.RawFiducialSample(
+                                id = id,
+                                tx2dDegrees = tx2d,
+                                ty2dDegrees = ty2d,
+                                targetArea = 1.5,
+                                camXInches = camX,
+                                camYInches = camY,
+                                camZInches = camZ
+                            )
+                        )
+                    }
+                }
+            }
+            return samples
+        }
+
+        data class ExpectedSlot(val code: String, val alliance: AllianceColor, val side: StartSide, val shoot: ShootPos)
+        val allEight = listOf(
+            ExpectedSlot("R1", AllianceColor.RED, StartSide.AUDIENCE, ShootPos.ANGLED),
+            ExpectedSlot("R2", AllianceColor.RED, StartSide.AUDIENCE, ShootPos.STRAIGHT),
+            ExpectedSlot("R3", AllianceColor.RED, StartSide.FAR_SIDE, ShootPos.ANGLED),
+            ExpectedSlot("R4", AllianceColor.RED, StartSide.FAR_SIDE, ShootPos.STRAIGHT),
+            ExpectedSlot("B1", AllianceColor.BLUE, StartSide.AUDIENCE, ShootPos.STRAIGHT),
+            ExpectedSlot("B2", AllianceColor.BLUE, StartSide.AUDIENCE, ShootPos.ANGLED),
+            ExpectedSlot("B3", AllianceColor.BLUE, StartSide.FAR_SIDE, ShootPos.STRAIGHT),
+            ExpectedSlot("B4", AllianceColor.BLUE, StartSide.FAR_SIDE, ShootPos.ANGLED)
+        )
+
+        // 1. Verify all 8 starting positions (including +1.1" off-seam placement and TIPPED_DOWN cells)
+        for (exp in allEight) {
+            val canonical = AutoRoutePlanner.getStartPose(exp.alliance, exp.side, exp.shoot)
+            val actualX = canonical.x() + 1.1 // Slight real-world placement offset from seam
+            val samples = simulateVisibleHiveTagsFromPose(
+                robotX = actualX,
+                robotY = canonical.y(),
+                robotHeadingDeg = Math.toDegrees(canonical.heading())
+            )
+            assertTrue("Slot ${exp.code} must see >= 3 tags in Limelight 3A FOV (saw ${samples.size})", samples.size >= 3)
+
+            val det = AprilTagStartPoseDetector.detectFromSamples(samples, mount = mount, lockedAlliance = null)
+            org.junit.Assert.assertNotNull("Slot ${exp.code} must auto-detect cleanly", det)
+            assertEquals(exp.code, det!!.slotCode)
+            assertEquals(exp.alliance, det.alliance)
+            assertEquals(exp.side, det.startSide)
+            assertEquals(exp.shoot, det.shootPos)
+            assertEquals("Measured X at ${exp.code}", actualX, det.measuredXInches, 0.35)
+            assertEquals("Refined pose X must track +1.1\" offset", actualX, det.refinedPose.x(), 0.35)
+            assertFalse(det.wrongAllianceWarning)
+
+            val label = det.toAllianceRelativeLabel()
+            assertFalse("Label must never leak AUDIENCE: $label", label.contains("AUDIENCE"))
+            assertFalse("Label must never leak FAR_SIDE: $label", label.contains("FAR_SIDE"))
+            assertTrue(label.contains("GARDEN SIDE") || label.contains("PARK SIDE"))
+        }
+
+        // 2. Verify 3-frame latch confirmation, referee occlusion hold, and Quick preset re-sync
+        val latch = AprilTagStartPoseDetector.StartPoseAutoLatch(confirmFrames = 3)
+        val b4Pose = AutoRoutePlanner.getStartPose(AllianceColor.BLUE, StartSide.FAR_SIDE, ShootPos.ANGLED)
+        val b4Samples = simulateVisibleHiveTagsFromPose(b4Pose.x(), b4Pose.y(), Math.toDegrees(b4Pose.heading()))
+        val b4Det = AprilTagStartPoseDetector.detectFromSamples(b4Samples, mount = mount)!!
+
+        assertFalse(latch.update(b4Det, 100.0))
+        assertFalse("Duplicate timestamp must not advance confirmation count", latch.update(b4Det, 100.0))
+        assertFalse(latch.update(b4Det, 133.0))
+        assertTrue("3rd distinct frame must latch B4", latch.update(b4Det, 166.0))
+        assertEquals("B4", latch.latchedDetection?.slotCode)
+        assertTrue(latch.isLiveVisible)
+
+        // Referee steps in front of camera (null detection) -> latch MUST hold B4!
+        assertFalse(latch.update(null, 200.0))
+        assertFalse(latch.isLiveVisible)
+        assertEquals("B4", latch.latchedDetection?.slotCode)
+
+        // Apply latched B4 to a RED 3-CYCLE FLOWERS_FIRST config -> switches to BLUE GARDEN SIDE & remaps flowers!
+        val cfg = AutoConfig(
+            alliance = AllianceColor.RED,
+            startSide = StartSide.parkSideFor(AllianceColor.RED),
+            c1Shoot = ShootPos.STRAIGHT,
+            parkTarget = ParkTarget.parkWallHalfFor(AllianceColor.RED)
+        )
+        AutoQuickMenu.applyPreset(cfg, QuickStrategy.THREE_CYCLE, QuickPriority.FLOWERS_FIRST)
+        assertTrue(AprilTagStartPoseDetector.applyDetectionToConfig(cfg, latch.latchedDetection!!, lockedAlliance = null))
+        assertEquals(AllianceColor.BLUE, cfg.alliance)
+        assertEquals("GARDEN SIDE", cfg.startSide.toFieldSideName(AllianceColor.BLUE))
+        assertEquals(ShootPos.ANGLED, cfg.c1Shoot)
+        assertEquals("PARK WALL HALF", cfg.parkTarget.toFieldParkName(AllianceColor.BLUE))
+        assertEquals(PickupTarget.BLUE_GARDEN_SIDE, cfg.cycle2.target)
+        assertEquals(PickupTarget.BLUE_PARK_SIDE, cfg.cycle3.target)
+
+        // 3. Locked RED Auto placed on BLUE B4 spot raises wrongAllianceWarning without corrupting RED config
+        val wrongSideDet = AprilTagStartPoseDetector.detectFromSamples(b4Samples, mount = mount, lockedAlliance = AllianceColor.RED)!!
+        assertTrue("Placing robot on Blue wall in Red Auto must raise warning", wrongSideDet.wrongAllianceWarning)
+
+        // 4. Manual D-Pad edit on Start Side or Shoot Pos triggers onManualStartOverride
+        var manualTriggered = false
+        val entries = AutoQuickMenu.buildEntries(
+            config = cfg,
+            lockedAlliance = AllianceColor.BLUE,
+            menuMode = AutoMenuMode.QUICK,
+            preferredPriority = QuickPriority.FLOWERS_FIRST,
+            onManualStartOverride = { manualTriggered = true },
+            onPriorityChanged = {}
+        )
+        entries.first { it.label == "Start Side" }.onNext()
+        assertTrue("Manual D-Pad change on Start Side must disable auto-detect override", manualTriggered)
+    }
 }

@@ -119,6 +119,37 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     }
 
     /**
+     * Returns all raw Center Hive fiducial observations (`30..45`) from the current loop's cached
+     * [LLResult] (including `TIPPED_DOWN` and both alliances' tags) for `INIT` start-slot detection.
+     */
+    fun getRawHiveFiducialSamples(): List<AprilTagAimOptimizer.RawFiducialSample> {
+        val result = readLatestResult() ?: return emptyList()
+        if (!result.isValid) return emptyList()
+        if (result.controlHubTimeStamp > 0L && result.staleness > MT1VisionLocalizer.MAX_STALENESS_MS) {
+            return emptyList()
+        }
+        val fiducials = result.fiducialResults
+        if (fiducials.isNullOrEmpty()) return emptyList()
+
+        return fiducials.mapNotNull { fr ->
+            if (fr.fiducialId !in 30..45) return@mapNotNull null
+            val pose = fr.targetPoseCameraSpace
+            AprilTagAimOptimizer.RawFiducialSample(
+                id = fr.fiducialId,
+                tx2dDegrees = preferred2dTxDegrees(fr),
+                ty2dDegrees = preferred2dTyDegrees(fr),
+                targetArea = fr.targetArea,
+                camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camZInches = pose?.let { it.position.z * AprilTagAimOptimizer.METERS_TO_INCHES },
+                rollDegrees = pose?.orientation?.getRoll(AngleUnit.DEGREES) ?: 0.0,
+                pitchDegrees = pose?.orientation?.getPitch(AngleUnit.DEGREES) ?: 0.0,
+                yawDegrees = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
+            )
+        }
+    }
+
+    /**
      * Solves global robot `(X, Y)` in Pedro Pathing coordinates across ALL 16 Center Hive tags
      * (`30..45`, including opponent and `TIPPED_DOWN` faces, down to 1 visible tag) using the
      * robot's Pinpoint IMU field heading at frame capture time [headingAtCaptureDeg].
