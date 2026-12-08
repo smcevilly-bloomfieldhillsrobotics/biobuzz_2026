@@ -63,6 +63,9 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         @JvmField var USE_CELL_CENTER_PROJECTION = true
         @JvmField var USE_2D_TX_FOR_LATERAL = true
         @JvmField var USE_NO_CROSSHAIR_TX = true
+        @JvmField var USE_PITCH_INVARIANT_DISTANCE = true
+        @JvmField var TIPPED_UP_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_UP_HEIGHT_INCHES
+        @JvmField var TIPPED_DOWN_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_DOWN_HEIGHT_INCHES
 
         fun currentCameraMount(): AprilTagAimOptimizer.CameraMount =
             AprilTagAimOptimizer.CameraMount(
@@ -86,6 +89,11 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
     var latestTagHeightInches: Double? = null
         private set
+
+    var latestHiveState: HiveCellState = HiveCellState.TIPPED_UP
+        private set
+
+    private val radialDistanceFilter = AprilTagAimOptimizer.RadialDistanceFilter()
 
     // Per-loop Limelight result cache so `Limelight3A.getLatestResult()` only parses JSON ONCE per loop
     private var cachedResult: LLResult? = null
@@ -270,7 +278,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val horizontalDistanceInches: Double = distanceInches,
         val avgTagHeightInches: Double? = null,
         val frameTimestampMs: Double? = null,
-        val totalLatencySec: Double = 0.0
+        val totalLatencySec: Double = 0.0,
+        val hiveState: HiveCellState = HiveCellState.TIPPED_UP,
+        val mt1HorizontalDistanceInches: Double? = null,
+        val mt1HiveTiltDegrees: Double? = null,
+        val avgCamSlantDistanceInches: Double = 0.0,
+        val avgTy2dDegrees: Double = 0.0
     )
 
     private fun preferred2dTxDegrees(fr: com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult): Double {
@@ -585,6 +598,23 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 )
             }
 
+            val mt1Est = visionLocalizer.update(result)
+            val reliableMt1 = mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15
+            val dominantFace = samples.map { AprilTagAimOptimizer.faceGroupFor(it.id) }
+                .filter { it >= 0 }
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key ?: -1
+            val mt1Kinematics = if (reliableMt1 && dominantFace >= 0) {
+                AprilTagAimOptimizer.computeMt1CellKinematics(
+                    faceGroup = dominantFace,
+                    mt1PoseXInches = mt1Est!!.pose.x(),
+                    mt1PoseYInches = mt1Est.pose.y(),
+                    mt1HiveAngleDeg = mt1Est.hiveAngleDeg
+                )
+            } else null
+
             val fused = AprilTagAimOptimizer.fuseCluster(
                 samples = samples,
                 filterRange = filterRange,
@@ -592,11 +622,20 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 mount = currentCameraMount(),
                 minElevatedHeightInches = MIN_ELEVATED_TAG_HEIGHT_INCHES,
                 useCellCenterProjection = USE_CELL_CENTER_PROJECTION,
-                use2dTxForLateral = USE_2D_TX_FOR_LATERAL
+                use2dTxForLateral = USE_2D_TX_FOR_LATERAL,
+                usePitchInvariantDistance = USE_PITCH_INVARIANT_DISTANCE,
+                tippedUpHeightInches = TIPPED_UP_TAG_HEIGHT_INCHES,
+                tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
+                mt1HiveAngleDeg = mt1Kinematics?.let { mt1Est?.hiveAngleDeg },
+                solvedTagHeightInches = mt1Kinematics?.solvedTagHeightInches
             )
 
             if (fused != null) {
-                val resolvedHeight = fused.avgTagHeightInches.takeIf { !it.isNaN() }
+                val resolvedHeight = mt1Kinematics?.solvedTagHeightInches ?: fused.avgTagHeightInches.takeIf { !it.isNaN() }
+                val avgTy2d = samples.filter { AprilTagAimOptimizer.faceGroupFor(it.id) == AprilTagAimOptimizer.faceGroupFor(fused.primaryId) }
+                    .map { it.ty2dDegrees }
+                    .takeIf { it.isNotEmpty() }
+                    ?.average() ?: 0.0
                 if (fused.distanceInches > 0.0) {
                     latestDistanceInches = fused.distanceInches
                 }
@@ -606,6 +645,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 if (resolvedHeight != null) {
                     latestTagHeightInches = resolvedHeight
                 }
+                latestHiveState = fused.hiveState
                 return AprilTagTarget(
                     id = fused.primaryId,
                     txDegrees = fused.txDegrees,
@@ -619,7 +659,12 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                     horizontalDistanceInches = fused.horizontalDistanceInches,
                     avgTagHeightInches = resolvedHeight,
                     frameTimestampMs = frameTimestampMs,
-                    totalLatencySec = totalLatencySec
+                    totalLatencySec = totalLatencySec,
+                    hiveState = fused.hiveState,
+                    mt1HorizontalDistanceInches = mt1Kinematics?.horizontalDistanceInches,
+                    mt1HiveTiltDegrees = if (reliableMt1) mt1Est?.hiveAngleDeg else null,
+                    avgCamSlantDistanceInches = fused.avgCamSlantDistanceInches,
+                    avgTy2dDegrees = avgTy2d
                 )
             }
         }
@@ -637,6 +682,119 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         }
 
         return null
+    }
+
+    /**
+     * Queries ALL upright fiducials in [filterRange] (including [HiveCellState.TIPPED_DOWN] faces
+     * below [MIN_ELEVATED_TAG_HEIGHT_INCHES]) for diagnostic & calibration TeleOp inspection.
+     */
+    fun getAnyElevationAprilTag(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = true): AprilTagTarget? {
+        val result = readLatestResult() ?: return null
+        val fiducials = result.fiducialResults ?: return null
+        if (fiducials.isEmpty()) return null
+        val samples = fiducials.mapNotNull { fr ->
+            if (filterRange != null && fr.fiducialId !in filterRange) return@mapNotNull null
+            val pose = fr.targetPoseCameraSpace
+            AprilTagAimOptimizer.RawFiducialSample(
+                id = fr.fiducialId,
+                tx2dDegrees = preferred2dTxDegrees(fr),
+                ty2dDegrees = preferred2dTyDegrees(fr),
+                targetArea = fr.targetArea,
+                camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camZInches = pose?.let { it.position.z * AprilTagAimOptimizer.METERS_TO_INCHES },
+                rollDegrees = pose?.orientation?.getRoll(AngleUnit.DEGREES) ?: 0.0,
+                pitchDegrees = pose?.orientation?.getPitch(AngleUnit.DEGREES) ?: 0.0,
+                yawDegrees = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
+            )
+        }
+        val mt1Est = visionLocalizer.update(result)
+        val reliableMt1 = mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15
+        val dominantFace = samples.map { AprilTagAimOptimizer.faceGroupFor(it.id) }
+            .filter { it >= 0 }
+            .groupingBy { it }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key ?: -1
+        val mt1Kinematics = if (reliableMt1 && dominantFace >= 0) {
+            AprilTagAimOptimizer.computeMt1CellKinematics(
+                faceGroup = dominantFace,
+                mt1PoseXInches = mt1Est!!.pose.x(),
+                mt1PoseYInches = mt1Est.pose.y(),
+                mt1HiveAngleDeg = mt1Est.hiveAngleDeg
+            )
+        } else null
+
+        val fused = AprilTagAimOptimizer.fuseCluster(
+            samples = samples,
+            filterRange = filterRange,
+            ignoreUpsideDown = ignoreUpsideDown,
+            mount = currentCameraMount(),
+            minElevatedHeightInches = MIN_ELEVATED_TAG_HEIGHT_INCHES,
+            useCellCenterProjection = USE_CELL_CENTER_PROJECTION,
+            use2dTxForLateral = USE_2D_TX_FOR_LATERAL,
+            usePitchInvariantDistance = USE_PITCH_INVARIANT_DISTANCE,
+            tippedUpHeightInches = TIPPED_UP_TAG_HEIGHT_INCHES,
+            tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
+            mt1HiveAngleDeg = mt1Kinematics?.let { mt1Est?.hiveAngleDeg },
+            solvedTagHeightInches = mt1Kinematics?.solvedTagHeightInches,
+            requireElevated = false
+        ) ?: return null
+
+        val avgTy2d = samples.filter { AprilTagAimOptimizer.faceGroupFor(it.id) == AprilTagAimOptimizer.faceGroupFor(fused.primaryId) }
+            .map { it.ty2dDegrees }
+            .takeIf { it.isNotEmpty() }
+            ?.average() ?: 0.0
+
+        return AprilTagTarget(
+            id = fused.primaryId,
+            txDegrees = fused.txDegrees,
+            distanceInches = fused.distanceInches,
+            isValid = true,
+            isUpsideDown = false,
+            rollDegrees = fused.rollDegrees,
+            pitchDegrees = fused.pitchDegrees,
+            yawDegrees = fused.yawDegrees,
+            tagCount = fused.tagCount,
+            horizontalDistanceInches = fused.horizontalDistanceInches,
+            avgTagHeightInches = mt1Kinematics?.solvedTagHeightInches ?: fused.avgTagHeightInches.takeIf { !it.isNaN() },
+            frameTimestampMs = result.timestamp,
+            hiveState = fused.hiveState,
+            mt1HorizontalDistanceInches = mt1Kinematics?.horizontalDistanceInches,
+            mt1HiveTiltDegrees = if (reliableMt1) mt1Est?.hiveAngleDeg else null,
+            avgCamSlantDistanceInches = fused.avgCamSlantDistanceInches,
+            avgTy2dDegrees = avgTy2d
+        )
+    }
+
+    /**
+     * Smooths horizontal floor distance using Pinpoint radial velocity between Limelight frames
+     * and clamps 1-frame 3D PnP depth outliers.
+     */
+    fun getFilteredHorizontalDistanceInches(
+        liveTag: AprilTagTarget?,
+        odomHeadingDeg: Double? = null,
+        odomVelXInPerSec: Double = 0.0,
+        odomVelYInPerSec: Double = 0.0,
+        nowMs: Long = System.currentTimeMillis()
+    ): Double? {
+        val valid = liveTag != null && liveTag.isValid && liveTag.horizontalDistanceInches > 0.0
+        val bearingDeg = if (odomHeadingDeg != null && liveTag != null) {
+            odomHeadingDeg - liveTag.txDegrees
+        } else null
+        val filtered = radialDistanceFilter.update(
+            nowMs = nowMs,
+            rawVisionHorizDistInches = liveTag?.horizontalDistanceInches,
+            visionValid = valid,
+            visionTimestampMs = liveTag?.frameTimestampMs,
+            targetBearingFieldDeg = bearingDeg,
+            odomVelXInPerSec = odomVelXInPerSec,
+            odomVelYInPerSec = odomVelYInPerSec
+        )
+        if (filtered != null && filtered > 0.0) {
+            latestHorizontalDistanceInches = filtered
+        }
+        return filtered ?: latestHorizontalDistanceInches
     }
 
     /**

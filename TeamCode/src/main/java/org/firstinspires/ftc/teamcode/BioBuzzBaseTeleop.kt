@@ -139,8 +139,16 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
         } else {
             aimingSubsystem.getStableAprilTag(validTagIds, ignoreUpsideDown = true)
         }
+        val filteredHorizDist = if (usePinpointGyro) {
+            aimingSubsystem.getFilteredHorizontalDistanceInches(
+                liveTag = aprilTag,
+                odomHeadingDeg = odometry.heading,
+                odomVelXInPerSec = odometry.velXInchesPerSec,
+                odomVelYInPerSec = odometry.velYInchesPerSec
+            )
+        } else null
         val directHorizDist = aprilTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
-        val targetDistanceInches = directHorizDist ?: aimingSubsystem.latestHorizontalDistanceInches
+        val targetDistanceInches = filteredHorizDist ?: directHorizDist ?: aimingSubsystem.latestHorizontalDistanceInches
         val targetTagHeightInches = aprilTag?.avgTagHeightInches ?: aimingSubsystem.latestTagHeightInches
         val isLiveTagValid = aprilTag != null && aprilTag.isValid
 

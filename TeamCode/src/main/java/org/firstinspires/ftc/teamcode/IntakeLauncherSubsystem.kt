@@ -36,8 +36,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     companion object {
         /**
          * The SINGLE master target velocity for the launcher flywheel at base horizontal floor
-         * distance (56.0" robot-center-to-tag horizontal floor distance, matching the previous
-         * 62.0" 3D slant anchor on a 42.32" flat Hive).
+         * distance (56.0" robot-center-to-tag horizontal floor distance into a TIPPED_UP Hive).
          * Tunable live via FTC Dashboard (http://192.168.43.1:8080/dash) or Gamepad D-Pad.
          * Default: 1450.0 ticks/sec.
          */
@@ -47,45 +46,49 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         val MIN_VELOCITY: Double get() = TARGET_VELOCITY - MIN_VELOCITY_TOLERANCE_TICKS
 
         // Reference horizontal floor distance (robot center to AprilTag cluster plumb-line on floor).
-        // 56.0" horizontal corresponds to sqrt(62.0^2 - (42.32 - 15.5)^2) = 55.9" (same baseline speed on flat Hive).
         @JvmField var BASE_DISTANCE_INCHES = 56.0
         // Velocity scales +25 ticks/sec for every 10 inches of horizontal floor distance (2.5 ticks/in)
         @JvmField var VELOCITY_STEP_TICKS = 25.0
         @JvmField var DISTANCE_SCALE_STEP_INCHES = 10.0
 
-        // Hive tip-height compensation (accounts for +6" to +7.5" higher basket opening when Hive tips UP):
-        // Flat Hive tag height from BIOBUZZ_HiveFlat_*.fmap is Z = 1.075m = 42.32".
-        @JvmField var USE_TIP_HEIGHT_BOOST = true
-        @JvmField var FLAT_HIVE_TAG_HEIGHT_INCHES = 42.32
-        @JvmField var TIP_HEIGHT_DEADBAND_INCHES = 0.75
-        @JvmField var TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = 12.0
-        const val MAX_TIP_HEIGHT_BOOST_TICKS = 160.0
-        const val MIN_TIP_HEIGHT_BOOST_TICKS = -40.0
+        // Bistable Hive state heights & optional discrete TIPPED_DOWN offset:
+        // Physically the BIOBUZZ Hive never rests flat — every face is either TIPPED_UP (~49.0")
+        // or TIPPED_DOWN (~35.5"). Primary calibration targets TIPPED_UP (0.0 offset).
+        @JvmField var TIPPED_UP_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_UP_HEIGHT_INCHES
+        @JvmField var TIPPED_DOWN_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_DOWN_HEIGHT_INCHES
+        @JvmField var HIVE_STATE_SPLIT_HEIGHT_INCHES = AprilTagAimOptimizer.HIVE_STATE_SPLIT_HEIGHT_INCHES
+        @JvmField var TIPPED_DOWN_VELOCITY_OFFSET_TICKS = 0.0
+        const val MAX_HIVE_STATE_OFFSET_TICKS = 160.0
+        const val MIN_HIVE_STATE_OFFSET_TICKS = -160.0
+
+        @JvmStatic
+        fun computeHiveStateVelocityOffset(hiveState: HiveCellState?): Double {
+            return when (hiveState) {
+                HiveCellState.TIPPED_DOWN -> TIPPED_DOWN_VELOCITY_OFFSET_TICKS
+                    .coerceIn(MIN_HIVE_STATE_OFFSET_TICKS, MAX_HIVE_STATE_OFFSET_TICKS)
+                else -> 0.0
+            }
+        }
 
         /**
-         * Computes the extra flywheel velocity (ticks/sec) required when the target Hive cell is
-         * tipped above (or below) its flat reference height ([FLAT_HIVE_TAG_HEIGHT_INCHES] = 42.32").
-         * Includes a smooth [TIP_HEIGHT_DEADBAND_INCHES] deadband around flat so minor PnP noise
-         * produces exact 0.0 boost when the Hive is level.
+         * Returns `0.0` for [HiveCellState.TIPPED_UP] (our primary scoring target) and
+         * [TIPPED_DOWN_VELOCITY_OFFSET_TICKS] when [tagHeightInches] indicates [HiveCellState.TIPPED_DOWN].
+         * Eliminates the previous continuous flat-Hive boost that falsely added ~100 ticks/s on TIPPED_UP shots.
          */
         @JvmStatic
         fun computeTipHeightVelocityBoost(tagHeightInches: Double?): Double {
-            if (!USE_TIP_HEIGHT_BOOST || tagHeightInches == null || !tagHeightInches.isFinite()) {
-                return 0.0
+            if (tagHeightInches == null || !tagHeightInches.isFinite()) return 0.0
+            val state = if (tagHeightInches < HIVE_STATE_SPLIT_HEIGHT_INCHES) {
+                HiveCellState.TIPPED_DOWN
+            } else {
+                HiveCellState.TIPPED_UP
             }
-            val rawDelta = tagHeightInches - FLAT_HIVE_TAG_HEIGHT_INCHES
-            val absDelta = abs(rawDelta)
-            if (absDelta <= TIP_HEIGHT_DEADBAND_INCHES) {
-                return 0.0
-            }
-            val effectiveDelta = sign(rawDelta) * (absDelta - TIP_HEIGHT_DEADBAND_INCHES)
-            return (effectiveDelta * TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN)
-                .coerceIn(MIN_TIP_HEIGHT_BOOST_TICKS, MAX_TIP_HEIGHT_BOOST_TICKS)
+            return computeHiveStateVelocityOffset(state)
         }
 
         /**
          * Calculates scaled launcher target velocity based on horizontal floor distance from the
-         * AprilTag cluster plus optional pitch-corrected [tagHeightInches] Hive tip-height boost.
+         * AprilTag cluster for a bistable (`TIPPED_UP` / `TIPPED_DOWN`) Hive face.
          */
         @JvmStatic
         @JvmOverloads
@@ -94,12 +97,12 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             distanceInches: Double,
             tagHeightInches: Double? = null
         ): Double {
-            val tipBoost = computeTipHeightVelocityBoost(tagHeightInches)
+            val stateOffset = computeTipHeightVelocityBoost(tagHeightInches)
             if (distanceInches <= 0.0) {
-                return (baseVelocity + tipBoost).coerceIn(1000.0, 2400.0)
+                return (baseVelocity + stateOffset).coerceIn(1000.0, 2400.0)
             }
             val slope = VELOCITY_STEP_TICKS / DISTANCE_SCALE_STEP_INCHES
-            val vel = baseVelocity + (distanceInches - BASE_DISTANCE_INCHES) * slope + tipBoost
+            val vel = baseVelocity + (distanceInches - BASE_DISTANCE_INCHES) * slope + stateOffset
             return vel.coerceIn(1000.0, 2400.0)
         }
 

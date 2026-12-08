@@ -340,49 +340,82 @@ class AprilTagAimOptimizerTest {
     }
 
     @Test
-    fun horizontalFloorDistanceAndHiveTipHeightVelocityBoostScaleCleanly() {
-        // 1. Verify horizontalDistanceInches eliminates 3D slant compression at close/mid/far ranges
+    fun bistableHivePitchInvariantDistanceAndVelocityScalingEliminatePitchAndBoostErrors() {
+        // 1. Verify bistable TIPPED_UP (49.0") horizontal distance is 100% immune to a 12° camera pitch error!
+        val actualPhysicalMount = mount.copy(pitchUpDegrees = 18.0) // True camera at 18°, config assumes 30°!
         for (trueHorizIn in listOf(28.0, 56.0, 86.0)) {
-            for (tagHeightIn in listOf(42.32, 49.0)) {
-                val samples = (30..33).map { id ->
-                    val tagRightIn = -AprilTagAimOptimizer.tagToCellCenterRightInches(id)
-                    makeSampleFromRobotWorld(
-                        id = id,
-                        robotRightIn = tagRightIn,
-                        robotFwdIn = trueHorizIn,
-                        tagHeightIn = tagHeightIn
-                    )
-                }
-                val fused = AprilTagAimOptimizer.fuseCluster(samples, 30..33, ignoreUpsideDown = true, mount = mount)
-                assertNotNull(fused)
-                assertEquals("True horizontal floor distance @ $trueHorizIn\"", trueHorizIn, fused!!.horizontalDistanceInches, 0.10)
-                assertEquals("Recovered tag floor height @ $tagHeightIn\"", tagHeightIn, fused.avgTagHeightInches, 0.05)
-                assertTrue("3D slant distance must exceed horizontal distance", fused.distanceInches > fused.horizontalDistanceInches + 2.0)
+            val samples = (30..33).map { id ->
+                val tagRightIn = -AprilTagAimOptimizer.tagToCellCenterRightInches(id)
+                val camRightIn = tagRightIn - actualPhysicalMount.offsetRightInches
+                val camHorizFwdIn = trueHorizIn - actualPhysicalMount.offsetForwardInches
+                val camDeltaUpIn = 49.0 - actualPhysicalMount.heightInches
+                val p = Math.toRadians(actualPhysicalMount.pitchUpDegrees)
+                val camZIn = camHorizFwdIn * cos(p) + camDeltaUpIn * sin(p)
+                val camYIn = camHorizFwdIn * sin(p) - camDeltaUpIn * cos(p)
+                AprilTagAimOptimizer.RawFiducialSample(
+                    id = id,
+                    tx2dDegrees = Math.toDegrees(atan2(camRightIn, camZIn)),
+                    ty2dDegrees = Math.toDegrees(atan2(-camYIn, camZIn)),
+                    camXInches = camRightIn,
+                    camYInches = camYIn,
+                    camZInches = camZIn
+                )
             }
+            val fused = AprilTagAimOptimizer.fuseCluster(
+                samples = samples,
+                filterRange = 30..33,
+                ignoreUpsideDown = true,
+                mount = mount, // Assumes 30°, yet physical camera is 18°!
+                usePitchInvariantDistance = true,
+                tippedUpHeightInches = 49.0,
+                tippedDownHeightInches = 35.5
+            )
+            assertNotNull(fused)
+            assertEquals("Pitch-invariant horizontal distance @ $trueHorizIn\"", trueHorizIn, fused!!.horizontalDistanceInches, 0.25)
+            assertEquals(HiveCellState.TIPPED_UP, fused.hiveState)
         }
 
-        // 2. Verify flat-Hive baseline anchor (56.0" horizontal, 42.32" height -> exact 1450.0 ticks/sec)
-        assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(42.32), 1e-6)
-        assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(42.90), 1e-6) // Inside 0.75" deadband
+        // 2. Verify TIPPED_UP baseline (56.0" horizontal -> exact 1450.0 ticks/sec with ZERO bogus flat-Hive boost)
+        assertEquals(1450.0, IntakeLauncherSubsystem.TARGET_VELOCITY, 1e-6)
+        assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(49.0), 1e-6)
+        assertEquals(0.0, IntakeLauncherSubsystem.computeHiveStateVelocityOffset(HiveCellState.TIPPED_UP), 1e-6)
         assertEquals(
             1450.0,
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, 56.0, 42.32),
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                distanceInches = 56.0,
+                tagHeightInches = 49.0
+            ),
+            0.01
+        )
+        assertEquals(
+            1550.0,
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                distanceInches = 96.0,
+                tagHeightInches = 49.0
+            ),
             0.01
         )
 
-        // 3. Verify upward Hive tip (49.0" tag height = +6.68" above 42.32", +5.93" past 0.75" deadband)
-        //    adds +5.93 * 12.0 = +71.16 ticks/sec boost at the same 56.0" horizontal distance
-        val expectedBoost = (49.0 - 42.32 - 0.75) * 12.0
-        assertEquals(expectedBoost, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(49.0), 0.05)
-        assertEquals(
-            1450.0 + expectedBoost,
-            IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, 56.0, 49.0),
-            0.05
-        )
+        // 3. Verify camera pitch & Limelight tag-size scale auto-solvers recover exact physical parameters
+        val sampleAt56 = makeSampleFromRobotWorld(id = 31, robotRightIn = 0.0, robotFwdIn = 56.0, tagHeightIn = 49.0)
+        val tyAt56 = Math.toDegrees(atan2(-sampleAt56.camYInches!!, sampleAt56.camZInches!!))
+        val solvedPitch = AprilTagAimOptimizer.solvePhysicalCameraPitchDeg(56.0, 49.0, tyAt56, mount)
+        assertEquals(30.0, solvedPitch, 0.05)
 
-        // 4. Verify safe clamping on extreme outlier heights
-        assertEquals(160.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(80.0), 1e-6)
-        assertEquals(-40.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(20.0), 1e-6)
+        val slantAt56 = kotlin.math.sqrt(
+            sampleAt56.camXInches!! * sampleAt56.camXInches!! +
+                sampleAt56.camYInches!! * sampleAt56.camYInches!! +
+                sampleAt56.camZInches!! * sampleAt56.camZInches!!
+        )
+        assertEquals(1.0, AprilTagAimOptimizer.solveLimelightTagSizeScale(56.0, 49.0, slantAt56, mount), 0.02)
+
+        // 4. Verify 1D RadialDistanceFilter propagates Pinpoint velocity and rejects 1-frame PnP depth spikes
+        val filter = AprilTagAimOptimizer.RadialDistanceFilter(maxSingleFrameJumpInches = 8.0)
+        assertEquals(60.0, filter.update(1000L, 60.0, true, 10.0)!!, 1e-6)
+        // Single-frame +20" PnP glitch is rejected!
+        assertEquals(60.0, filter.update(1030L, 80.0, true, 40.0)!!, 1e-6)
+        // Approaching target at +20 in/s along 90° bearing over 50ms reduces distance by 1.0"
+        assertEquals(59.0, filter.update(1080L, null, false, null, targetBearingFieldDeg = 90.0, odomVelXInPerSec = 0.0, odomVelYInPerSec = 20.0)!!, 0.05)
     }
 
     @Test

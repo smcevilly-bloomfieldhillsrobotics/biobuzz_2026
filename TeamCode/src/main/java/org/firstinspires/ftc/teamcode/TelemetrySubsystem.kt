@@ -86,9 +86,11 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             packet.put("AprilTag ID", aprilTag.id)
             packet.put("AprilTag Distance (in)", aprilTag.distanceInches)
             packet.put("AprilTag Horiz Dist (in)", aprilTag.horizontalDistanceInches)
+            packet.put("Hive Cell State", aprilTag.hiveState.name)
+            aprilTag.mt1HorizontalDistanceInches?.let { packet.put("MT1 Horiz Dist (in)", it) }
+            aprilTag.mt1HiveTiltDegrees?.let { packet.put("MT1 Hive Tilt (deg)", it) }
             aprilTag.avgTagHeightInches?.let {
                 packet.put("AprilTag Floor Height (in)", it)
-                packet.put("Tip Height Boost (ticks/s)", IntakeLauncherSubsystem.computeTipHeightVelocityBoost(it))
             }
             packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
         }
@@ -137,9 +139,8 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         if (activeDistance != null && activeDistance > 0.0) {
             val tagStr = if (aprilTag != null && aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
             val offsetStr = if (aprilTag != null) String.format(Locale.US, "%.1f°", aprilTag.txDegrees) else "N/A"
-            val tipBoost = IntakeLauncherSubsystem.computeTipHeightVelocityBoost(activeTagHeight)
-            val tipStr = if (activeTagHeight != null) String.format(Locale.US, " | H: %.1f\" (%+.0f)", activeTagHeight, tipBoost) else ""
-            telemetry.addData("Limelight Target", "%s | Horiz Dist: %.1f in%s | Offset: %s", tagStr, activeDistance, tipStr, offsetStr)
+            val stateStr = aprilTag?.hiveState?.name ?: "TIPPED_UP"
+            telemetry.addData("Limelight Target", "%s [%s] | Horiz Dist: %.1f in | Offset: %s", tagStr, stateStr, activeDistance, offsetStr)
         } else {
             telemetry.addData("Limelight Target", "No Target Detected")
         }

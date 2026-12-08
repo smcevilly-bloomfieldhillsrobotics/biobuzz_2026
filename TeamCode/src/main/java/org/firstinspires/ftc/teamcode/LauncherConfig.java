@@ -13,10 +13,9 @@ public class LauncherConfig {
     public static double BASE_DISTANCE_INCHES = 56.0;
     public static double VELOCITY_STEP_TICKS = 25.0;
     public static double DISTANCE_SCALE_STEP_INCHES = 10.0;
-    public static boolean USE_TIP_HEIGHT_BOOST = true;
-    public static double FLAT_HIVE_TAG_HEIGHT_INCHES = 42.32;
-    public static double TIP_HEIGHT_DEADBAND_INCHES = 0.75;
-    public static double TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = 12.0;
+    public static double TIPPED_UP_TAG_HEIGHT_INCHES = 49.0;
+    public static double TIPPED_DOWN_TAG_HEIGHT_INCHES = 35.5;
+    public static double TIPPED_DOWN_VELOCITY_OFFSET_TICKS = 0.0;
     public static double P = 300.0;
     public static double I = 0.0;
     public static double D = 0.0;

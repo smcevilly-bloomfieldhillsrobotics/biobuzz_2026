@@ -238,10 +238,11 @@ class LauncherPIDFTuner : LinearOpMode() {
         IntakeLauncherSubsystem.BASE_DISTANCE_INCHES = LauncherConfig.BASE_DISTANCE_INCHES
         IntakeLauncherSubsystem.VELOCITY_STEP_TICKS = LauncherConfig.VELOCITY_STEP_TICKS
         IntakeLauncherSubsystem.DISTANCE_SCALE_STEP_INCHES = LauncherConfig.DISTANCE_SCALE_STEP_INCHES
-        IntakeLauncherSubsystem.USE_TIP_HEIGHT_BOOST = LauncherConfig.USE_TIP_HEIGHT_BOOST
-        IntakeLauncherSubsystem.FLAT_HIVE_TAG_HEIGHT_INCHES = LauncherConfig.FLAT_HIVE_TAG_HEIGHT_INCHES
-        IntakeLauncherSubsystem.TIP_HEIGHT_DEADBAND_INCHES = LauncherConfig.TIP_HEIGHT_DEADBAND_INCHES
-        IntakeLauncherSubsystem.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN = LauncherConfig.TIP_HEIGHT_VELOCITY_SLOPE_TICKS_PER_IN
+        IntakeLauncherSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES = LauncherConfig.TIPPED_UP_TAG_HEIGHT_INCHES
+        IntakeLauncherSubsystem.TIPPED_DOWN_TAG_HEIGHT_INCHES = LauncherConfig.TIPPED_DOWN_TAG_HEIGHT_INCHES
+        IntakeLauncherSubsystem.TIPPED_DOWN_VELOCITY_OFFSET_TICKS = LauncherConfig.TIPPED_DOWN_VELOCITY_OFFSET_TICKS
+        LimelightAimingSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES = LauncherConfig.TIPPED_UP_TAG_HEIGHT_INCHES
+        LimelightAimingSubsystem.TIPPED_DOWN_TAG_HEIGHT_INCHES = LauncherConfig.TIPPED_DOWN_TAG_HEIGHT_INCHES
         IntakeLauncherSubsystem.INTAKE_FORWARD_POWER = LauncherConfig.INTAKE_FORWARD_POWER
         IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER = LauncherConfig.SHOOTING_INTAKE_POWER
     }
