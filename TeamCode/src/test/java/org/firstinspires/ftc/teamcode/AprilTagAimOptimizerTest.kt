@@ -496,4 +496,20 @@ class AprilTagAimOptimizerTest {
         gp2.left_trigger = 0.0f
         assertFalse("Releasing Gamepad 2 Left Trigger must restore manual turn", controls.isAutoAimRequested)
     }
+
+    @Test
+    fun calibrationLinearCurveFitRecoversExactBaseVelocityAndSlope() {
+        val samples = listOf(
+            BioBuzzCalibrationTeleop.CalibrationSample(36.0, 1400.0, HiveCellState.TIPPED_UP),
+            BioBuzzCalibrationTeleop.CalibrationSample(56.0, 1450.0, HiveCellState.TIPPED_UP),
+            BioBuzzCalibrationTeleop.CalibrationSample(86.0, 1525.0, HiveCellState.TIPPED_UP)
+        )
+        val fit = BioBuzzCalibrationTeleop.fitLinearVelocityCurve(samples, baseDistanceInches = 56.0)
+        assertNotNull(fit)
+        assertEquals(1450.0, fit!!.targetVelocityAtBase, 0.01)
+        assertEquals(25.0, fit.velocityStepPer10In, 0.01)
+        assertEquals(2.5, fit.slopeTicksPerIn, 0.01)
+        assertEquals(0.0, fit.maxResidualTicks, 0.01)
+        assertEquals(1.0, fit.rSquared, 1e-6)
+    }
 }
