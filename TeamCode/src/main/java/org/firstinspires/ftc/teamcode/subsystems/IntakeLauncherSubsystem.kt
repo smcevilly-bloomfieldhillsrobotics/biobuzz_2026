@@ -32,6 +32,8 @@ import org.firstinspires.ftc.teamcode.legacy.*
 import com.acmerobotics.dashboard.config.Config
 import com.qualcomm.robotcore.hardware.DcMotor
 import com.qualcomm.robotcore.hardware.PIDFCoefficients
+import java.io.File
+import java.util.Locale
 
 import org.firstinspires.ftc.teamcode.nextftc.NextSubsystem
 import kotlin.math.abs
@@ -117,11 +119,26 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
             return vel.coerceIn(1000.0, 2400.0)
         }
 
-        // Launcher Velocity Closed-Loop PIDF Coefficients (tunable live via Dashboard)
+        // Launcher Velocity Closed-Loop PIDF Coefficients (tunable live via Dashboard or Teleop Tuning)
+        // Master / shared defaults:
         @JvmField var LAUNCHER_P = 300.0
         @JvmField var LAUNCHER_I = 0.0
         @JvmField var LAUNCHER_D = 0.0
         @JvmField var LAUNCHER_F = 13.54
+
+        // Independent Right-side (Nectar) motor PIDF coefficients:
+        @JvmField var NECTAR_P = 300.0
+        @JvmField var NECTAR_I = 0.0
+        @JvmField var NECTAR_D = 0.0
+        @JvmField var NECTAR_F = 13.54
+
+        // Independent Left-side (Pollen) motor PIDF coefficients:
+        @JvmField var POLLEN_P = 300.0
+        @JvmField var POLLEN_I = 0.0
+        @JvmField var POLLEN_D = 0.0
+        @JvmField var POLLEN_F = 13.54
+
+        const val TUNING_JSON_PATH = "/sdcard/FIRST/biobuzz_launcher_tuning.json"
 
         @JvmField var SERVO_PULSE_DURATION_MS = 200L
         
@@ -138,15 +155,104 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         @JvmField var SCOOPER_UP_POSITION = 1.0
         @JvmField var SCOOPER_DOWN_POSITION = 0.0
 
-        // Live Gamepad Velocity Tuning Step Sizes (ticks/sec)
+        // Live Gamepad Velocity & PIDF Tuning Step Sizes
         val VELOCITY_TUNING_STEPS = doubleArrayOf(1.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0)
         const val DEFAULT_VELOCITY_STEP_INDEX = 4 // 50.0 ticks/sec default
 
+        val PIDF_TUNING_STEPS = doubleArrayOf(0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 25.0)
+        const val DEFAULT_PIDF_STEP_INDEX = 5 // 5.0 default
+
+        private val JSON_NUM_FIELD_REGEX =
+            Regex("\"([A-Za-z0-9_]+)\"\\s*:\\s*([-+]?[0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?)")
+
+        @JvmStatic
+        @JvmOverloads
+        fun saveTuningToJson(file: File = File(TUNING_JSON_PATH)): Boolean {
+            return try {
+                file.parentFile?.mkdirs()
+                val json = String.format(
+                    Locale.US,
+                    """
+                    {
+                      "nectarTargetVelocity": %.2f,
+                      "pollenTargetVelocity": %.2f,
+                      "nectarP": %.4f,
+                      "nectarI": %.4f,
+                      "nectarD": %.4f,
+                      "nectarF": %.4f,
+                      "pollenP": %.4f,
+                      "pollenI": %.4f,
+                      "pollenD": %.4f,
+                      "pollenF": %.4f
+                    }
+                    """.trimIndent(),
+                    NECTAR_TARGET_VELOCITY,
+                    POLLEN_TARGET_VELOCITY,
+                    NECTAR_P,
+                    NECTAR_I,
+                    NECTAR_D,
+                    NECTAR_F,
+                    POLLEN_P,
+                    POLLEN_I,
+                    POLLEN_D,
+                    POLLEN_F
+                )
+                file.writeText(json)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun loadTuningFromJsonIfPresent(file: File = File(TUNING_JSON_PATH)): Boolean {
+            return try {
+                if (!file.isFile) return false
+                val fields = HashMap<String, Double>()
+                for (match in JSON_NUM_FIELD_REGEX.findAll(file.readText())) {
+                    val key = match.groupValues[1]
+                    val value = match.groupValues[2].toDoubleOrNull()
+                    if (value != null && value.isFinite()) {
+                        fields[key] = value
+                    }
+                }
+                if (fields.isEmpty()) return false
+                NECTAR_TARGET_VELOCITY = (fields["nectarTargetVelocity"] ?: NECTAR_TARGET_VELOCITY).coerceIn(800.0, 2400.0)
+                POLLEN_TARGET_VELOCITY = (fields["pollenTargetVelocity"] ?: POLLEN_TARGET_VELOCITY).coerceIn(800.0, 2400.0)
+                NECTAR_P = (fields["nectarP"] ?: NECTAR_P).coerceAtLeast(0.0)
+                NECTAR_I = (fields["nectarI"] ?: NECTAR_I).coerceAtLeast(0.0)
+                NECTAR_D = (fields["nectarD"] ?: NECTAR_D).coerceAtLeast(0.0)
+                NECTAR_F = (fields["nectarF"] ?: NECTAR_F).coerceAtLeast(0.0)
+                POLLEN_P = (fields["pollenP"] ?: POLLEN_P).coerceAtLeast(0.0)
+                POLLEN_I = (fields["pollenI"] ?: POLLEN_I).coerceAtLeast(0.0)
+                POLLEN_D = (fields["pollenD"] ?: POLLEN_D).coerceAtLeast(0.0)
+                POLLEN_F = (fields["pollenF"] ?: POLLEN_F).coerceAtLeast(0.0)
+                syncLauncherConfigMirror()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        @JvmStatic
+        fun syncLauncherConfigMirror() {
+            LauncherConfig.NECTAR_TARGET_VELOCITY = NECTAR_TARGET_VELOCITY
+            LauncherConfig.POLLEN_TARGET_VELOCITY = POLLEN_TARGET_VELOCITY
+            LauncherConfig.NECTAR_P = NECTAR_P
+            LauncherConfig.NECTAR_I = NECTAR_I
+            LauncherConfig.NECTAR_D = NECTAR_D
+            LauncherConfig.NECTAR_F = NECTAR_F
+            LauncherConfig.POLLEN_P = POLLEN_P
+            LauncherConfig.POLLEN_I = POLLEN_I
+            LauncherConfig.POLLEN_D = POLLEN_D
+            LauncherConfig.POLLEN_F = POLLEN_F
+        }
+
         // Intake Power Levels (tunable live via FTC Dashboard):
-        // - Full power (1.0) during normal floor/Garden/Flower intaking
-        // - Reduced power (0.55) while shooting so balls space out and flywheels recover RPM between shots
+        // - Full power (1.0 = 100%) during both normal floor/Garden/Flower intaking and active shooting
         @JvmField var INTAKE_FORWARD_POWER = 1.0
-        @JvmField var SHOOTING_INTAKE_POWER = 0.55
+        @JvmField var SHOOTING_INTAKE_POWER = 1.0
     }
 
     var intakePower: Double = 0.0
@@ -162,6 +268,10 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     val tuningVelocityStepTicks: Double
         get() = VELOCITY_TUNING_STEPS[velocityStepIndex]
 
+    private var pidfStepIndex: Int = DEFAULT_PIDF_STEP_INDEX
+    val tuningPidfStep: Double
+        get() = PIDF_TUNING_STEPS[pidfStepIndex]
+
     fun increaseVelocityTuningStep(): Double {
         velocityStepIndex = (velocityStepIndex + 1).coerceAtMost(VELOCITY_TUNING_STEPS.lastIndex)
         return tuningVelocityStepTicks
@@ -170,6 +280,16 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     fun decreaseVelocityTuningStep(): Double {
         velocityStepIndex = (velocityStepIndex - 1).coerceAtLeast(0)
         return tuningVelocityStepTicks
+    }
+
+    fun increasePidfTuningStep(): Double {
+        pidfStepIndex = (pidfStepIndex + 1).coerceAtMost(PIDF_TUNING_STEPS.lastIndex)
+        return tuningPidfStep
+    }
+
+    fun decreasePidfTuningStep(): Double {
+        pidfStepIndex = (pidfStepIndex - 1).coerceAtLeast(0)
+        return tuningPidfStep
     }
 
     val currentTargetVelocity: Double
@@ -235,6 +355,9 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     }
 
     init {
+        if (robot.nectarLauncher != null || robot.pollenLauncher != null) {
+            loadTuningFromJsonIfPresent()
+        }
         robot.nectarLauncherServo?.position = RIGHT_SERVO_REST_POSITION
         robot.pollenLauncherServo?.position = LEFT_SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION
@@ -243,9 +366,41 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     }
 
     fun applyPIDFCoefficients() {
-        val pidf = PIDFCoefficients(LAUNCHER_P, LAUNCHER_I, LAUNCHER_D, LAUNCHER_F)
-        robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
-        robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
+        val nectarPidf = PIDFCoefficients(NECTAR_P, NECTAR_I, NECTAR_D, NECTAR_F)
+        val pollenPidf = PIDFCoefficients(POLLEN_P, POLLEN_I, POLLEN_D, POLLEN_F)
+        robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, nectarPidf)
+        robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pollenPidf)
+        lastNectarP = NECTAR_P; lastNectarI = NECTAR_I; lastNectarD = NECTAR_D; lastNectarF = NECTAR_F
+        lastPollenP = POLLEN_P; lastPollenI = POLLEN_I; lastPollenD = POLLEN_D; lastPollenF = POLLEN_F
+        syncLauncherConfigMirror()
+    }
+
+    fun setNectarPIDF(p: Double, i: Double, d: Double, f: Double) {
+        NECTAR_P = p.coerceAtLeast(0.0)
+        NECTAR_I = i.coerceAtLeast(0.0)
+        NECTAR_D = d.coerceAtLeast(0.0)
+        NECTAR_F = f.coerceAtLeast(0.0)
+        applyPIDFCoefficients()
+    }
+
+    fun setPollenPIDF(p: Double, i: Double, d: Double, f: Double) {
+        POLLEN_P = p.coerceAtLeast(0.0)
+        POLLEN_I = i.coerceAtLeast(0.0)
+        POLLEN_D = d.coerceAtLeast(0.0)
+        POLLEN_F = f.coerceAtLeast(0.0)
+        applyPIDFCoefficients()
+    }
+
+    fun setBothPIDF(p: Double, i: Double, d: Double, f: Double) {
+        LAUNCHER_P = p.coerceAtLeast(0.0)
+        LAUNCHER_I = i.coerceAtLeast(0.0)
+        LAUNCHER_D = d.coerceAtLeast(0.0)
+        LAUNCHER_F = f.coerceAtLeast(0.0)
+        lastMasterP = LAUNCHER_P; lastMasterI = LAUNCHER_I; lastMasterD = LAUNCHER_D; lastMasterF = LAUNCHER_F
+        NECTAR_P = LAUNCHER_P; NECTAR_I = LAUNCHER_I; NECTAR_D = LAUNCHER_D; NECTAR_F = LAUNCHER_F
+        POLLEN_P = LAUNCHER_P; POLLEN_I = LAUNCHER_I; POLLEN_D = LAUNCHER_D; POLLEN_F = LAUNCHER_F
+        LauncherConfig.P = LAUNCHER_P; LauncherConfig.I = LAUNCHER_I; LauncherConfig.D = LAUNCHER_D; LauncherConfig.F = LAUNCHER_F
+        applyPIDFCoefficients()
     }
 
     /** Adjusts both Nectar (Right) and Pollen (Left) target velocities together. */
@@ -311,10 +466,20 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         SERVO_LAUNCH_POSITION = (SERVO_LAUNCH_POSITION + delta).coerceIn(0.0, 1.0)
     }
 
-    private var lastP = LAUNCHER_P
-    private var lastI = LAUNCHER_I
-    private var lastD = LAUNCHER_D
-    private var lastF = LAUNCHER_F
+    private var lastMasterP = LAUNCHER_P
+    private var lastMasterI = LAUNCHER_I
+    private var lastMasterD = LAUNCHER_D
+    private var lastMasterF = LAUNCHER_F
+
+    private var lastNectarP = NECTAR_P
+    private var lastNectarI = NECTAR_I
+    private var lastNectarD = NECTAR_D
+    private var lastNectarF = NECTAR_F
+
+    private var lastPollenP = POLLEN_P
+    private var lastPollenI = POLLEN_I
+    private var lastPollenD = POLLEN_D
+    private var lastPollenF = POLLEN_F
 
     @JvmOverloads
     fun runIntakeForward(speedMagnitude: Double = INTAKE_FORWARD_POWER) {
@@ -328,8 +493,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
     }
 
     /**
-     * Runs dual intakes forward at reduced [SHOOTING_INTAKE_POWER] while feeding balls into the
-     * spinning flywheels so consecutive balls do not bog down flywheel velocity.
+     * Runs dual intakes forward at [SHOOTING_INTAKE_POWER] (100% default) while feeding balls into the flywheels.
      */
     fun runIntakeForShooting() {
         runIntakeForward(SHOOTING_INTAKE_POWER)
@@ -376,13 +540,17 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         measuredNectarVelOverride: Double? = null,
         measuredPollenVelOverride: Double? = null
     ) {
-        // Sync live PIDF changes made via FTC Dashboard
-        if (LAUNCHER_P != lastP || LAUNCHER_I != lastI || LAUNCHER_D != lastD || LAUNCHER_F != lastF) {
+        // Sync live PIDF changes made via FTC Dashboard (master LAUNCHER_* or per-side NECTAR_* / POLLEN_*)
+        if (LAUNCHER_P != lastMasterP || LAUNCHER_I != lastMasterI || LAUNCHER_D != lastMasterD || LAUNCHER_F != lastMasterF) {
+            NECTAR_P = LAUNCHER_P; NECTAR_I = LAUNCHER_I; NECTAR_D = LAUNCHER_D; NECTAR_F = LAUNCHER_F
+            POLLEN_P = LAUNCHER_P; POLLEN_I = LAUNCHER_I; POLLEN_D = LAUNCHER_D; POLLEN_F = LAUNCHER_F
+            lastMasterP = LAUNCHER_P; lastMasterI = LAUNCHER_I; lastMasterD = LAUNCHER_D; lastMasterF = LAUNCHER_F
             applyPIDFCoefficients()
-            lastP = LAUNCHER_P
-            lastI = LAUNCHER_I
-            lastD = LAUNCHER_D
-            lastF = LAUNCHER_F
+        } else if (
+            NECTAR_P != lastNectarP || NECTAR_I != lastNectarI || NECTAR_D != lastNectarD || NECTAR_F != lastNectarF ||
+            POLLEN_P != lastPollenP || POLLEN_I != lastPollenI || POLLEN_D != lastPollenD || POLLEN_F != lastPollenF
+        ) {
+            applyPIDFCoefficients()
         }
 
         // If legacy master TARGET_VELOCITY was edited externally (e.g. calibrator or Dashboard), sync both sides
@@ -455,8 +623,7 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         }
 
         // 3. Dual Intake Control:
-        //    When shooting (Right Trigger pulled or either side latched), feed at slower SHOOTING_INTAKE_POWER
-        //    even if Driver 2 is simultaneously holding Right Bumper, then restore full power on release.
+        //    When shooting (Right Trigger pulled or either side latched), automatically feed at SHOOTING_INTAKE_POWER (1.0 = 100%).
         val isShootingFeed = shootTriggerPressed || isNectarFiringLatched || isPollenFiringLatched
         when {
             leftBumper && !shootTriggerPressed -> runIntakeReverse()

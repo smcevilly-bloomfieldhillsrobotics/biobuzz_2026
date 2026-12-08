@@ -50,6 +50,9 @@ class NextGamepad(val gamepad: Gamepad) {
     val leftBumper = ButtonBinding()
     val rightBumper = ButtonBinding()
     val back = ButtonBinding()
+    val start = ButtonBinding()
+    val leftStickButton = ButtonBinding()
+    val rightStickButton = ButtonBinding()
 
     fun update() {
         a.update(gamepad.a)
@@ -63,5 +66,8 @@ class NextGamepad(val gamepad: Gamepad) {
         leftBumper.update(gamepad.left_bumper)
         rightBumper.update(gamepad.right_bumper)
         back.update(gamepad.back)
+        start.update(gamepad.start)
+        leftStickButton.update(gamepad.left_stick_button)
+        rightStickButton.update(gamepad.right_stick_button)
     }
 }

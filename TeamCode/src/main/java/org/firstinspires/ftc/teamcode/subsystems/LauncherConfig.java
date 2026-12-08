@@ -24,8 +24,18 @@ public class LauncherConfig {
     public static double I = 0.0;
     public static double D = 0.0;
     public static double F = 13.54;
+    /** Independent Right-side (Nectar) motor velocity PIDF coefficients */
+    public static double NECTAR_P = 300.0;
+    public static double NECTAR_I = 0.0;
+    public static double NECTAR_D = 0.0;
+    public static double NECTAR_F = 13.54;
+    /** Independent Left-side (Pollen) motor velocity PIDF coefficients */
+    public static double POLLEN_P = 300.0;
+    public static double POLLEN_I = 0.0;
+    public static double POLLEN_D = 0.0;
+    public static double POLLEN_F = 13.54;
     public static double SERVO_REST_POS = 0.50;
     public static double SERVO_LAUNCH_POS = 0.15;
     public static double INTAKE_FORWARD_POWER = 1.0;
-    public static double SHOOTING_INTAKE_POWER = 0.55;
+    public static double SHOOTING_INTAKE_POWER = 1.0;
 }

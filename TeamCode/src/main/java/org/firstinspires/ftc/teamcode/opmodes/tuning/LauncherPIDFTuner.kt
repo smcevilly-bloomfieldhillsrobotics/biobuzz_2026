@@ -151,7 +151,7 @@ class LauncherPIDFTuner : LinearOpMode() {
             robot.nectarLauncherServo?.position = rightServoPos
             robot.pollenLauncherServo?.position = leftServoPos
 
-            // Intake control via 'B' button (uses slower SHOOTING_INTAKE_POWER while shooting)
+            // Intake control via 'B' button (uses SHOOTING_INTAKE_POWER while shooting, 100% default)
             val isShootingNow = shootTriggerPressed || isNectarLatched || isPollenLatched
             val activeIntakeMag = if (isShootingNow) {
                 LauncherConfig.SHOOTING_INTAKE_POWER.coerceIn(0.0, 1.0)
@@ -265,11 +265,27 @@ class LauncherPIDFTuner : LinearOpMode() {
         lastD = LauncherConfig.D
         lastF = LauncherConfig.F
 
-        // Keep companion object in IntakeLauncherSubsystem synced
+        // Keep companion object in IntakeLauncherSubsystem & per-side LauncherConfig synced
+        LauncherConfig.NECTAR_P = LauncherConfig.P
+        LauncherConfig.NECTAR_I = LauncherConfig.I
+        LauncherConfig.NECTAR_D = LauncherConfig.D
+        LauncherConfig.NECTAR_F = LauncherConfig.F
+        LauncherConfig.POLLEN_P = LauncherConfig.P
+        LauncherConfig.POLLEN_I = LauncherConfig.I
+        LauncherConfig.POLLEN_D = LauncherConfig.D
+        LauncherConfig.POLLEN_F = LauncherConfig.F
         IntakeLauncherSubsystem.LAUNCHER_P = LauncherConfig.P
         IntakeLauncherSubsystem.LAUNCHER_I = LauncherConfig.I
         IntakeLauncherSubsystem.LAUNCHER_D = LauncherConfig.D
         IntakeLauncherSubsystem.LAUNCHER_F = LauncherConfig.F
+        IntakeLauncherSubsystem.NECTAR_P = LauncherConfig.P
+        IntakeLauncherSubsystem.NECTAR_I = LauncherConfig.I
+        IntakeLauncherSubsystem.NECTAR_D = LauncherConfig.D
+        IntakeLauncherSubsystem.NECTAR_F = LauncherConfig.F
+        IntakeLauncherSubsystem.POLLEN_P = LauncherConfig.P
+        IntakeLauncherSubsystem.POLLEN_I = LauncherConfig.I
+        IntakeLauncherSubsystem.POLLEN_D = LauncherConfig.D
+        IntakeLauncherSubsystem.POLLEN_F = LauncherConfig.F
         IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = LauncherConfig.NECTAR_TARGET_VELOCITY
         IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = LauncherConfig.POLLEN_TARGET_VELOCITY
         syncScalingConfigFromDashboard()

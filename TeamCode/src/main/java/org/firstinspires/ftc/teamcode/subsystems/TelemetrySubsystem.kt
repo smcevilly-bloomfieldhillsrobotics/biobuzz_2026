@@ -35,6 +35,7 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry
 import com.acmerobotics.dashboard.telemetry.TelemetryPacket
 import org.firstinspires.ftc.robotcore.external.Telemetry
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 
 @Config
@@ -110,6 +111,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         if (aprilTag != null && aprilTag.isValid) {
             packet.put("AprilTag ID", aprilTag.id)
             packet.put("AprilTag Distance (in)", aprilTag.distanceInches)
+            packet.put("AprilTag 3D Dist (in)", aprilTag.distanceInches)
             packet.put("AprilTag Horiz Dist (in)", aprilTag.horizontalDistanceInches)
             packet.put("Hive Cell State", aprilTag.hiveState.name)
             aprilTag.mt1HorizontalDistanceInches?.let { packet.put("MT1 Horiz Dist (in)", it) }
@@ -120,10 +122,18 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
         }
 
-        packet.put("Launcher P", IntakeLauncherSubsystem.LAUNCHER_P)
-        packet.put("Launcher I", IntakeLauncherSubsystem.LAUNCHER_I)
-        packet.put("Launcher D", IntakeLauncherSubsystem.LAUNCHER_D)
-        packet.put("Launcher F", IntakeLauncherSubsystem.LAUNCHER_F)
+        packet.put("Launcher P", IntakeLauncherSubsystem.NECTAR_P)
+        packet.put("Launcher I", IntakeLauncherSubsystem.NECTAR_I)
+        packet.put("Launcher D", IntakeLauncherSubsystem.NECTAR_D)
+        packet.put("Launcher F", IntakeLauncherSubsystem.NECTAR_F)
+        packet.put("Nectar P", IntakeLauncherSubsystem.NECTAR_P)
+        packet.put("Nectar I", IntakeLauncherSubsystem.NECTAR_I)
+        packet.put("Nectar D", IntakeLauncherSubsystem.NECTAR_D)
+        packet.put("Nectar F", IntakeLauncherSubsystem.NECTAR_F)
+        packet.put("Pollen P", IntakeLauncherSubsystem.POLLEN_P)
+        packet.put("Pollen I", IntakeLauncherSubsystem.POLLEN_I)
+        packet.put("Pollen D", IntakeLauncherSubsystem.POLLEN_D)
+        packet.put("Pollen F", IntakeLauncherSubsystem.POLLEN_F)
 
         odometry.writeOverlayToPacket(packet)
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
@@ -134,14 +144,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
         telemetry.addData("Controls", "LT (GP1/GP2): Auto-Aim | A: Spin Up | RT: Shoot | RB: Intake | LB: Reverse/Unjam")
         telemetry.addData("Nectar Launcher (Right)", "%.1f ticks/sec (Target: %.0f | Latch: %s)", nectarLauncherVel, targetNectarVel, if (intakeLauncher.isNectarFiringLatched) "OPEN" else "REST")
         telemetry.addData("Pollen Launcher (Left)", "%.1f ticks/sec (Target: %.0f | Latch: %s)", pollenLauncherVel, targetPollenVel, if (intakeLauncher.isPollenFiringLatched) "OPEN" else "REST")
-        telemetry.addData(
-            "Launcher PIDF",
-            "P: %.1f | I: %.2f | D: %.2f | F: %.1f",
-            IntakeLauncherSubsystem.LAUNCHER_P,
-            IntakeLauncherSubsystem.LAUNCHER_I,
-            IntakeLauncherSubsystem.LAUNCHER_D,
-            IntakeLauncherSubsystem.LAUNCHER_F
-        )
+        addLauncherPidfTelemetryLines()
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         val scooperHwConnected = intakeLauncher.robot.scooperServo != null
@@ -166,7 +169,20 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             val tagStr = if (aprilTag != null && aprilTag.id >= 0) "#${aprilTag.id}" else "Lock"
             val offsetStr = if (aprilTag != null) String.format(Locale.US, "%.1f°", aprilTag.txDegrees) else "N/A"
             val stateStr = aprilTag?.hiveState?.name ?: "TIPPED_UP"
-            telemetry.addData("Limelight Target", "%s [%s] | Horiz Dist: %.1f in | Offset: %s", tagStr, stateStr, activeDistance, offsetStr)
+            val slant3dStr = if (aprilTag != null && aprilTag.distanceInches > 0.0) {
+                String.format(Locale.US, "%.1f in", aprilTag.distanceInches)
+            } else {
+                "N/A"
+            }
+            telemetry.addData(
+                "Limelight Target",
+                "%s [%s] | 3D Dist: %s | Horiz Dist: %.1f in | Offset: %s",
+                tagStr,
+                stateStr,
+                slant3dStr,
+                activeDistance,
+                offsetStr
+            )
         } else {
             telemetry.addData("Limelight Target", "No Target Detected")
         }
@@ -279,14 +295,7 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             nectarLauncherVel, targetNectarVel, if (nectarAtSpeed) "READY" else "SPIN",
             pollenLauncherVel, targetPollenVel, if (pollenAtSpeed) "READY" else "SPIN"
         )
-        telemetry.addData(
-            "Launcher PIDF",
-            "P: %.1f | I: %.2f | D: %.2f | F: %.1f",
-            IntakeLauncherSubsystem.LAUNCHER_P,
-            IntakeLauncherSubsystem.LAUNCHER_I,
-            IntakeLauncherSubsystem.LAUNCHER_D,
-            IntakeLauncherSubsystem.LAUNCHER_F
-        )
+        addLauncherPidfTelemetryLines()
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         val scooperHwConnected = intakeLauncher.robot.scooperServo != null
@@ -365,5 +374,41 @@ class TelemetrySubsystem(telemetry: Telemetry) {
 
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
         telemetry.update()
+    }
+
+    private fun addLauncherPidfTelemetryLines() {
+        val samePidf =
+            abs(IntakeLauncherSubsystem.NECTAR_P - IntakeLauncherSubsystem.POLLEN_P) < 1e-3 &&
+                abs(IntakeLauncherSubsystem.NECTAR_I - IntakeLauncherSubsystem.POLLEN_I) < 1e-4 &&
+                abs(IntakeLauncherSubsystem.NECTAR_D - IntakeLauncherSubsystem.POLLEN_D) < 1e-4 &&
+                abs(IntakeLauncherSubsystem.NECTAR_F - IntakeLauncherSubsystem.POLLEN_F) < 1e-3
+
+        if (samePidf) {
+            telemetry.addData(
+                "Launcher PIDF (Both)",
+                "P: %.1f | I: %.2f | D: %.2f | F: %.2f",
+                IntakeLauncherSubsystem.NECTAR_P,
+                IntakeLauncherSubsystem.NECTAR_I,
+                IntakeLauncherSubsystem.NECTAR_D,
+                IntakeLauncherSubsystem.NECTAR_F
+            )
+        } else {
+            telemetry.addData(
+                "Nectar PIDF (Right)",
+                "P: %.1f | I: %.2f | D: %.2f | F: %.2f",
+                IntakeLauncherSubsystem.NECTAR_P,
+                IntakeLauncherSubsystem.NECTAR_I,
+                IntakeLauncherSubsystem.NECTAR_D,
+                IntakeLauncherSubsystem.NECTAR_F
+            )
+            telemetry.addData(
+                "Pollen PIDF (Left)",
+                "P: %.1f | I: %.2f | D: %.2f | F: %.2f",
+                IntakeLauncherSubsystem.POLLEN_P,
+                IntakeLauncherSubsystem.POLLEN_I,
+                IntakeLauncherSubsystem.POLLEN_D,
+                IntakeLauncherSubsystem.POLLEN_F
+            )
+        }
     }
 }

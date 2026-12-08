@@ -299,7 +299,8 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         fieldTargetXIn: Double? = null,
         fieldTargetYIn: Double? = null,
         fallbackHeadingDeg: Double? = null,
-        batteryVoltage: Double? = null
+        batteryVoltage: Double? = null,
+        allowDriver2AutoAim: Boolean = true
     ): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble() * speedScale
         val strafe = -driver1.gamepad.left_stick_x.toDouble() * speedScale
@@ -366,7 +367,12 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
             isAimedAtTarget = false
         }
 
-        val autoAimActive = forceAutoAim || isAutoAimRequested
+        val requestedAutoAim = if (allowDriver2AutoAim) {
+            isAutoAimRequested
+        } else {
+            driver1.gamepad.left_trigger > AUTO_AIM_TRIGGER_THRESHOLD
+        }
+        val autoAimActive = forceAutoAim || requestedAutoAim
         val isAutoControllingTurn = autoAimActive && liveError != null && abs(manualRot) < 0.05
 
         val rot = if (isAutoControllingTurn) {

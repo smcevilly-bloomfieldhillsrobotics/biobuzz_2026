@@ -427,51 +427,70 @@ class AprilTagAimOptimizerTest {
     }
 
     @Test
-    fun intakeRunsSlowerWhileShootingAndRestoresFullPowerForNormalIntaking() {
-        val hw = RobotHardware()
-        val subsystem = IntakeLauncherSubsystem(hw)
+    fun intakeRunsAtFull100PercentPowerWhileShootingAndHonorsShootingPowerConfig() {
+        val savedShootingPower = IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER
+        try {
+            assertEquals(1.0, IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER, 1e-6)
+            assertEquals(1.0, LauncherConfig.SHOOTING_INTAKE_POWER, 1e-6)
 
-        // 1. Normal floor intaking (Right Bumper held, Right Trigger released) -> full 1.0 magnitude (-1.0)
-        subsystem.update(
-            spinUpLaunchers = true,
-            nectarTrigger = 0.0f,
-            pollenTrigger = 0.0f,
-            rightBumper = true,
-            leftBumper = false
-        )
-        assertEquals(-IntakeLauncherSubsystem.INTAKE_FORWARD_POWER, subsystem.intakePower, 1e-6)
-        assertEquals(-1.0, subsystem.intakePower, 1e-6)
+            val hw = RobotHardware()
+            val subsystem = IntakeLauncherSubsystem(hw)
 
-        // 2. Shooting while ALSO holding Right Bumper -> drops immediately to slower SHOOTING_INTAKE_POWER (0.55)
-        subsystem.update(
-            spinUpLaunchers = true,
-            nectarTrigger = 0.8f,
-            pollenTrigger = 0.0f,
-            rightBumper = true,
-            leftBumper = false
-        )
-        assertEquals(-IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER, subsystem.intakePower, 1e-6)
-        assertTrue("Shooting intake speed must be slower than full intake power", abs(subsystem.intakePower) < 0.9)
+            // 1. Normal floor intaking (Right Bumper held, Right Trigger released) -> full 1.0 magnitude (-1.0)
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.0f,
+                pollenTrigger = 0.0f,
+                rightBumper = true,
+                leftBumper = false
+            )
+            assertEquals(-IntakeLauncherSubsystem.INTAKE_FORWARD_POWER, subsystem.intakePower, 1e-6)
+            assertEquals(-1.0, subsystem.intakePower, 1e-6)
 
-        // 3. Releasing Right Trigger while keeping Right Bumper held -> snaps back to full -1.0 on the same tick!
-        subsystem.update(
-            spinUpLaunchers = true,
-            nectarTrigger = 0.0f,
-            pollenTrigger = 0.0f,
-            rightBumper = true,
-            leftBumper = false
-        )
-        assertEquals(-1.0, subsystem.intakePower, 1e-6)
+            // 2. Shooting (Right Trigger pulled, even without Right Bumper) -> runs intake at 100% (-1.0)!
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.8f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false
+            )
+            assertEquals(-IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER, subsystem.intakePower, 1e-6)
+            assertEquals(-1.0, subsystem.intakePower, 1e-6)
 
-        // 4. Releasing both stops intake cleanly
-        subsystem.update(
-            spinUpLaunchers = false,
-            nectarTrigger = 0.0f,
-            pollenTrigger = 0.0f,
-            rightBumper = false,
-            leftBumper = false
-        )
-        assertEquals(0.0, subsystem.intakePower, 1e-6)
+            // 3. If SHOOTING_INTAKE_POWER is adjusted on FTC Dashboard, shooting feed uses that configured level
+            //    and releasing Right Trigger while holding Right Bumper restores INTAKE_FORWARD_POWER (-1.0)
+            IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER = 0.75
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.8f,
+                pollenTrigger = 0.0f,
+                rightBumper = true,
+                leftBumper = false
+            )
+            assertEquals(-0.75, subsystem.intakePower, 1e-6)
+
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.0f,
+                pollenTrigger = 0.0f,
+                rightBumper = true,
+                leftBumper = false
+            )
+            assertEquals(-1.0, subsystem.intakePower, 1e-6)
+
+            // 4. Releasing both stops intake cleanly
+            subsystem.update(
+                spinUpLaunchers = false,
+                nectarTrigger = 0.0f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false
+            )
+            assertEquals(0.0, subsystem.intakePower, 1e-6)
+        } finally {
+            IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER = savedShootingPower
+        }
     }
 
     @Test
@@ -1156,5 +1175,233 @@ class AprilTagAimOptimizerTest {
             LauncherConfig.NECTAR_TARGET_VELOCITY = savedNectar
             LauncherConfig.POLLEN_TARGET_VELOCITY = savedPollen
         }
+    }
+
+    @Test
+    fun independentLauncherPidfStepCyclingAndJsonRoundTripPersistCleanly() {
+        val savedMasterVel = IntakeLauncherSubsystem.TARGET_VELOCITY
+        val savedNectarVel = IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
+        val savedPollenVel = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
+        val savedMasterP = IntakeLauncherSubsystem.LAUNCHER_P
+        val savedMasterI = IntakeLauncherSubsystem.LAUNCHER_I
+        val savedMasterD = IntakeLauncherSubsystem.LAUNCHER_D
+        val savedMasterF = IntakeLauncherSubsystem.LAUNCHER_F
+        val savedNP = IntakeLauncherSubsystem.NECTAR_P
+        val savedNI = IntakeLauncherSubsystem.NECTAR_I
+        val savedND = IntakeLauncherSubsystem.NECTAR_D
+        val savedNF = IntakeLauncherSubsystem.NECTAR_F
+        val savedPP = IntakeLauncherSubsystem.POLLEN_P
+        val savedPI = IntakeLauncherSubsystem.POLLEN_I
+        val savedPD = IntakeLauncherSubsystem.POLLEN_D
+        val savedPF = IntakeLauncherSubsystem.POLLEN_F
+
+        val tempFile = java.nio.file.Files.createTempFile("biobuzz_launcher_tuning_", ".json").toFile()
+        try {
+            val subsystem = IntakeLauncherSubsystem(RobotHardware())
+
+            // 1. Verify PIDF tuning step cycling (default 5.0 -> down to 0.01 and up to 25.0)
+            assertEquals(5.0, subsystem.tuningPidfStep, 1e-6)
+            assertEquals(1.0, subsystem.decreasePidfTuningStep(), 1e-6)
+            assertEquals(0.5, subsystem.decreasePidfTuningStep(), 1e-6)
+            assertEquals(0.1, subsystem.decreasePidfTuningStep(), 1e-6)
+            assertEquals(0.05, subsystem.decreasePidfTuningStep(), 1e-6)
+            assertEquals(0.01, subsystem.decreasePidfTuningStep(), 1e-6)
+            assertEquals(0.01, subsystem.decreasePidfTuningStep(), 1e-6) // clamp min
+            repeat(8) { subsystem.increasePidfTuningStep() }
+            assertEquals(25.0, subsystem.tuningPidfStep, 1e-6)
+            assertEquals(25.0, subsystem.increasePidfTuningStep(), 1e-6) // clamp max
+
+            // 2. Independent per-motor PIDF & speeds + JSON persistence round-trip
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1525.0
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1410.0
+            subsystem.setNectarPIDF(275.5, 0.0, 1.25, 13.62)
+            subsystem.setPollenPIDF(238.0, 0.0, 0.75, 14.85)
+
+            assertEquals(275.5, LauncherConfig.NECTAR_P, 1e-6)
+            assertEquals(13.62, LauncherConfig.NECTAR_F, 1e-6)
+            assertEquals(238.0, LauncherConfig.POLLEN_P, 1e-6)
+            assertEquals(14.85, LauncherConfig.POLLEN_F, 1e-6)
+
+            assertTrue("saveTuningToJson must succeed", IntakeLauncherSubsystem.saveTuningToJson(tempFile))
+
+            // Reset via setBothPIDF and reload from JSON
+            subsystem.setBothPIDF(300.0, 0.0, 0.0, 13.54)
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1450.0
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1450.0
+
+            assertTrue("loadTuningFromJsonIfPresent must restore saved values", IntakeLauncherSubsystem.loadTuningFromJsonIfPresent(tempFile))
+            assertEquals(1525.0, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, 1e-6)
+            assertEquals(1410.0, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, 1e-6)
+            assertEquals(275.5, IntakeLauncherSubsystem.NECTAR_P, 1e-6)
+            assertEquals(1.25, IntakeLauncherSubsystem.NECTAR_D, 1e-6)
+            assertEquals(13.62, IntakeLauncherSubsystem.NECTAR_F, 1e-6)
+            assertEquals(238.0, IntakeLauncherSubsystem.POLLEN_P, 1e-6)
+            assertEquals(0.75, IntakeLauncherSubsystem.POLLEN_D, 1e-6)
+            assertEquals(14.85, IntakeLauncherSubsystem.POLLEN_F, 1e-6)
+        } finally {
+            tempFile.delete()
+            IntakeLauncherSubsystem.TARGET_VELOCITY = savedMasterVel
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = savedNectarVel
+            IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = savedPollenVel
+            IntakeLauncherSubsystem.LAUNCHER_P = savedMasterP
+            IntakeLauncherSubsystem.LAUNCHER_I = savedMasterI
+            IntakeLauncherSubsystem.LAUNCHER_D = savedMasterD
+            IntakeLauncherSubsystem.LAUNCHER_F = savedMasterF
+            IntakeLauncherSubsystem.NECTAR_P = savedNP
+            IntakeLauncherSubsystem.NECTAR_I = savedNI
+            IntakeLauncherSubsystem.NECTAR_D = savedND
+            IntakeLauncherSubsystem.NECTAR_F = savedNF
+            IntakeLauncherSubsystem.POLLEN_P = savedPP
+            IntakeLauncherSubsystem.POLLEN_I = savedPI
+            IntakeLauncherSubsystem.POLLEN_D = savedPD
+            IntakeLauncherSubsystem.POLLEN_F = savedPF
+            LauncherConfig.TARGET_VELOCITY = savedMasterVel
+            LauncherConfig.NECTAR_TARGET_VELOCITY = savedNectarVel
+            LauncherConfig.POLLEN_TARGET_VELOCITY = savedPollenVel
+            LauncherConfig.P = savedMasterP
+            LauncherConfig.I = savedMasterI
+            LauncherConfig.D = savedMasterD
+            LauncherConfig.F = savedMasterF
+            IntakeLauncherSubsystem.syncLauncherConfigMirror()
+        }
+    }
+
+    @Test
+    fun flywheelPidfAutoTunerCharacterizesDistinctDualMotorsRefinesDroopLocksServosAndHandlesAbort() {
+        class SyntheticFlywheelPlant(
+            val loadedVMax: Double,
+            val tauSec: Double,
+            val coulombFrictionDuty: Double
+        ) {
+            var vel = 0.0
+            var p = 300.0
+            var i = 0.0
+            var d = 0.0
+            var f = 13.54
+
+            fun applyGains(g: FlywheelPidfAutoTuner.SolvedGains?) {
+                if (g != null) {
+                    p = g.p; i = g.i; d = g.d; f = g.f
+                }
+            }
+
+            fun stepOpenLoop(power: Double, dt: Double) {
+                stepDuty(power.coerceIn(-1.0, 1.0), dt)
+            }
+
+            fun stepClosedLoop(targetVel: Double, dt: Double, prevVel: Double) {
+                if (targetVel <= 0.0) {
+                    stepDuty(0.0, dt)
+                    return
+                }
+                val dvDt = (vel - prevVel) / dt
+                val uPwm = f * targetVel + p * (targetVel - vel) - d * dvDt
+                stepDuty((uPwm / FlywheelPidfAutoTuner.REV_HUB_FULL_SCALE_PWM).coerceIn(-1.0, 1.0), dt)
+            }
+
+            private fun stepDuty(duty: Double, dt: Double) {
+                val slope = loadedVMax / (1.0 - coulombFrictionDuty)
+                val steadyVel = when {
+                    duty > coulombFrictionDuty -> slope * (duty - coulombFrictionDuty)
+                    duty < -coulombFrictionDuty -> -slope * (-duty - coulombFrictionDuty)
+                    else -> 0.0
+                }
+                vel += ((steadyVel - vel) / tauSec) * dt
+            }
+        }
+
+        // 1. Dual-motor (BOTH) closed-loop auto-tune with distinct physical left/right flywheels + Coulomb drag
+        val nectarPlant = SyntheticFlywheelPlant(loadedVMax = 2420.0, tauSec = 0.44, coulombFrictionDuty = 0.04)
+        val pollenPlant = SyntheticFlywheelPlant(loadedVMax = 2220.0, tauSec = 0.34, coulombFrictionDuty = 0.055)
+        nectarPlant.vel = 650.0 // Start already spinning to verify COAST_DOWN phase triggers first!
+
+        val tuner = FlywheelPidfAutoTuner()
+        var tSec = 0.0
+        val dt = 0.010
+        tuner.start(
+            motorSelection = FlywheelPidfAutoTuner.MotorSelection.BOTH,
+            nowSec = tSec,
+            currentNectarVel = nectarPlant.vel,
+            currentPollenVel = pollenPlant.vel,
+            desiredNectarTargetVel = 1500.0,
+            desiredPollenTargetVel = 1400.0
+        )
+        assertEquals("Spinning flywheel must begin in COAST_DOWN", FlywheelPidfAutoTuner.Phase.COAST_DOWN, tuner.phase)
+
+        var ticks = 0
+        while (tuner.isRunning && ticks < 1000) {
+            val prevN = nectarPlant.vel
+            val prevP = pollenPlant.vel
+            val cmd = tuner.update(tSec, nectarPlant.vel, pollenPlant.vel)
+
+            // Safety invariants MUST hold on every single loop!
+            assertEquals(IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, cmd.rightServoPos, 1e-6)
+            assertEquals(IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, cmd.leftServoPos, 1e-6)
+            assertEquals(0.0, cmd.intakePower, 1e-6)
+
+            nectarPlant.applyGains(cmd.nectarPidfToApply)
+            pollenPlant.applyGains(cmd.pollenPidfToApply)
+            if (cmd.controlMode == FlywheelPidfAutoTuner.DriveControlMode.OPEN_LOOP_POWER) {
+                nectarPlant.stepOpenLoop(cmd.nectarOpenLoopPower, dt)
+                pollenPlant.stepOpenLoop(cmd.pollenOpenLoopPower, dt)
+            } else {
+                nectarPlant.stepClosedLoop(cmd.nectarTargetVelocity, dt, prevN)
+                pollenPlant.stepClosedLoop(cmd.pollenTargetVelocity, dt, prevP)
+            }
+            tSec += dt
+            ticks++
+        }
+
+        assertEquals(FlywheelPidfAutoTuner.Phase.COMPLETED, tuner.phase)
+        val nGains = tuner.solvedNectarGains
+        val pGains = tuner.solvedPollenGains
+        assertNotNull(nGains)
+        assertNotNull(pGains)
+        assertEquals(0.0, nGains!!.i, 1e-6)
+        assertEquals(0.0, pGains!!.i, 1e-6)
+        assertEquals(2420.0, nGains.vMaxTicksPerSec, 35.0)
+        assertEquals(2220.0, pGains.vMaxTicksPerSec, 35.0)
+        assertEquals(0.44, nGains.tauSec, 0.04)
+        assertEquals(0.34, pGains.tauSec, 0.04)
+        assertTrue("Lower-Vmax Pollen motor must receive higher F than Nectar (${pGains.f} > ${nGains.f})", pGains.f > nGains.f)
+        assertTrue("Higher-inertia Nectar motor must receive higher P than Pollen (${nGains.p} > ${pGains.p})", nGains.p > pGains.p)
+        assertTrue("Refined Nectar F must trim Coulomb steady-state error below 3 ticks/s (got ${nGains.finalSteadyErrorTicks})", abs(nGains.finalSteadyErrorTicks) < 3.0)
+        assertTrue("Refined Pollen F must trim Coulomb steady-state error below 3 ticks/s (got ${pGains.finalSteadyErrorTicks})", abs(pGains.finalSteadyErrorTicks) < 3.0)
+
+        // 2. Single-motor selection (POLLEN only) leaves Nectar uncommanded (0 power / 0 target / null solvedNectarGains)
+        val singleTuner = FlywheelPidfAutoTuner()
+        pollenPlant.vel = 0.0
+        tSec = 0.0
+        singleTuner.start(FlywheelPidfAutoTuner.MotorSelection.POLLEN, 0.0, 0.0, 0.0, 1500.0, 1400.0)
+        while (singleTuner.isRunning) {
+            val prevP = pollenPlant.vel
+            val cmd = singleTuner.update(tSec, 0.0, pollenPlant.vel)
+            assertEquals("Unselected Nectar open-loop power must remain 0.0", 0.0, cmd.nectarOpenLoopPower, 1e-6)
+            assertEquals("Unselected Nectar target velocity must remain 0.0", 0.0, cmd.nectarTargetVelocity, 1e-6)
+            pollenPlant.applyGains(cmd.pollenPidfToApply)
+            if (cmd.controlMode == FlywheelPidfAutoTuner.DriveControlMode.OPEN_LOOP_POWER) {
+                pollenPlant.stepOpenLoop(cmd.pollenOpenLoopPower, dt)
+            } else {
+                pollenPlant.stepClosedLoop(cmd.pollenTargetVelocity, dt, prevP)
+            }
+            tSec += dt
+        }
+        assertEquals(FlywheelPidfAutoTuner.Phase.COMPLETED, singleTuner.phase)
+        assertNull("Unselected Nectar gains must remain null", singleTuner.solvedNectarGains)
+        assertNotNull("Selected Pollen gains must be solved", singleTuner.solvedPollenGains)
+
+        // 3. Disconnected encoder / stalled motor (<600 ticks/s) aborts safely and restores closed-loop 0.0 command
+        val stallTuner = FlywheelPidfAutoTuner()
+        stallTuner.start(FlywheelPidfAutoTuner.MotorSelection.NECTAR, 0.0, 0.0, 0.0)
+        var lastCmd = stallTuner.update(0.0, 0.0, 0.0)
+        var stallTime = 0.05
+        while (stallTuner.isRunning && stallTime <= 3.0) {
+            lastCmd = stallTuner.update(stallTime, 120.0, 0.0)
+            stallTime += 0.05
+        }
+        assertEquals(FlywheelPidfAutoTuner.Phase.ABORTED, stallTuner.phase)
+        assertFalse(lastCmd.isActive)
+        assertEquals(FlywheelPidfAutoTuner.DriveControlMode.CLOSED_LOOP_VELOCITY, lastCmd.controlMode)
+        assertEquals(0.0, lastCmd.nectarTargetVelocity, 1e-6)
     }
 }
