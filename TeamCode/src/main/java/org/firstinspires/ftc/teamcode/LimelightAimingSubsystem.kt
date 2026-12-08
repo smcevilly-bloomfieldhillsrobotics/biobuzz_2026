@@ -100,6 +100,13 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     private var cachedResultNanos: Long = 0L
     private var hasExplicitRefresh: Boolean = false
 
+    // Per-frame memoized cluster projection so multiple hooks in the same loop share one fused result
+    private var memoizedBestResultRef: LLResult? = null
+    private var memoizedBestRange: IntRange? = null
+    private var memoizedBestIgnoreUpsideDown: Boolean = false
+    private var hasMemoizedBestTag: Boolean = false
+    private var memoizedBestTag: AprilTagTarget? = null
+
     // Short 150ms hold buffer for TeleOp auto-aim so 1-frame 3D PnP glitches over tile seams don't chop rotation
     private var lastValidTag: AprilTagTarget? = null
     private var lastValidTagTimeMs: Long = 0L
@@ -111,6 +118,8 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         hasExplicitRefresh = true
         cachedResult = limelight?.latestResult
         cachedResultNanos = System.nanoTime()
+        hasMemoizedBestTag = false
+        memoizedBestResultRef = null
     }
 
     private fun readLatestResult(): LLResult? {
@@ -575,6 +584,28 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      */
     fun getBestAprilTag(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = false): AprilTagTarget? {
         val result = readLatestResult() ?: return null
+        if (hasMemoizedBestTag &&
+            memoizedBestResultRef === result &&
+            memoizedBestRange == filterRange &&
+            memoizedBestIgnoreUpsideDown == ignoreUpsideDown
+        ) {
+            return memoizedBestTag
+        }
+
+        val computed = computeBestAprilTag(result, filterRange, ignoreUpsideDown)
+        memoizedBestResultRef = result
+        memoizedBestRange = filterRange
+        memoizedBestIgnoreUpsideDown = ignoreUpsideDown
+        memoizedBestTag = computed
+        hasMemoizedBestTag = true
+        return computed
+    }
+
+    private fun computeBestAprilTag(
+        result: LLResult,
+        filterRange: IntRange?,
+        ignoreUpsideDown: Boolean
+    ): AprilTagTarget? {
         val frameTimestampMs = result.timestamp
         val totalLatencySec = ((result.captureLatency + result.targetingLatency + result.staleness) / 1000.0)
             .coerceIn(0.0, 0.12)

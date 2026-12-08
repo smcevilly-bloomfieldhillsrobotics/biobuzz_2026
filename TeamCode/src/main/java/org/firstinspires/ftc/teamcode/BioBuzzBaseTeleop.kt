@@ -22,6 +22,10 @@ import kotlin.math.abs
  */
 abstract class BioBuzzBaseTeleop : NextOpMode() {
 
+    companion object {
+        @JvmField var SHOW_DIAGNOSTIC_TAG_HEADING = false
+    }
+
     abstract val validTagIds: IntRange
     abstract val isBlueAlliance: Boolean
     abstract val allianceName: String
@@ -225,7 +229,9 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
         val currentTx = aprilTag?.txDegrees
         val aimErrorDeg = controls.lastAimErrorDegrees ?: if (currentTx != null) currentTx - expectedOffset else null
-        val estimatedHeading = aimingSubsystem.estimateRobotHeadingDeg(validTagIds, ignoreUpsideDown = true)
+        val estimatedHeading = if (SHOW_DIAGNOSTIC_TAG_HEADING) {
+            aimingSubsystem.estimateRobotHeadingDeg(validTagIds, ignoreUpsideDown = true)
+        } else null
 
         val aimLockStatus = when {
             controls.isAimedAtTarget -> "LOCKED ON TARGET (GREEN)"

@@ -336,27 +336,6 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
 
         follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
-            .withLogger { _ ->
-                val pose = follower.pose()
-                val packet = TelemetryPacket()
-                packet.put("Step", currentStep)
-                packet.put("Activity", currentActivity.name)
-                val fieldOverlay = packet.fieldOverlay()
-                fieldOverlay.setStroke(if (config.alliance == AllianceColor.BLUE) "#3B82F6" else "#EF4444")
-                fieldOverlay.setStrokeWidth(2)
-                val drawX = pose.x() - 72.0
-                val drawY = 72.0 - pose.y()
-                val drawHeading = pose.heading() - Math.PI / 2.0
-                fieldOverlay.strokeCircle(drawX, drawY, 9.0)
-                val length = 12.0
-                fieldOverlay.strokeLine(
-                    drawX,
-                    drawY,
-                    drawX + length * Math.cos(drawHeading),
-                    drawY + length * Math.sin(drawHeading)
-                )
-                FtcDashboard.getInstance().sendTelemetryPacket(packet)
-            }
 
         follower.setPose(getStartPose())
         telemetry.addData("Status", "Initialized. Use Gamepad 1 to configure.")
@@ -468,17 +447,14 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
 
             override fun isAllianceTagVisible(sideHint: StartSide?): Boolean {
-                aimingSubsystem.refresh()
                 return aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)?.isValid == true
             }
 
             override fun getAllianceTagSnapshot(): LimelightAimingSubsystem.AllianceTagSnapshot {
-                aimingSubsystem.refresh()
                 return aimingSubsystem.captureAllianceTagSnapshot(validTagIds)
             }
 
             override fun getAllianceTagDistanceInches(): Double? {
-                aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid && tag.horizontalDistanceInches > 0.0) {
                     tag.horizontalDistanceInches
@@ -488,14 +464,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
 
             override fun getAllianceTagHeightInches(): Double? {
-                aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid) tag.avgTagHeightInches else null
             }
 
             override fun getAllianceAimErrorDegrees(): Double? {
                 if (!ENABLE_AUTO_VISION_HEADING_TRIM) return null
-                aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid) {
                     val aimOffset = DriverControls.computeAimOffsetDegrees(tag.horizontalDistanceInches.takeIf { it > 0.0 })
@@ -566,14 +540,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         )
     }
 
-    override fun onLoop() {
+    override fun onPreCommandLoop() {
+        // Sample Pinpoint / Follower and Limelight ONCE per loop BEFORE activeCommand.execute()
+        // so path & launch commands act on zero-lag current-tick pose and vision data!
         follower.update()
-        gardenSeatPowers?.let { powers ->
-            if (!follower.isBusy()) {
-                pedroMecanum.drive(powers, false)
-            }
-        }
-        aimingSubsystem.update(null)
+        aimingSubsystem.refresh()
+
         val pose = follower.pose()
         val nowNanos = System.nanoTime()
         val headingDeg = Math.toDegrees(pose.heading())
@@ -587,6 +559,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         lastHeadingSampleDeg = headingDeg
         lastHeadingSampleNanos = nowNanos
+    }
+
+    override fun onLoop() {
+        gardenSeatPowers?.let { powers ->
+            if (!follower.isBusy()) {
+                pedroMecanum.drive(powers, false)
+            }
+        }
+        val pose = follower.pose()
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
         telemetry.addData("Auto Step", currentStep)

@@ -71,6 +71,7 @@ abstract class NextOpMode : LinearOpMode() {
             allHubs.forEach { it.clearBulkCache() }
             driver1.update()
             driver2.update()
+            onPreCommandLoop()
 
             // Tick active commands
             activeCommand?.let { cmd ->
@@ -120,5 +121,6 @@ abstract class NextOpMode : LinearOpMode() {
     open fun onInit() {}
     open fun onInitLoop() {}
     open fun onStartCommand(): NextCommand? = null
+    open fun onPreCommandLoop() {}
     open fun onLoop() {}
 }
