@@ -152,6 +152,8 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
 
     private val recordedSamples = mutableListOf<CalibrationSample>()
     private var latestFit: LinearVelocityFit? = null
+    private var flightLogger: RobotFlightLogger? = null
+    private var pendingLogEvent = ""
     private var statusBanner = "Ready: Drive to spot, press A to spin, D-Pad U/D for RPM, Y to record!"
 
     // Edge-detection latches
@@ -214,7 +216,17 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
     override fun onStartCommand(): NextCommand? {
         robot.energizeLauncherAndScooperServos()
         intakeLauncher.invalidateCommandCache()
+        flightLogger?.close()
+        flightLogger = RobotFlightLogger("Calibrator").also {
+            it.log(RobotFlightLogger.LogRow(phaseOrStep = "START", event = "OPMODE_START"))
+        }
         return null
+    }
+
+    override fun onStop() {
+        flightLogger?.log(RobotFlightLogger.LogRow(phaseOrStep = "STOP", event = "OPMODE_STOP"))
+        flightLogger?.close()
+        flightLogger = null
     }
 
     override fun onLoop() {
@@ -334,6 +346,7 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
             } else {
                 String.format(Locale.US, "Switched to MANUAL TEST RPM (%.0f ticks/s)", manualTestVelocity)
             }
+            pendingLogEvent = if (useLiveFormulaMode) "MODE_LIVE_FORMULA" else "MODE_MANUAL_TEST"
         }
         lastB = bPressed
 
@@ -356,6 +369,7 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
                 "Anchored Pinpoint Tape-Measure at %.1f\"! Drive straight back/fwd to vet distance.",
                 tapeAnchorConfigInches
             )
+            pendingLogEvent = String.format(Locale.US, "TAPE_ANCHOR_%.1fIN", tapeAnchorConfigInches)
         }
         lastX = gp1.x
 
@@ -420,6 +434,14 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
                     statusBanner = String.format(
                         Locale.US,
                         "Recorded #%d: %.1f\" @ %.0f ticks/s [%s]",
+                        recordedSamples.size,
+                        distToLog,
+                        velToLog,
+                        activeState.name
+                    )
+                    pendingLogEvent = String.format(
+                        Locale.US,
+                        "SAMPLE_RECORDED_#%d_%.1fIN_%.0fRPM_%s",
                         recordedSamples.size,
                         distToLog,
                         velToLog,
@@ -523,6 +545,35 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
         tagSizeScale?.let { packet.put("LL TagSize Scale Ratio", it) }
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
+        val aimOff = controls.getAimOffsetDegrees(activeHorizDist)
+        val servosOpenNow = abs((robot.nectarLauncherServo?.position ?: IntakeLauncherSubsystem.SERVO_REST_POSITION) - IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION) < 0.08
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = if (useLiveFormulaMode) "LIVE_FORMULA" else "MANUAL_TEST",
+                event = pendingLogEvent,
+                odomXIn = odometry.posX,
+                odomYIn = odometry.posY,
+                odomHeadingDeg = odometry.heading,
+                odomVxInPerSec = odometry.velXInchesPerSec,
+                odomVyInPerSec = odometry.velYInchesPerSec,
+                odomOmegaDegPerSec = odometry.headingVelocityDegPerSec,
+                tag = tag,
+                effectiveHorizDistIn = activeHorizDist,
+                tapeTrueDistIn = tapeDist,
+                aimOffsetDeg = aimOff,
+                aimErrDeg = controls.lastAimErrorDegrees,
+                isAimed = controls.isAimedAtTarget,
+                solvedCamPitchDeg = solvedPitchDeg,
+                llTagSizeScale = tagSizeScale,
+                targetVelTicksPerSec = commandedTarget,
+                nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity,
+                intakePower = intakeLauncher.intakePower,
+                servosOpen = servosOpenNow
+            )
+        )
+        pendingLogEvent = ""
+
         telemetry.addLine("=== SHOOTER & APRILTAG DISTANCE CALIBRATOR ===")
         telemetry.addData("Status", statusBanner)
         telemetry.addData(
@@ -612,6 +663,10 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
                 recordedSamples.size,
                 recent.ifEmpty { "none" }
             )
+        }
+
+        flightLogger?.let { logger ->
+            telemetry.addData("7. Flight Log", "%s (%d rows)", logger.logFile.name, logger.rowsQueuedCount)
         }
 
         telemetry.update()

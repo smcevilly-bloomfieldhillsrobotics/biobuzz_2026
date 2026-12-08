@@ -32,6 +32,7 @@ proguard/
 
 # Log Files
 *.log
+robot_logs/
 
 # Android Studio Navigation editor temp files
 .navigation/

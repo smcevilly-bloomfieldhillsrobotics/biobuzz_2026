@@ -49,6 +49,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
     private lateinit var controls: DriverControls
     private val paths = PedroPaths()
     private var autoStatusMessage = "Manual Control"
+    private var flightLogger: RobotFlightLogger? = null
 
     private val fieldCentric = false
 
@@ -125,7 +126,17 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
     override fun onStartCommand(): NextCommand? {
         robot.energizeLauncherAndScooperServos()
         intakeLauncher.invalidateCommandCache()
+        flightLogger?.close()
+        flightLogger = RobotFlightLogger("TeleOp_$allianceName").also {
+            it.log(RobotFlightLogger.LogRow(phaseOrStep = "TELEOP_START", event = "OPMODE_START"))
+        }
         return null
+    }
+
+    override fun onStop() {
+        flightLogger?.log(RobotFlightLogger.LogRow(phaseOrStep = "TELEOP_STOP", event = "OPMODE_STOP"))
+        flightLogger?.close()
+        flightLogger = null
     }
 
     override fun onLoop() {
@@ -257,6 +268,29 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             telemetry.addData("LL Upright Tag Heading", "%.1f°", estimatedHeading)
         }
         telemetry.addData("Auto Routine Status", autoStatusMessage)
+        val servosOpenNow = abs((robot.nectarLauncherServo?.position ?: IntakeLauncherSubsystem.SERVO_REST_POSITION) - IntakeLauncherSubsystem.SERVO_LAUNCH_POSITION) < 0.08
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = if (isCommandActive) "AUTO_ROUTINE" else "MANUAL_DRIVE",
+                odomXIn = odometry.posX,
+                odomYIn = odometry.posY,
+                odomHeadingDeg = odometry.heading,
+                odomVxInPerSec = odometry.velXInchesPerSec,
+                odomVyInPerSec = odometry.velYInchesPerSec,
+                odomOmegaDegPerSec = odometry.headingVelocityDegPerSec,
+                tag = aprilTag,
+                effectiveHorizDistIn = targetDistanceInches,
+                aimOffsetDeg = expectedOffset,
+                aimErrDeg = aimErrorDeg,
+                isAimed = isAimed,
+                targetVelTicksPerSec = intakeLauncher.currentTargetVelocity,
+                nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity,
+                intakePower = intakeLauncher.intakePower,
+                servosOpen = servosOpenNow
+            )
+        )
+
         telemetrySubsystem.publishBioBuzzTeleopData(
             fieldCentric,
             intakeLauncher,

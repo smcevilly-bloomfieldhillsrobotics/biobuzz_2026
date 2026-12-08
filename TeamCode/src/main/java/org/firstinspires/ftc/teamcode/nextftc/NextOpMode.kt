@@ -66,32 +66,37 @@ abstract class NextOpMode : LinearOpMode() {
         activeCommand = onStartCommand()
         activeCommand?.start()
 
-        // Loop while PLAYING (high-rate unthrottled loop with 1 bulk-read per cycle)
-        while (opModeIsActive()) {
-            allHubs.forEach { it.clearBulkCache() }
-            driver1.update()
-            driver2.update()
-            onPreCommandLoop()
+        try {
+            // Loop while PLAYING (high-rate unthrottled loop with 1 bulk-read per cycle)
+            while (opModeIsActive()) {
+                allHubs.forEach { it.clearBulkCache() }
+                driver1.update()
+                driver2.update()
+                onPreCommandLoop()
 
-            // Tick active commands
-            activeCommand?.let { cmd ->
-                cmd.execute()
-                if (cmd.isFinished()) {
-                    cmd.end(false)
-                    activeCommand = null
+                // Tick active commands
+                activeCommand?.let { cmd ->
+                    cmd.execute()
+                    if (cmd.isFinished()) {
+                        cmd.end(false)
+                        activeCommand = null
+                    }
                 }
+
+                // Tick all registered subsystems
+                registeredSubsystems.forEach { it.periodic() }
+
+                onLoop()
             }
-
-            // Tick all registered subsystems
-            registeredSubsystems.forEach { it.periodic() }
-
-            onLoop()
+        } finally {
+            // Stopped (guaranteed execution even on DS stop / auto timer expiration)
+            activeCommand?.end(true)
+            registeredSubsystems.forEach { it.stop() }
+            try {
+                onStop()
+            } catch (_: Throwable) {}
+            clearSubsystems()
         }
-
-        // Stopped
-        activeCommand?.end(true)
-        registeredSubsystems.forEach { it.stop() }
-        clearSubsystems()
     }
 
     /**
@@ -123,4 +128,5 @@ abstract class NextOpMode : LinearOpMode() {
     open fun onStartCommand(): NextCommand? = null
     open fun onPreCommandLoop() {}
     open fun onLoop() {}
+    open fun onStop() {}
 }

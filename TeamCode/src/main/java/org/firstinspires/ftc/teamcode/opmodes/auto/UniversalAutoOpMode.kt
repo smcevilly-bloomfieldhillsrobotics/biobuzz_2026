@@ -267,6 +267,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private var lastHeadingSampleDeg = Double.NaN
     private var lastHeadingSampleNanos = 0L
     private var estimatedHeadingVelDegPerSec = 0.0
+    private var flightLogger: RobotFlightLogger? = null
+    private var pendingAutoLogEvent = ""
 
     private var lastDpadUp = false
     private var lastDpadDown = false
@@ -445,6 +447,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             AutoConfigManager.saveConfig(config)
         }
         AutoTeleOpPreselector.armTransitionOnStop(this, config.alliance)
+        flightLogger?.close()
+        flightLogger = RobotFlightLogger("Auto_${config.alliance.name}").also {
+            it.log(
+                RobotFlightLogger.LogRow(
+                    phaseOrStep = "AUTO_START",
+                    event = "PLAN: ${AutoQuickMenu.formatPlanSummary(config)}"
+                )
+            )
+        }
 
         val hooks = object : AutoExecutionHooks {
             override val follower: Follower get() = this@UniversalAutoOpMode.follower
@@ -452,6 +463,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             override val robot: RobotHardware get() = this@UniversalAutoOpMode.robot
 
             override fun setStep(stepText: String, activity: AutoActivityKind, activeFlower: PickupTarget?) {
+                if (stepText != currentStep) {
+                    pendingAutoLogEvent = "STEP: $stepText"
+                }
                 currentStep = stepText
                 currentActivity = activity
             }
@@ -588,13 +602,43 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         val pose = follower.pose()
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
+        val nectarVel = robot.launcherMotor?.velocity ?: 0.0
+        val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
+        val rightServo = robot.nectarLauncherServo?.position ?: 0.0
+        val leftServo = robot.pollenLauncherServo?.position ?: 0.0
+        val servosOpenNow = kotlin.math.abs(rightServo - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08
+        val aimOff = DriverControls.computeAimOffsetDegrees(tag?.horizontalDistanceInches?.takeIf { it > 0.0 })
+        val aimErr = if (tag != null && tag.isValid) tag.txDegrees - aimOff else null
+
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = currentActivity.name,
+                event = pendingAutoLogEvent,
+                odomXIn = pose.x(),
+                odomYIn = pose.y(),
+                odomHeadingDeg = Math.toDegrees(pose.heading()),
+                odomOmegaDegPerSec = estimatedHeadingVelDegPerSec,
+                tag = tag,
+                effectiveHorizDistIn = tag?.horizontalDistanceInches,
+                aimOffsetDeg = aimOff,
+                aimErrDeg = aimErr,
+                isAimed = aimErr != null && kotlin.math.abs(aimErr) <= 2.0,
+                targetVelTicksPerSec = intakeLauncher.currentTargetVelocity,
+                nectarVelTicksPerSec = nectarVel,
+                pollenVelTicksPerSec = pollenVel,
+                intakePower = intakeLauncher.intakePower,
+                servosOpen = servosOpenNow
+            )
+        )
+        pendingAutoLogEvent = ""
+
         telemetry.addData("Auto Step", currentStep)
         telemetry.addData("Activity", currentActivity.name)
         telemetrySubsystem.publishAutoData(
             "Cycle Auto [${config.alliance.name}]", currentStep, intakeLauncher,
             pose.x(), pose.y(), Math.toDegrees(pose.heading()), tag, tag != null && tag.isValid,
-            robot.launcherMotor?.velocity ?: 0.0, robot.pollenLauncher?.velocity ?: 0.0,
-            robot.nectarLauncherServo?.position ?: 0.0, robot.pollenLauncherServo?.position ?: 0.0
+            nectarVel, pollenVel,
+            rightServo, leftServo
         )
 
         // Hold servo PWM & brake mode throughout the 30.0s autonomous window, then self-stop
@@ -603,5 +647,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             autoStopTriggered = true
             requestOpModeStop()
         }
+    }
+
+    override fun onStop() {
+        flightLogger?.log(RobotFlightLogger.LogRow(phaseOrStep = currentActivity.name, event = "OPMODE_STOP"))
+        flightLogger?.close()
+        flightLogger = null
     }
 }

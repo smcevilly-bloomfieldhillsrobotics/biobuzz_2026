@@ -619,4 +619,48 @@ class AprilTagAimOptimizerTest {
         assertEquals(61.904 - 14.0, kin.horizontalDistanceInches, 0.05)
         assertTrue("TIPPED_UP solved height must be ~48.8\"..49.5\"", kin.solvedTagHeightInches in 48.5..49.8)
     }
+
+    @Test
+    fun flightLoggerWritesThrottledRowsDiscreteEventsAndLatestRunCsv() {
+        val tempDir = java.nio.file.Files.createTempDirectory("biobuzz_logs_test").toFile()
+        try {
+            var nowMs = 10_000L
+            val logger = RobotFlightLogger(
+                opModeTag = "Calibrator Test",
+                logDir = tempDir,
+                sampleIntervalMs = 40L,
+                clockMs = { nowMs }
+            )
+            val tag = LimelightAimingSubsystem.AprilTagTarget(
+                id = 31,
+                txDegrees = -2.4,
+                distanceInches = 64.0,
+                isValid = true,
+                tagCount = 3,
+                horizontalDistanceInches = 56.0,
+                avgTagHeightInches = 49.0,
+                hiveState = HiveCellState.TIPPED_UP
+            )
+            logger.log(RobotFlightLogger.LogRow(phaseOrStep = "START", event = "OPMODE_START"))
+            logger.log(RobotFlightLogger.LogRow(phaseOrStep = "MANUAL_TEST", tag = tag, effectiveHorizDistIn = 56.0, targetVelTicksPerSec = 1450.0, nectarVelTicksPerSec = 1448.0))
+            nowMs = 10_010L // Within 40ms throttle -> skipped for periodic
+            logger.log(RobotFlightLogger.LogRow(phaseOrStep = "MANUAL_TEST", tag = tag, effectiveHorizDistIn = 56.0))
+            nowMs = 10_015L // Discrete event -> NEVER skipped even inside throttle window!
+            logger.log(RobotFlightLogger.LogRow(phaseOrStep = "MANUAL_TEST", event = "SAMPLE_RECORDED_#1", tag = tag, effectiveHorizDistIn = 56.0, targetVelTicksPerSec = 1450.0))
+            nowMs = 10_060L // Past 40ms throttle -> written!
+            logger.log(RobotFlightLogger.LogRow(phaseOrStep = "LIVE_FORMULA", tag = tag, effectiveHorizDistIn = 62.0, targetVelTicksPerSec = 1465.0))
+            logger.close()
+
+            assertTrue("Timestamped run CSV must exist", logger.logFile.exists())
+            val latestCopy = java.io.File(tempDir, RobotFlightLogger.LATEST_LOG_FILENAME)
+            assertTrue("latest_run.csv mirror must exist after close()", latestCopy.exists())
+
+            val lines = latestCopy.readLines()
+            assertEquals("Header + 4 logged rows (1 throttled row skipped)", 5, lines.size)
+            assertTrue(lines[0].startsWith("elapsed_ms,loop_dt_ms,phase_or_step,event,"))
+            assertTrue(lines.any { it.contains("SAMPLE_RECORDED_#1") && it.contains("TIPPED_UP") })
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
