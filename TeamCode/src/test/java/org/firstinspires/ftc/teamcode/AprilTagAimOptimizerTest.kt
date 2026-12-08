@@ -525,4 +525,38 @@ class AprilTagAimOptimizerTest {
             assertEquals("Constant barrel lateral offset @ $distIn\"", expectedLateralIn, recoveredLateralIn, 0.02)
         }
     }
+
+    @Test
+    fun launchRoutineWaitsForAimSettleWithinCapAndAppliesGyroDamping() {
+        var nowMs = 1_000L
+        var aimErrDeg = 6.0
+        var lastTurnCmd = 0.0
+        var servosOpened = false
+
+        val cmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            targetVelocity = 1450.0,
+            measuredVelocitySupplier = { 1450.0 },
+            tagValidator = { true },
+            minSpinupMs = 250L,
+            feedDurationMs = 1000L,
+            aimErrorSupplier = { aimErrDeg },
+            angularVelocityDegPerSecSupplier = { -20.0 }, // Rotating toward target -> KD opposes overshoot
+            onAimTurnPower = { lastTurnCmd = it },
+            onActuatorState = { _, _, open -> servosOpened = open },
+            onStart = {}
+        )
+
+        cmd.start()
+        nowMs = 1_260L // Spin-up satisfied, but aimErr = 6.0° > 2.0° -> must hold servos closed while trimming!
+        cmd.execute()
+        assertFalse("Servos must wait while aimErr=6.0° exceeds 2.0° launch gate", servosOpened)
+        assertTrue("Trim turn command must actively steer toward target", lastTurnCmd < 0.0)
+
+        // Error settles inside 2.0° after 120ms -> opens immediately without waiting full 350ms cap!
+        nowMs = 1_380L
+        aimErrDeg = 1.4
+        cmd.execute()
+        assertTrue("Servos must open immediately once aimErr settles <= 2.0°", servosOpened)
+    }
 }

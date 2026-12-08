@@ -59,6 +59,7 @@ interface AutoExecutionHooks {
      * to cancel 1°–4° odometry heading drift accumulated after Garden/Flower wall seating.
      */
     fun getAllianceAimErrorDegrees(): Double? = null
+    fun getChassisAngularVelocityDegPerSec(): Double = 0.0
     fun getBaseTargetVelocity(): Double = IntakeLauncherSubsystem.TARGET_VELOCITY
     fun getMeasuredFlywheelVelocity(): Double? = null
 
@@ -221,6 +222,7 @@ object UniversalAutoProgram {
                     measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.launcherMotor?.velocity ?: 0.0) },
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
                     aimErrorSupplier = { hooks.getAllianceAimErrorDegrees() },
+                    angularVelocityDegPerSecSupplier = { hooks.getChassisAngularVelocityDegPerSec() },
                     onAimTurnPower = { turn ->
                         if (kotlin.math.abs(turn) > 1e-4) {
                             hooks.applyWallSeatDrive(0.0, 0.0, turn)

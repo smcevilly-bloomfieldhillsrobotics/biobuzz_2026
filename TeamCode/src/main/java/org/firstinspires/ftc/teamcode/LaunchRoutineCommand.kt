@@ -41,6 +41,8 @@ class LaunchRoutineCommand(
     private val measuredVelocitySupplier: (() -> Double)? = null,
     private val onActuatorState: ((targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) -> Unit)? = null,
     private val aimErrorSupplier: (() -> Double?)? = null,
+    private val angularVelocityDegPerSecSupplier: (() -> Double)? = null,
+    private val maxAimSettleWaitMs: Long = AUTO_AIM_MAX_SETTLE_WAIT_MS,
     private val onAimTurnPower: ((Double) -> Unit)? = null,
     private val shootingIntakePowerSupplier: () -> Double = { IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER },
     private val onStart: () -> Unit
@@ -48,12 +50,15 @@ class LaunchRoutineCommand(
 
     companion object {
         const val AUTO_AIM_TRIM_TOLERANCE_DEG = 1.0
+        const val AUTO_AIM_LAUNCH_TOLERANCE_DEG = 2.0
+        const val AUTO_AIM_MAX_SETTLE_WAIT_MS = 350L
         const val AUTO_AIM_MAX_ERROR_CLAMP_DEG = 12.0
         const val AUTO_AIM_MAX_TURN_POWER = 0.22
     }
 
     private var startTimeMs = 0L
     private var phase1StartTimeMs = 0L
+    private var aimSettleStartMs = -1L
     private var phase = 0 // 0 = Spin-up & Tag Wait, 1 = Feeding/Launching, 2 = Aborted (No Tag)
     private var tagSeenInSpinup = false
     private var lastHoldStatusBucket = -1L
@@ -78,6 +83,7 @@ class LaunchRoutineCommand(
     override fun start() {
         startTimeMs = clockMs()
         phase1StartTimeMs = 0L
+        aimSettleStartMs = -1L
         phase = 0
         isLaunching = false
         abortedNoTag = false
@@ -103,16 +109,26 @@ class LaunchRoutineCommand(
         if (tagVisibleNow) {
             tagSeenInSpinup = true
         }
+        val liveAimErr = aimErrorSupplier?.invoke()
 
         if (phase == 0) {
             val launcherAtSpeed = readMeasuredVelocity() >= launcherMinVelocity
             val tagConfirmed = if (requireLiveTagAtLaunch) tagVisibleNow else tagSeenInSpinup
 
             if (tagConfirmed && launcherAtSpeed && elapsed >= minSpinupMs) {
-                phase = 1
-                phase1StartTimeMs = now
-                isLaunching = true
-                onStatusUpdate?.invoke("Flywheel ready & AprilTag confirmed! Launching elements.")
+                if (aimSettleStartMs < 0L) {
+                    aimSettleStartMs = now
+                }
+                val aimSettled = liveAimErr == null ||
+                    abs(liveAimErr) <= AUTO_AIM_LAUNCH_TOLERANCE_DEG ||
+                    maxAimSettleWaitMs <= 0L ||
+                    (now - aimSettleStartMs) >= maxAimSettleWaitMs
+                if (aimSettled) {
+                    phase = 1
+                    phase1StartTimeMs = now
+                    isLaunching = true
+                    onStatusUpdate?.invoke("Flywheel ready & AprilTag locked! Launching elements.")
+                }
             } else if (maxTagWaitMs < Long.MAX_VALUE && elapsed >= maxTagWaitMs) {
                 if (tagValidator == null || tagConfirmed) {
                     // Either blind-fire mode, or tag was seen while flywheel finished spinning up
@@ -161,10 +177,10 @@ class LaunchRoutineCommand(
         }
 
         if (aimErrorSupplier != null && onAimTurnPower != null) {
-            val aimErr = aimErrorSupplier.invoke()
-            val turnPower = if (aimErr != null && abs(aimErr) > AUTO_AIM_TRIM_TOLERANCE_DEG) {
-                val clamped = aimErr.coerceIn(-AUTO_AIM_MAX_ERROR_CLAMP_DEG, AUTO_AIM_MAX_ERROR_CLAMP_DEG)
-                (-clamped * DriverControls.KP - sign(clamped) * (DriverControls.KF * 0.75))
+            val angVelDegPerSec = angularVelocityDegPerSecSupplier?.invoke() ?: 0.0
+            val turnPower = if (liveAimErr != null && abs(liveAimErr) > AUTO_AIM_TRIM_TOLERANCE_DEG) {
+                val clamped = liveAimErr.coerceIn(-AUTO_AIM_MAX_ERROR_CLAMP_DEG, AUTO_AIM_MAX_ERROR_CLAMP_DEG)
+                (-clamped * DriverControls.KP - angVelDegPerSec * DriverControls.KD - sign(clamped) * (DriverControls.KF * 0.75))
                     .coerceIn(-AUTO_AIM_MAX_TURN_POWER, AUTO_AIM_MAX_TURN_POWER)
             } else {
                 0.0

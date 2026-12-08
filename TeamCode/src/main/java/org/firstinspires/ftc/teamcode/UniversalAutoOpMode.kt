@@ -255,6 +255,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private var currentStep = "Configuring Auto"
     private var currentActivity = AutoActivityKind.IDLE
     private var gardenSeatPowers: com.pedropathing.drivetrain.DrivePowers? = null
+    private var lastHeadingSampleDeg = Double.NaN
+    private var lastHeadingSampleNanos = 0L
+    private var estimatedHeadingVelDegPerSec = 0.0
 
     private var lastDpadUp = false
     private var lastDpadDown = false
@@ -502,6 +505,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 }
             }
 
+            override fun getChassisAngularVelocityDegPerSec(): Double = estimatedHeadingVelDegPerSec
+
             override fun setIntakeForward() {
                 intakeLauncher.runIntakeForward()
             }
@@ -570,6 +575,18 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         aimingSubsystem.update(null)
         val pose = follower.pose()
+        val nowNanos = System.nanoTime()
+        val headingDeg = Math.toDegrees(pose.heading())
+        if (!lastHeadingSampleDeg.isNaN() && nowNanos > lastHeadingSampleNanos) {
+            val dtSec = ((nowNanos - lastHeadingSampleNanos) / 1_000_000_000.0).coerceAtLeast(1e-4)
+            if (dtSec <= 0.10) {
+                val deltaDeg = AprilTagAimOptimizer.wrapDegrees(headingDeg - lastHeadingSampleDeg)
+                val rawVel = (deltaDeg / dtSec).coerceIn(-360.0, 360.0)
+                estimatedHeadingVelDegPerSec = 0.5 * estimatedHeadingVelDegPerSec + 0.5 * rawVel
+            }
+        }
+        lastHeadingSampleDeg = headingDeg
+        lastHeadingSampleNanos = nowNanos
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
         telemetry.addData("Auto Step", currentStep)
