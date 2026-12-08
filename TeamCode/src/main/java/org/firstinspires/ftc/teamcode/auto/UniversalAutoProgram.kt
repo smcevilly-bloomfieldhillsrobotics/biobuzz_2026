@@ -177,6 +177,11 @@ object UniversalAutoProgram {
             }
         }
 
+        fun expectedVelocityForShootPose(shootPose: Pose, side: StartSide): Double {
+            val expectedDist = AutoRoutePlanner.estimateShootHorizontalDistanceInches(shootPose, config.alliance, side)
+            return IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), expectedDist)
+        }
+
         fun buildLaunchWithOptionalRecovery(
             cycleLabel: String,
             intendedSide: StartSide,
@@ -185,29 +190,39 @@ object UniversalAutoProgram {
             maxTagWaitMs: Long,
             feedMs: Long = LAUNCH_FEED_MS
         ): NextCommand {
-            val baseVel = hooks.getBaseTargetVelocity()
             val effectiveMode = config.aprilTagMode
 
             fun makeLaunchCmd(
                 labelPrefix: String,
                 mode: AprilTagMode,
-                waitMs: Long
+                waitMs: Long,
+                activeSide: StartSide
             ): LaunchRoutineCommand {
                 val waitForever = (mode == AprilTagMode.WAIT_IN_PLACE)
                 val requireTag = (mode != AprilTagMode.OFF)
+                val nominalShootPose = AutoRoutePlanner.getShootPose(config.alliance, shootType, activeSide)
+                val initialExpectedVel = expectedVelocityForShootPose(nominalShootPose, activeSide)
                 return LaunchRoutineCommand(
                     robot = hooks.robot,
-                    durationMs = if (waitForever) Long.MAX_VALUE else (waitMs + feedMs + 1000L),
-                    targetVelocity = baseVel,
-                    minVelocity = baseVel - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS,
+                    durationMs = if (waitForever) Long.MAX_VALUE else (waitMs + feedMs + 1200L),
+                    targetVelocity = initialExpectedVel,
+                    // Leave minVelocity = null so LaunchRoutineCommand dynamically gates against
+                    // (liveDistanceScaledTargetVelocity - MIN_VELOCITY_TOLERANCE_TICKS) across close & far shots!
+                    minVelocity = null,
                     velocitySupplier = {
-                        val dist = hooks.getAllianceTagDistanceInches()
+                        val liveVisionDist = hooks.getAllianceTagDistanceInches()
                         val tagHeight = hooks.getAllianceTagHeightInches()
-                        if (dist != null && dist > 0.0) {
-                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), dist, tagHeight)
+                        val effectiveDist = if (liveVisionDist != null && liveVisionDist > 0.0) {
+                            liveVisionDist
                         } else {
-                            IntakeLauncherSubsystem.getDistanceScaledVelocity(hooks.getBaseTargetVelocity(), 0.0, tagHeight)
+                            // Seamless odometry-backed horizontal distance fallback to the TIPPED_UP cell center
+                            AutoRoutePlanner.estimateShootHorizontalDistanceInches(follower.pose(), config.alliance, activeSide)
                         }
+                        IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                            hooks.getBaseTargetVelocity(),
+                            effectiveDist,
+                            tagHeight
+                        )
                     },
                     tagValidator = if (requireTag) {
                         { hooks.isAllianceTagVisible() }
@@ -249,7 +264,7 @@ object UniversalAutoProgram {
 
                 override fun start() {
                     recoverySeq = null
-                    primaryLaunch = makeLaunchCmd(cycleLabel, effectiveMode, maxTagWaitMs).also { it.start() }
+                    primaryLaunch = makeLaunchCmd(cycleLabel, effectiveMode, maxTagWaitMs, intendedSide).also { it.start() }
                 }
 
                 override fun execute() {
@@ -271,8 +286,9 @@ object UniversalAutoProgram {
                         val oppositeShoot = AutoRoutePlanner.getShootPose(config.alliance, shootType, oppositeSide)
                         val routeDesc = config.describeRoute(recoveryRoute)
 
+                        val oppositePreSpinVel = expectedVelocityForShootPose(oppositeShoot, oppositeSide)
                         val seq = series(
-                            instant { hooks.preSpinFlywheels() },
+                            instant { hooks.preSpinFlywheels(oppositePreSpinVel) },
                             followSegmentsDynamic(
                                 "$cycleLabel: No tag on ${intendedSide.name}! Rerouting via $routeDesc to ${oppositeSide.name}...",
                                 AutoActivityKind.TAG_RECOVERY_TRAVERSE
@@ -282,7 +298,8 @@ object UniversalAutoProgram {
                             makeLaunchCmd(
                                 labelPrefix = "$cycleLabel (Opposite Recovery)",
                                 mode = AprilTagMode.WAIT_IN_PLACE, // Wait in place on opposite side until tag seen or <=26.5s park cutoff
-                                waitMs = 25_000L
+                                waitMs = 25_000L,
+                                activeSide = oppositeSide
                             )
                         )
                         recoverySeq = seq
@@ -313,10 +330,11 @@ object UniversalAutoProgram {
             routine.add(delay(config.startDelay * 1000L, clock))
         }
 
-        // 2. Cycle 1 (Preload: 4x Yellow Pollen) — pre-spin flywheels during off-wall move!
-        routine.add(instant { hooks.preSpinFlywheels() })
+        // 2. Cycle 1 (Preload: 4x Yellow Pollen) — pre-spin flywheels to C1 shoot-pose distance RPM during off-wall move!
         val c1Start = AutoRoutePlanner.getStartPose(config.alliance, config.startSide, config.c1Shoot)
-        val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.startSide.let { config.c1Shoot }, config.startSide)
+        val c1Shoot = AutoRoutePlanner.getShootPose(config.alliance, config.c1Shoot, config.startSide)
+        val c1PreSpinVel = expectedVelocityForShootPose(c1Shoot, config.startSide)
+        routine.add(instant { hooks.preSpinFlywheels(c1PreSpinVel) })
         if (hypot(c1Start.x() - c1Shoot.x(), c1Start.y() - c1Shoot.y()) > 0.2 ||
             kotlin.math.abs(c1Start.heading() - c1Shoot.heading()) > 1e-2
         ) {
@@ -748,9 +766,11 @@ object UniversalAutoProgram {
                         hooks.clearWallSeatDrive()
                     }
                 })
-                // Pre-spin flywheels (servos remain closed!) as soon as Flower dwell finishes so
-                // the ~1.0s SCOOP_RETRACT back-out overlaps flywheel acceleration!
-                routine.add(instant { hooks.preSpinFlywheels() })
+                // Pre-spin flywheels to exact return shoot-pose distance RPM (servos remain closed!) as soon
+                // as Flower dwell finishes so the ~1.0s SCOOP_RETRACT back-out overlaps flywheel acceleration!
+                val flowerNextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
+                val flowerPreSpinVel = expectedVelocityForShootPose(flowerNextShoot, cycleConfig.side)
+                routine.add(instant { hooks.preSpinFlywheels(flowerPreSpinVel) })
                 routine.add(
                     followSegmentsDynamic(
                         stepLabel = "C$cycleNum: Backing 14.0\" clear of ${cycleConfig.target.name} with intake & pre-spin active...",
@@ -768,9 +788,10 @@ object UniversalAutoProgram {
                 })
             }
 
-            // 3c. Pre-spin flywheels during return-to-shoot transit so they arrive at target velocity!
-            routine.add(instant { hooks.preSpinFlywheels() })
+            // 3c. Pre-spin flywheels to destination shoot-pose distance velocity during return transit!
             val nextShoot = AutoRoutePlanner.getShootPose(config.alliance, cycleConfig.shootPos, cycleConfig.side)
+            val returnPreSpinVel = expectedVelocityForShootPose(nextShoot, cycleConfig.side)
+            routine.add(instant { hooks.preSpinFlywheels(returnPreSpinVel) })
             val returnToShootCmd = followSegmentsDynamic(
                 stepLabel = "C$cycleNum: Returning via $cycleRouteDesc to ${cycleConfig.side.name} ${cycleConfig.shootPos.name} Shoot...",
                 activity = AutoActivityKind.TRAVERSE

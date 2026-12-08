@@ -177,6 +177,18 @@ class IntakeLauncherSubsystem(val robot: RobotHardware) : NextSubsystem() {
         lastCmdScooperServo = Double.NaN
     }
 
+    /**
+     * Syncs tracked target velocity, intake power, and sampled encoder speeds when an external
+     * autonomous command ([LaunchRoutineCommand] or pre-spin hook) drives the actuators directly,
+     * keeping Driver Hub telemetry, FTC Dashboard plots, and [RobotFlightLogger] CSVs accurate.
+     */
+    fun recordExternalActuatorState(targetVel: Double, intakePowerCmd: Double) {
+        currentTargetVelocity = targetVel
+        intakePower = intakePowerCmd
+        measuredNectarVelocity = robot.nectarLauncher?.velocity ?: (robot.pollenLauncher?.velocity ?: 0.0)
+        measuredPollenVelocity = robot.pollenLauncher?.velocity ?: 0.0
+    }
+
     init {
         robot.launcherServo?.position = SERVO_REST_POSITION
         robot.scooperServo?.position = SCOOPER_UP_POSITION

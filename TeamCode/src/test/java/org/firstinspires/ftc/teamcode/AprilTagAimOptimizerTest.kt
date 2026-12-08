@@ -556,16 +556,23 @@ class AprilTagAimOptimizerTest {
         )
 
         cmd.start()
-        nowMs = 1_260L // Spin-up satisfied, but aimErr = 6.0° > 2.0° -> must hold servos closed while trimming!
+        nowMs = 1_260L // Spin-up satisfied, but aimErr = 6.0° > 1.75° -> must hold servos closed while trimming!
         cmd.execute()
-        assertFalse("Servos must wait while aimErr=6.0° exceeds 2.0° launch gate", servosOpened)
+        assertFalse("Servos must wait while aimErr=6.0° exceeds launch gate", servosOpened)
         assertTrue("Trim turn command must actively steer toward target", lastTurnCmd < 0.0)
 
-        // Error settles inside 2.0° after 120ms -> opens immediately without waiting full 350ms cap!
+        // Error locks inside <= 0.85° hysteresis threshold -> opens immediately AND zeros turn power (no mid-shot chatter!)
         nowMs = 1_380L
-        aimErrDeg = 1.4
+        aimErrDeg = 0.65
         cmd.execute()
-        assertTrue("Servos must open immediately once aimErr settles <= 2.0°", servosOpened)
+        assertTrue("Servos must open immediately once aimErr locks <= 0.85°", servosOpened)
+        assertEquals("Locked hysteresis must command 0.0 turn power during ball feed", 0.0, lastTurnCmd, 1e-6)
+
+        // Minor 1.2° recoil inside 1.60° unlock band keeps turn power at 0.0 (zero oscillation)
+        nowMs = 1_420L
+        aimErrDeg = 1.20
+        cmd.execute()
+        assertEquals(0.0, lastTurnCmd, 1e-6)
     }
 
     @Test
@@ -661,6 +668,73 @@ class AprilTagAimOptimizerTest {
             assertTrue(lines.any { it.contains("SAMPLE_RECORDED_#1") && it.contains("TIPPED_UP") })
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autonomousDistanceBasedShootingScalesBelowAndAboveBaseWithoutMinVelocityDeadlock() {
+        // 1. Close-range STRAIGHT/ANGLED autonomous shot (~46.0" -> 1425.0 ticks/s < 1435 base min!):
+        //    With minVelocity = null, LaunchRoutineCommand must dynamically gate against (1425 - 15 = 1410)
+        //    and launch cleanly right at 250ms instead of hanging forever waiting for 1435!
+        var nowMs = 1_000L
+        val closeDistIn = 46.0
+        val closeTargetVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, closeDistIn) // 1425.0
+        var closeOpened = false
+        val closeCmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            targetVelocity = closeTargetVel,
+            minVelocity = null,
+            velocitySupplier = { closeTargetVel },
+            measuredVelocitySupplier = { 1424.0 }, // Within 15 ticks/s of 1425, even though < 1435!
+            tagValidator = { true },
+            maxTagWaitMs = Long.MAX_VALUE, // WAIT_IN_PLACE mode!
+            minSpinupMs = 250L,
+            onActuatorState = { _, _, open -> closeOpened = open },
+            onStart = {}
+        )
+        closeCmd.start()
+        nowMs = 1_260L
+        closeCmd.execute()
+        assertTrue("Close-range 46\" shot (1425 ticks/s) must open servos at 250ms without deadlocking below 1435", closeOpened)
+
+        // 2. Far-range autonomous shot (~84.0" -> 1520.0 ticks/s):
+        //    Must NOT open prematurely when flywheel is only at 1450; must wait until >= 1505 ticks/s!
+        val farDistIn = 84.0
+        val farTargetVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(1450.0, farDistIn) // 1520.0
+        var farMeasuredVel = 1450.0
+        var farOpened = false
+        val farCmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            targetVelocity = farTargetVel,
+            minVelocity = null,
+            velocitySupplier = { farTargetVel },
+            measuredVelocitySupplier = { farMeasuredVel },
+            tagValidator = { true },
+            maxTagWaitMs = Long.MAX_VALUE,
+            minSpinupMs = 250L,
+            onActuatorState = { _, _, open -> farOpened = open },
+            onStart = {}
+        )
+        nowMs = 2_000L
+        farCmd.start()
+        nowMs = 2_300L
+        farCmd.execute()
+        assertFalse("Far-range 84\" shot (1520 target) must NOT fire early while flywheel is only at 1450", farOpened)
+
+        farMeasuredVel = 1510.0 // >= 1520 - 15 = 1505
+        nowMs = 2_380L
+        farCmd.execute()
+        assertTrue("Far-range 84\" shot must open servos as soon as flywheel reaches >= 1505 ticks/s", farOpened)
+
+        // 3. Verify geometric shoot-pose distance estimator produces physical ~45"–52" horizontal distances across alliances
+        for (alliance in AllianceColor.entries) {
+            for (side in StartSide.entries) {
+                for (shootPos in ShootPos.entries) {
+                    val pose = AutoRoutePlanner.getShootPose(alliance, shootPos, side)
+                    val estDist = AutoRoutePlanner.estimateShootHorizontalDistanceInches(pose, alliance, side)
+                    assertTrue("Expected physical shoot distance in 40\"..56\" (got $estDist)", estDist in 40.0..56.0)
+                }
+            }
         }
     }
 }

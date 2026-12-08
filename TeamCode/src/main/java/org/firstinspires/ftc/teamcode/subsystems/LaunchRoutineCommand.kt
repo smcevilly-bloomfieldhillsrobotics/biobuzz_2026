@@ -60,11 +60,13 @@ class LaunchRoutineCommand(
 ) : NextCommand {
 
     companion object {
-        const val AUTO_AIM_TRIM_TOLERANCE_DEG = 1.0
-        const val AUTO_AIM_LAUNCH_TOLERANCE_DEG = 2.0
-        const val AUTO_AIM_MAX_SETTLE_WAIT_MS = 350L
-        const val AUTO_AIM_MAX_ERROR_CLAMP_DEG = 12.0
-        const val AUTO_AIM_MAX_TURN_POWER = 0.22
+        const val AUTO_AIM_LOCK_TOLERANCE_DEG = 0.85
+        const val AUTO_AIM_UNLOCK_TOLERANCE_DEG = 1.60
+        const val AUTO_AIM_TRIM_TOLERANCE_DEG = AUTO_AIM_LOCK_TOLERANCE_DEG
+        const val AUTO_AIM_LAUNCH_TOLERANCE_DEG = 1.75
+        const val AUTO_AIM_MAX_SETTLE_WAIT_MS = 550L
+        const val AUTO_AIM_MAX_ERROR_CLAMP_DEG = 18.0
+        const val AUTO_AIM_MAX_TURN_POWER = 0.42
         const val BALL_EXIT_DIP_THRESHOLD_TICKS = 35.0
         const val POST_ALL_BALLS_STEADY_MS = 220L
         const val MIN_EARLY_EXIT_FEED_MS = 650L
@@ -73,6 +75,7 @@ class LaunchRoutineCommand(
     private var startTimeMs = 0L
     private var phase1StartTimeMs = 0L
     private var aimSettleStartMs = -1L
+    private var isAimLocked = false
     private var phase1RollingPeakVel = 0.0
     private var inBallExitDip = false
     private var steadyAfterAllBallsSinceMs = -1L
@@ -104,6 +107,7 @@ class LaunchRoutineCommand(
         startTimeMs = clockMs()
         phase1StartTimeMs = 0L
         aimSettleStartMs = -1L
+        isAimLocked = false
         phase1RollingPeakVel = 0.0
         inBallExitDip = false
         steadyAfterAllBallsSinceMs = -1L
@@ -135,6 +139,16 @@ class LaunchRoutineCommand(
             tagSeenInSpinup = true
         }
         val liveAimErr = aimErrorSupplier?.invoke()
+        if (liveAimErr != null) {
+            val absErr = abs(liveAimErr)
+            if (isAimLocked) {
+                if (absErr > AUTO_AIM_UNLOCK_TOLERANCE_DEG) {
+                    isAimLocked = false
+                }
+            } else if (absErr <= AUTO_AIM_LOCK_TOLERANCE_DEG) {
+                isAimLocked = true
+            }
+        }
 
         if (phase == 0) {
             val launcherAtSpeed = measuredVel >= launcherMinVelocity
@@ -144,23 +158,35 @@ class LaunchRoutineCommand(
                 if (aimSettleStartMs < 0L) {
                     aimSettleStartMs = now
                 }
+                val settleElapsed = now - aimSettleStartMs
                 val aimSettled = liveAimErr == null ||
-                    abs(liveAimErr) <= AUTO_AIM_LAUNCH_TOLERANCE_DEG ||
+                    isAimLocked ||
+                    (settleElapsed >= 180L && abs(liveAimErr) <= AUTO_AIM_LAUNCH_TOLERANCE_DEG) ||
                     maxAimSettleWaitMs <= 0L ||
-                    (now - aimSettleStartMs) >= maxAimSettleWaitMs
+                    settleElapsed >= maxAimSettleWaitMs
                 if (aimSettled) {
                     phase = 1
                     phase1StartTimeMs = now
                     isLaunching = true
-                    onStatusUpdate?.invoke("Flywheel ready & AprilTag locked! Launching elements.")
+                    onStatusUpdate?.invoke(
+                        String.format(Locale.US, "Flywheel @ %.0f & AprilTag locked! Launching elements.", targetVel)
+                    )
                 }
             } else if (maxTagWaitMs < Long.MAX_VALUE && elapsed >= maxTagWaitMs) {
-                if (tagValidator == null || tagConfirmed) {
-                    // Either blind-fire mode, or tag was seen while flywheel finished spinning up
+                if (tagValidator == null) {
+                    // Blind-fire mode (AprilTagMode.OFF): launch once maxTagWaitMs spin-up guard elapses
                     phase = 1
                     phase1StartTimeMs = now
                     isLaunching = true
-                    onStatusUpdate?.invoke("Launching elements!")
+                    onStatusUpdate?.invoke(String.format(Locale.US, "Blind-launching @ %.0f!", targetVel))
+                } else if (tagConfirmed) {
+                    // Tag WAS seen, still finishing spin-up or aim settle: grant up to maxAimSettleWaitMs grace
+                    if (elapsed >= maxTagWaitMs + maxAimSettleWaitMs.coerceAtLeast(250L)) {
+                        phase = 1
+                        phase1StartTimeMs = now
+                        isLaunching = true
+                        onStatusUpdate?.invoke(String.format(Locale.US, "Launching elements @ %.0f!", targetVel))
+                    }
                 } else {
                     // Strict AprilTag required and missing: abort immediately for fast recovery!
                     phase = 2
@@ -228,10 +254,12 @@ class LaunchRoutineCommand(
 
         if (aimErrorSupplier != null && onAimTurnPower != null) {
             val angVelDegPerSec = angularVelocityDegPerSecSupplier?.invoke() ?: 0.0
-            val turnPower = if (liveAimErr != null && abs(liveAimErr) > AUTO_AIM_TRIM_TOLERANCE_DEG) {
+            val turnPower = if (liveAimErr != null && !isAimLocked) {
                 val clamped = liveAimErr.coerceIn(-AUTO_AIM_MAX_ERROR_CLAMP_DEG, AUTO_AIM_MAX_ERROR_CLAMP_DEG)
-                (-clamped * DriverControls.KP - angVelDegPerSec * DriverControls.KD - sign(clamped) * (DriverControls.KF * 0.75))
-                    .coerceIn(-AUTO_AIM_MAX_TURN_POWER, AUTO_AIM_MAX_TURN_POWER)
+                val pTerm = -clamped * DriverControls.KP
+                val dTerm = -angVelDegPerSec * DriverControls.KD
+                val fTerm = -sign(clamped) * (DriverControls.KF * 0.85)
+                (pTerm + dTerm + fTerm).coerceIn(-AUTO_AIM_MAX_TURN_POWER, AUTO_AIM_MAX_TURN_POWER)
             } else {
                 0.0
             }

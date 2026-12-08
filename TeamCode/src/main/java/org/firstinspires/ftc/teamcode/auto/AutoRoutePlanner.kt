@@ -175,6 +175,42 @@ object AutoRoutePlanner {
         }
     }
 
+    /**
+     * Returns the exact Pedro Pathing `(X, Y)` floor projection (inches) of the geometric center
+     * of the alliance's 4-tag Hive face on [side] when physically `TIPPED_UP` (default ~30° tilt).
+     */
+    fun getAllianceCellCenterPedroXY(
+        alliance: AllianceColor,
+        side: StartSide,
+        tipMagnitudeDeg: Double = 30.0
+    ): Pair<Double, Double> {
+        val isBlue = (alliance == AllianceColor.BLUE)
+        val isAud = (side == StartSide.AUDIENCE)
+        val x0 = if (isAud) +AprilTagAimOptimizer.HIVE_FMAP_FACE_X_INCHES else -AprilTagAimOptimizer.HIVE_FMAP_FACE_X_INCHES
+        val y0 = if (isBlue) +AprilTagAimOptimizer.HIVE_FMAP_FACE_Y_INCHES else -AprilTagAimOptimizer.HIVE_FMAP_FACE_Y_INCHES
+        val zOffsetFromPivot = AprilTagAimOptimizer.HIVE_STATE_SPLIT_HEIGHT_INCHES - AprilTagAimOptimizer.HIVE_PIVOT_HEIGHT_INCHES
+        // For TIPPED_UP, Audience face tilts at +tipMagnitudeDeg and Far face tilts at -tipMagnitudeDeg
+        val thetaRad = Math.toRadians(if (isAud) +abs(tipMagnitudeDeg) else -abs(tipMagnitudeDeg))
+        val fmapFaceX = x0 * cos(thetaRad) + zOffsetFromPivot * sin(thetaRad)
+        val pedroX = 72.0 + y0
+        val pedroY = 72.0 - fmapFaceX
+        return Pair(pedroX, pedroY)
+    }
+
+    /**
+     * Estimates the horizontal floor distance (inches) from [pose] to the alliance's `TIPPED_UP`
+     * 4-tag cell center on [side]. Used for predictive flywheel pre-spin during path transit and
+     * as a seamless odometry-backed fallback if the AprilTag is momentarily occluded or `OFF`.
+     */
+    fun estimateShootHorizontalDistanceInches(
+        pose: Pose,
+        alliance: AllianceColor,
+        side: StartSide
+    ): Double {
+        val (cellX, cellY) = getAllianceCellCenterPedroXY(alliance, side)
+        return hypot(cellX - pose.x(), cellY - pose.y()).coerceIn(18.0, 130.0)
+    }
+
     fun getFlowerApproachPose(flowerNum: Int): Pose = when (flowerNum) {
         1 -> FLOWER_1_APPROACH
         2 -> FLOWER_2_APPROACH

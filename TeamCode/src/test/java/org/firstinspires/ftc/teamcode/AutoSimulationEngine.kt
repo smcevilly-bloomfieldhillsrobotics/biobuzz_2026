@@ -383,7 +383,8 @@ object AutoSimulationEngine {
             override fun getAllianceTagDistanceInches(): Double? {
                 if (!isAllianceTagVisible()) return null
                 val p = follower.pose()
-                return hypot(72.0 - p.x(), 72.0 - p.y()).coerceAtLeast(24.0)
+                val robotSide = if (p.y() < 72.0) StartSide.AUDIENCE else StartSide.FAR_SIDE
+                return AutoRoutePlanner.estimateShootHorizontalDistanceInches(p, config.alliance, robotSide)
             }
 
             override fun getAllianceAimErrorDegrees(): Double? {

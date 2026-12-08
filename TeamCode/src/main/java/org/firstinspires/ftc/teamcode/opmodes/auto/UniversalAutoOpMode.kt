@@ -264,9 +264,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private var currentStep = "Configuring Auto"
     private var currentActivity = AutoActivityKind.IDLE
     private var gardenSeatPowers: com.pedropathing.drivetrain.DrivePowers? = null
+    private var lastPoseSampleX = Double.NaN
+    private var lastPoseSampleY = Double.NaN
     private var lastHeadingSampleDeg = Double.NaN
     private var lastHeadingSampleNanos = 0L
+    private var estimatedVelXInPerSec = 0.0
+    private var estimatedVelYInPerSec = 0.0
     private var estimatedHeadingVelDegPerSec = 0.0
+    private val autoGyroAimTracker = AprilTagAimOptimizer.GyroFusedAimTracker()
+    private var latestFilteredAutoDistInches: Double? = null
+    private var latestGyroFusedAutoAimErrDeg: Double? = null
     private var flightLogger: RobotFlightLogger? = null
     private var pendingAutoLogEvent = ""
 
@@ -466,6 +473,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 if (stepText != currentStep) {
                     pendingAutoLogEvent = "STEP: $stepText"
                 }
+                if (activity == AutoActivityKind.AIM_AND_SHOOT && currentActivity != AutoActivityKind.AIM_AND_SHOOT) {
+                    // Fresh shooting cycle: reset gyro-fused tracker so previous cycle's bearing never bleeds over
+                    autoGyroAimTracker.reset()
+                    latestGyroFusedAutoAimErrDeg = null
+                }
                 currentStep = stepText
                 currentActivity = activity
             }
@@ -481,9 +493,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             override fun getAllianceTagDistanceInches(): Double? {
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid && tag.horizontalDistanceInches > 0.0) {
-                    tag.horizontalDistanceInches
+                    latestFilteredAutoDistInches ?: tag.horizontalDistanceInches
                 } else {
-                    null
+                    latestFilteredAutoDistInches
                 }
             }
 
@@ -494,13 +506,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
             override fun getAllianceAimErrorDegrees(): Double? {
                 if (!ENABLE_AUTO_VISION_HEADING_TRIM) return null
-                val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
-                return if (tag != null && tag.isValid) {
-                    val aimOffset = DriverControls.computeAimOffsetDegrees(tag.horizontalDistanceInches.takeIf { it > 0.0 })
-                    tag.txDegrees - aimOffset
-                } else {
-                    null
-                }
+                return latestGyroFusedAutoAimErrDeg
             }
 
             override fun getChassisAngularVelocityDegPerSec(): Double = estimatedHeadingVelDegPerSec
@@ -526,6 +532,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 robot.pollenLauncher?.velocity = targetVel
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                intakeLauncher.recordExternalActuatorState(targetVel, intakeLauncher.intakePower)
             }
 
             override fun stopFlywheelsAndServos() {
@@ -533,6 +540,12 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 robot.pollenLauncher?.velocity = 0.0
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+                intakeLauncher.recordExternalActuatorState(0.0, intakeLauncher.intakePower)
+            }
+
+            override fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {
+                val intakeCmd = if (intakeOn) -IntakeLauncherSubsystem.SHOOTING_INTAKE_POWER else 0.0
+                intakeLauncher.recordExternalActuatorState(targetVel, intakeCmd)
             }
 
             override fun applyWallSeatDrive(fwd: Double, str: Double, turn: Double) {
@@ -572,17 +585,57 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
         val pose = follower.pose()
         val nowNanos = System.nanoTime()
+        val nowMs = System.currentTimeMillis()
         val headingDeg = Math.toDegrees(pose.heading())
         if (!lastHeadingSampleDeg.isNaN() && nowNanos > lastHeadingSampleNanos) {
             val dtSec = ((nowNanos - lastHeadingSampleNanos) / 1_000_000_000.0).coerceAtLeast(1e-4)
             if (dtSec <= 0.10) {
                 val deltaDeg = AprilTagAimOptimizer.wrapDegrees(headingDeg - lastHeadingSampleDeg)
-                val rawVel = (deltaDeg / dtSec).coerceIn(-360.0, 360.0)
-                estimatedHeadingVelDegPerSec = 0.5 * estimatedHeadingVelDegPerSec + 0.5 * rawVel
+                val rawOmega = (deltaDeg / dtSec).coerceIn(-360.0, 360.0)
+                val rawVx = ((pose.x() - lastPoseSampleX) / dtSec).coerceIn(-120.0, 120.0)
+                val rawVy = ((pose.y() - lastPoseSampleY) / dtSec).coerceIn(-120.0, 120.0)
+                estimatedHeadingVelDegPerSec = 0.5 * estimatedHeadingVelDegPerSec + 0.5 * rawOmega
+                estimatedVelXInPerSec = 0.5 * estimatedVelXInPerSec + 0.5 * rawVx
+                estimatedVelYInPerSec = 0.5 * estimatedVelYInPerSec + 0.5 * rawVy
             }
         }
+        lastPoseSampleX = pose.x()
+        lastPoseSampleY = pose.y()
         lastHeadingSampleDeg = headingDeg
         lastHeadingSampleNanos = nowNanos
+
+        // Update 1D Pinpoint-velocity-filtered AprilTag horizontal distance & 100Hz gyro-fused auto-aim error
+        val liveTag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
+        val isLiveValid = liveTag != null && liveTag.isValid
+        latestFilteredAutoDistInches = aimingSubsystem.getFilteredHorizontalDistanceInches(
+            liveTag = liveTag,
+            odomHeadingDeg = headingDeg,
+            odomVelXInPerSec = estimatedVelXInPerSec,
+            odomVelYInPerSec = estimatedVelYInPerSec,
+            nowMs = nowMs
+        )
+        val effectiveDist = latestFilteredAutoDistInches ?: liveTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
+        val aimOffsetDeg = DriverControls.computeAimOffsetDegrees(effectiveDist)
+
+        latestGyroFusedAutoAimErrDeg = if (ENABLE_AUTO_VISION_HEADING_TRIM) {
+            autoGyroAimTracker.update(
+                nowMs = nowMs,
+                odomHeadingDeg = headingDeg,
+                odomHeadingVelDegPerSec = estimatedHeadingVelDegPerSec,
+                visionTxDeg = liveTag?.txDegrees,
+                visionValid = isLiveValid,
+                aimOffsetDeg = aimOffsetDeg,
+                visionTimestampMs = liveTag?.frameTimestampMs,
+                visionLatencySec = liveTag?.totalLatencySec ?: 0.0,
+                odomVelXInPerSec = estimatedVelXInPerSec,
+                odomVelYInPerSec = estimatedVelYInPerSec,
+                targetDistanceInches = effectiveDist,
+                enableStrafeLead = true
+            )
+        } else {
+            autoGyroAimTracker.reset()
+            null
+        }
 
         // Gently zero out accumulated wall-seating wheel-slip (X, Y) drift while stationary during AIM_AND_SHOOT
         if (ENABLE_AUTO_VISION_POSE_FUSION &&
@@ -607,8 +660,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         val rightServo = robot.nectarLauncherServo?.position ?: 0.0
         val leftServo = robot.pollenLauncherServo?.position ?: 0.0
         val servosOpenNow = kotlin.math.abs(rightServo - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08
-        val aimOff = DriverControls.computeAimOffsetDegrees(tag?.horizontalDistanceInches?.takeIf { it > 0.0 })
-        val aimErr = if (tag != null && tag.isValid) tag.txDegrees - aimOff else null
+        val effectiveDist = latestFilteredAutoDistInches ?: tag?.horizontalDistanceInches?.takeIf { it > 0.0 }
+        val aimOff = DriverControls.computeAimOffsetDegrees(effectiveDist)
+        val aimErr = latestGyroFusedAutoAimErrDeg ?: if (tag != null && tag.isValid) tag.txDegrees - aimOff else null
 
         flightLogger?.log(
             RobotFlightLogger.LogRow(
@@ -617,12 +671,14 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 odomXIn = pose.x(),
                 odomYIn = pose.y(),
                 odomHeadingDeg = Math.toDegrees(pose.heading()),
+                odomVxInPerSec = estimatedVelXInPerSec,
+                odomVyInPerSec = estimatedVelYInPerSec,
                 odomOmegaDegPerSec = estimatedHeadingVelDegPerSec,
                 tag = tag,
-                effectiveHorizDistIn = tag?.horizontalDistanceInches,
+                effectiveHorizDistIn = effectiveDist,
                 aimOffsetDeg = aimOff,
                 aimErrDeg = aimErr,
-                isAimed = aimErr != null && kotlin.math.abs(aimErr) <= 2.0,
+                isAimed = aimErr != null && kotlin.math.abs(aimErr) <= LaunchRoutineCommand.AUTO_AIM_LAUNCH_TOLERANCE_DEG,
                 targetVelTicksPerSec = intakeLauncher.currentTargetVelocity,
                 nectarVelTicksPerSec = nectarVel,
                 pollenVelTicksPerSec = pollenVel,
