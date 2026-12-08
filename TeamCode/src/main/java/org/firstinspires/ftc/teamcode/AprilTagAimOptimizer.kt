@@ -179,10 +179,13 @@ object AprilTagAimOptimizer {
         val cosT = cos(thetaRad)
         val sinT = sin(thetaRad)
 
-        val faceX = 72.0 + x0 * cosT + zOffsetFromPivot * sinT
-        val faceY = 72.0 + y0
+        val fmapFaceX = x0 * cosT + zOffsetFromPivot * sinT
+        val fmapFaceY = y0
+        // Map .fmap (+X_fmap = South/-Y_pedro, +Y_fmap = East/+X_pedro) to Pedro (0..144) to match MT1VisionLocalizer.pose
+        val pedroFaceX = 72.0 + fmapFaceY
+        val pedroFaceY = 72.0 - fmapFaceX
         val solvedHeight = HIVE_PIVOT_HEIGHT_INCHES + zOffsetFromPivot * cosT + x0 * sinT
-        val horizDist = hypot(mt1PoseXInches - faceX, mt1PoseYInches - faceY)
+        val horizDist = hypot(mt1PoseXInches - pedroFaceX, mt1PoseYInches - pedroFaceY)
         val state = classifyHiveCellState(faceGroup, solvedHeight, mt1HiveAngleDeg)
         return Mt1CellKinematics(state, solvedHeight, horizDist)
     }

@@ -227,6 +227,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     companion object {
         @JvmField var ENABLE_AUTO_VISION_HEADING_TRIM = true
+        @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = true
     }
 
     private val config = AutoConfigManager.loadConfig().apply {
@@ -251,6 +252,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     private lateinit var aimingSubsystem: LimelightAimingSubsystem
     private lateinit var intakeLauncher: IntakeLauncherSubsystem
     private lateinit var telemetrySubsystem: TelemetrySubsystem
+    private lateinit var poseFusionHelper: PoseFusionHelper
 
     private var currentStep = "Configuring Auto"
     private var currentActivity = AutoActivityKind.IDLE
@@ -336,6 +338,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
 
         follower = Follower(pinpointLocalizer, pedroMecanum, pedroAlgorithm)
+        poseFusionHelper = PoseFusionHelper(follower, aimingSubsystem)
 
         follower.setPose(getStartPose())
         telemetry.addData("Status", "Initialized. Use Gamepad 1 to configure.")
@@ -559,6 +562,14 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         }
         lastHeadingSampleDeg = headingDeg
         lastHeadingSampleNanos = nowNanos
+
+        // Gently zero out accumulated wall-seating wheel-slip (X, Y) drift while stationary during AIM_AND_SHOOT
+        if (ENABLE_AUTO_VISION_POSE_FUSION &&
+            currentActivity == AutoActivityKind.AIM_AND_SHOOT &&
+            !follower.isBusy()
+        ) {
+            poseFusionHelper.update(angularVelDegPerSec = estimatedHeadingVelDegPerSec)
+        }
     }
 
     override fun onLoop() {

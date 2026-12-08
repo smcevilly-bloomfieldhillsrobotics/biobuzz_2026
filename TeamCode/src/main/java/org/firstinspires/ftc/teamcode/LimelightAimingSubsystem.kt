@@ -81,6 +81,13 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
     val visionLocalizer by lazy { MT1VisionLocalizer(limelight) }
 
+    /**
+     * Updates and returns the tilt-compensated MegaTag1 [MT1VisionLocalizer.VisionEstimate]
+     * using the current loop's cached [LLResult] (zero duplicate JSON parsing).
+     */
+    fun getCachedVisionEstimate(): MT1VisionLocalizer.VisionEstimate? =
+        visionLocalizer.update(readLatestResult())
+
     var latestDistanceInches: Double? = null
         private set
 

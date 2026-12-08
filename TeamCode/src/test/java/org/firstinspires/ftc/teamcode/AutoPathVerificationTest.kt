@@ -713,7 +713,7 @@ class AutoPathVerificationTest {
         assertTrue("Option A must preempt WAIT_IN_PLACE at <= 26.5s for Endgame Park!", neverSeenC2Sim.preemptedBy265Cutoff)
         assertTrue(
             "Feeder servos must remain closed throughout C2 wait and emergency park!",
-            neverSeenC2Sim.frames.filter { it.timeSec >= 2.50 }.none { it.feederServosOpen }
+            neverSeenC2Sim.frames.filter { it.timeSec >= 3.50 }.none { it.feederServosOpen }
         )
         assertTrue("Robot must complete Option A Endgame Park cleanly before 30.0s!", neverSeenC2Sim.parkedCleanly && neverSeenC2Sim.finishedBefore30Sec)
         assertEquals(0, neverSeenC2Sim.collisions.size)

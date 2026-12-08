@@ -594,4 +594,21 @@ class AprilTagAimOptimizerTest {
         cmd.execute()
         assertTrue("Must exit early once all 4 balls exited and flywheel settled", cmd.isFinished())
     }
+
+    @Test
+    fun mt1CellKinematicsMapsFmapAxesToPedroCoordinatesAccurately() {
+        // Red Audience Straight Shoot pose in Pedro coordinates: (X = 59.26", Y = 14.0") facing North
+        // Face 1 (Red Audience, IDs 34..37) tilted UP at +30° -> face Pedro X = 72 - 12.736 = 59.264",
+        // fmapFaceX = 12.598*cos(30) - 1.627*sin(30) = 10.910 - 0.814 = 10.096" -> Pedro Y = 72 - 10.096 = 61.904"
+        val kin = AprilTagAimOptimizer.computeMt1CellKinematics(
+            faceGroup = 1,
+            mt1PoseXInches = 59.264,
+            mt1PoseYInches = 14.0,
+            mt1HiveAngleDeg = 30.0
+        )
+        assertNotNull(kin)
+        assertEquals(HiveCellState.TIPPED_UP, kin!!.hiveState)
+        assertEquals(61.904 - 14.0, kin.horizontalDistanceInches, 0.05)
+        assertTrue("TIPPED_UP solved height must be ~48.8\"..49.5\"", kin.solvedTagHeightInches in 48.5..49.8)
+    }
 }

@@ -50,13 +50,21 @@ class PoseFusionHelper(
         @JvmField var FUSION_ENABLED = true
 
         /** Maximum allowed difference between odometry and vision before rejecting as an outlier/glitch */
-        @JvmField var MAX_PLAUSIBLE_DRIFT_INCHES = 15.0
+        @JvmField var MAX_PLAUSIBLE_DRIFT_INCHES = 12.0
+
+        /** Ignore sub-quarter-inch micro-jitter when already converged */
+        @JvmField var MIN_DRIFT_DEADBAND_INCHES = 0.25
 
         /** Base blending weight (0.0 = only odometry, 1.0 = instant snap to vision). 0.05 to 0.12 is optimal. */
         @JvmField var BASE_FUSION_WEIGHT = 0.08
 
         /** Maximum distance in inches to trust MegaTag updates */
         @JvmField var MAX_TRUSTED_DISTANCE_INCHES = 80.0
+
+        /** Require multi-tag low-ambiguity solve and low chassis rotation rate to avoid PnP blur/flips */
+        @JvmField var MIN_REQUIRED_TAG_COUNT = 2
+        @JvmField var MAX_ALLOWED_AMBIGUITY_METERS = 0.15
+        @JvmField var MAX_ANGULAR_SPEED_DEG_PER_SEC = 20.0
     }
 
     var lastVisionCorrectedX = 0.0
@@ -67,35 +75,40 @@ class PoseFusionHelper(
         private set
 
     /**
-     * Call this in every loop iteration in TeleOp and Autonomous to smoothly fuse MegaTag into Pedro Pathing.
+     * Smoothly blends high-confidence multi-tag MegaTag1 (X, Y) into Pedro Pathing while
+     * preserving 100% of Pinpoint IMU heading authority.
      */
-    fun update() {
+    @JvmOverloads
+    fun update(angularVelDegPerSec: Double = 0.0) {
         if (!FUSION_ENABLED) return
+        if (abs(angularVelDegPerSec) > MAX_ANGULAR_SPEED_DEG_PER_SEC) return
 
-        val visionEstimate = aimingSubsystem.visionLocalizer.update() ?: return
+        val visionEstimate = aimingSubsystem.getCachedVisionEstimate() ?: return
         if (!visionEstimate.isValid) return
 
-        // 1. Tag count and quality gating
-        if (visionEstimate.tagCount < 1) return
-        if (visionEstimate.avgDistInches > MAX_TRUSTED_DISTANCE_INCHES) return
+        // 1. Multi-tag count, ambiguity, and range quality gating
+        if (visionEstimate.tagCount < MIN_REQUIRED_TAG_COUNT) return
+        if (visionEstimate.ambiguity > MAX_ALLOWED_AMBIGUITY_METERS) return
+        if (visionEstimate.avgDistInches <= 0.0 || visionEstimate.avgDistInches > MAX_TRUSTED_DISTANCE_INCHES) return
 
         val odoPose = follower.pose()
         val visX = visionEstimate.pose.x()
         val visY = visionEstimate.pose.y()
+        if (visX !in 4.0..140.0 || visY !in 4.0..140.0) return
 
-        // 2. Plausibility Gate: Ignore wild reflections or misidentified tags
+        // 2. Plausibility Gate: Ignore wild reflections or uncalibrated camera-offset mismatches
         val driftDist = hypot(visX - odoPose.x(), visY - odoPose.y())
-        if (driftDist > MAX_PLAUSIBLE_DRIFT_INCHES) return
+        if (driftDist < MIN_DRIFT_DEADBAND_INCHES || driftDist > MAX_PLAUSIBLE_DRIFT_INCHES) return
 
-        // 3. Dynamic weight calculation: trust vision more when closer and when seeing more tags
+        // 3. Dynamic weight calculation: trust vision more when closer and seeing more tags
         val distanceFactor = (1.0 - (visionEstimate.avgDistInches / MAX_TRUSTED_DISTANCE_INCHES)).coerceIn(0.2, 1.0)
-        val tagFactor = if (visionEstimate.tagCount >= 2) 1.0 else 0.4
-        val weight = (BASE_FUSION_WEIGHT * distanceFactor * tagFactor).coerceIn(0.01, 0.20)
+        val tagFactor = if (visionEstimate.tagCount >= 3) 1.0 else 0.75
+        val weight = (BASE_FUSION_WEIGHT * distanceFactor * tagFactor).coerceIn(0.01, 0.18)
 
-        // 4. Exponential moving blend on (X, Y) plane
+        // 4. Exponential moving blend on (X, Y) plane (keep Pinpoint gyro heading 100% intact)
         val fusedX = odoPose.x() * (1.0 - weight) + visX * weight
         val fusedY = odoPose.y() * (1.0 - weight) + visY * weight
-        val currentHeading = odoPose.heading() // Keep gyro heading 100% intact
+        val currentHeading = odoPose.heading()
 
         // 5. Update Pedro Pathing's active pose
         val fusedPose = Pose(fusedX, fusedY, currentHeading)

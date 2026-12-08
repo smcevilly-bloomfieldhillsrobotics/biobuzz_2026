@@ -95,10 +95,11 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
             Double.MAX_VALUE
         }
 
-        // Convert raw Limelight center-origin (0,0) to Pedro Pathing (0..144)
-        val rawPedroX = rawXIn + FIELD_CENTER_OFFSET_INCHES
-        val rawPedroY = rawYIn + FIELD_CENTER_OFFSET_INCHES
-        val rawPedroPose = Pose(rawPedroX, rawPedroY, normalizeRad(rawYawRad))
+        // Convert raw Limelight .fmap center-origin (+X_fmap = South/Audience = -Y_pedro, +Y_fmap = East/Blue = +X_pedro)
+        // into this project's Pedro Pathing field frame (X: 0=Red/Left..144=Blue/Right, Y: 0=Audience..144=Far)
+        val rawPedroX = FIELD_CENTER_OFFSET_INCHES + rawYIn
+        val rawPedroY = FIELD_CENTER_OFFSET_INCHES - rawXIn
+        val rawPedroPose = Pose(rawPedroX, rawPedroY, normalizeRad(rawYawRad - PI / 2.0))
 
         // Solve ground constraint for Hive tilt φ
         val h = HIVE_PIVOT_HEIGHT_INCHES
@@ -162,10 +163,10 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
         val r20 = -sin(rawPitchRad)
         val correctedYawRad = atan2(r10, cosPhi * r00 - sinPhi * r20)
 
-        // Convert corrected coordinates to Pedro Pathing coordinates (0..144)
-        val correctedPedroX = correctedXIn + FIELD_CENTER_OFFSET_INCHES
-        val correctedPedroY = correctedYIn + FIELD_CENTER_OFFSET_INCHES
-        val correctedPedroHeading = normalizeRad(correctedYawRad)
+        // Convert tilt-corrected .fmap coordinates (+X_fmap = -Y_pedro, +Y_fmap = +X_pedro) to Pedro Pathing (0..144)
+        val correctedPedroX = FIELD_CENTER_OFFSET_INCHES + correctedYIn
+        val correctedPedroY = FIELD_CENTER_OFFSET_INCHES - correctedXIn
+        val correctedPedroHeading = normalizeRad(correctedYawRad - PI / 2.0)
         val correctedPose = Pose(correctedPedroX, correctedPedroY, correctedPedroHeading)
 
         val hiveAngleRad = -phi
