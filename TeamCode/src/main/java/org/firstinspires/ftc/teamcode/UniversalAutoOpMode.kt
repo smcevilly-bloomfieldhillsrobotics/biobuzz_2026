@@ -495,7 +495,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
                 aimingSubsystem.refresh()
                 val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
                 return if (tag != null && tag.isValid) {
-                    tag.txDegrees - DriverControls.STATIC_AIM_OFFSET_DEGREES
+                    val aimOffset = DriverControls.computeAimOffsetDegrees(tag.horizontalDistanceInches.takeIf { it > 0.0 })
+                    tag.txDegrees - aimOffset
                 } else {
                     null
                 }

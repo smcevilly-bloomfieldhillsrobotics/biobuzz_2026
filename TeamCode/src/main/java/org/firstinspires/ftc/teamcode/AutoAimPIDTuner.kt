@@ -140,10 +140,11 @@ class AutoAimPIDTuner : LinearOpMode() {
             val isLiveTagValid = aprilTag?.isValid == true
 
             val autoAimActive = forceAutoAim || controls.isAutoAimRequested
+            val horizDist = aprilTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
             val powers = controls.getDrivePowersWithAutoAim(
                 targetTxDegrees = targetTx,
                 isTagValid = isLiveTagValid,
-                targetDistanceInches = aprilTag?.distanceInches,
+                targetDistanceInches = horizDist,
                 odomHeadingDeg = if (odometry.isInitialized) odometry.heading else null,
                 odomHeadingVelDegPerSec = if (odometry.isInitialized) odometry.headingVelocityDegPerSec else null,
                 visionTimestampMs = aprilTag?.frameTimestampMs,
@@ -168,7 +169,7 @@ class AutoAimPIDTuner : LinearOpMode() {
             // Send telemetry packet to FTC Dashboard graphing
             val packet = TelemetryPacket()
             val error = controls.lastAimErrorDegrees
-                ?: if (isLiveTagValid && (targetTx != null)) targetTx - DriverControls.STATIC_AIM_OFFSET_DEGREES else 0.0
+                ?: if (isLiveTagValid && (targetTx != null)) targetTx - controls.getAimOffsetDegrees(horizDist) else 0.0
             packet.put("Target Offset (°)", if (isLiveTagValid) targetTx ?: 0.0 else 0.0)
             packet.put("Aim Error (°)", if (isTagValid) error else 0.0)
             packet.put("Tag Count", (aprilTag?.tagCount ?: 0).toDouble())

@@ -7,6 +7,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.sign
+import kotlin.math.tan
 
 /**
  * DriverControls centralizes all input mapping for Driver 1 (Drivetrain)
@@ -20,8 +21,11 @@ import kotlin.math.sign
 class DriverControls(private val driver1: NextGamepad, private val driver2: NextGamepad) {
 
     companion object {
-        // Static aim offset: -5.0 degrees
+        // Reference aim offset at AIM_REFERENCE_DISTANCE_INCHES (56.0"): -5.0° (~-4.90" lateral barrel parallax)
         @JvmField var STATIC_AIM_OFFSET_DEGREES = -5.0
+        @JvmField var AIM_REFERENCE_DISTANCE_INCHES = 56.0
+        @JvmField var AIM_ANGULAR_BIAS_DEGREES = 0.0
+        @JvmField var USE_DISTANCE_PARALLAX_AIM_OFFSET = true
 
         // Auto Aim PIDF Parameters (Tunable via FTC Dashboard or AutoAimPIDTuner OpMode)
         @JvmField var KP = 0.011
@@ -35,6 +39,26 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         @JvmStatic
         fun isLeftTriggerAutoAimPulled(driver1LeftTrigger: Float, driver2LeftTrigger: Float): Boolean =
             driver1LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD || driver2LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD
+
+        /**
+         * Computes the distance-compensated lateral barrel parallax aim offset (degrees).
+         * Matches [STATIC_AIM_OFFSET_DEGREES] (-5.0°) at [AIM_REFERENCE_DISTANCE_INCHES] (56.0")
+         * while scaling smoothly via `atan2(lateralOffsetIn, distanceInches)` across 24"–100".
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun computeAimOffsetDegrees(distanceInches: Double? = null): Double {
+            if (!USE_DISTANCE_PARALLAX_AIM_OFFSET ||
+                distanceInches == null ||
+                !distanceInches.isFinite() ||
+                distanceInches <= 0.0
+            ) {
+                return STATIC_AIM_OFFSET_DEGREES + AIM_ANGULAR_BIAS_DEGREES
+            }
+            val lateralOffsetInches = AIM_REFERENCE_DISTANCE_INCHES * tan(Math.toRadians(STATIC_AIM_OFFSET_DEGREES))
+            val clampedDist = distanceInches.coerceAtLeast(18.0)
+            return Math.toDegrees(atan2(lateralOffsetInches, clampedDist)) + AIM_ANGULAR_BIAS_DEGREES
+        }
     }
 
     /** Helper for stick deadbands and exponential sensitivity scaling curves. */
@@ -79,10 +103,10 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     /**
      * Target angle offset relative to center:
-     * Static -5.0° offset.
+     * Distance-aware barrel parallax anchored at [STATIC_AIM_OFFSET_DEGREES] @ 56.0".
      */
     fun getAimOffsetDegrees(distanceInches: Double? = null): Double {
-        return STATIC_AIM_OFFSET_DEGREES
+        return computeAimOffsetDegrees(distanceInches)
     }
 
     /**

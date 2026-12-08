@@ -512,4 +512,17 @@ class AprilTagAimOptimizerTest {
         assertEquals(0.0, fit.maxResidualTicks, 0.01)
         assertEquals(1.0, fit.rSquared, 1e-6)
     }
+
+    @Test
+    fun distanceParallaxAimOffsetMaintainsConstantLateralBarrelAlignment() {
+        val expectedLateralIn = 56.0 * kotlin.math.tan(Math.toRadians(DriverControls.STATIC_AIM_OFFSET_DEGREES))
+        assertEquals(-5.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-4)
+        assertEquals(-5.0, DriverControls.computeAimOffsetDegrees(null), 1e-4)
+
+        for (distIn in listOf(28.0, 42.0, 56.0, 76.0, 96.0)) {
+            val offsetDeg = DriverControls.computeAimOffsetDegrees(distIn)
+            val recoveredLateralIn = distIn * kotlin.math.tan(Math.toRadians(offsetDeg))
+            assertEquals("Constant barrel lateral offset @ $distIn\"", expectedLateralIn, recoveredLateralIn, 0.02)
+        }
+    }
 }
