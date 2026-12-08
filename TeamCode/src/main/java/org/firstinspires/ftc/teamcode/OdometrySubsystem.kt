@@ -42,11 +42,9 @@ import org.firstinspires.ftc.teamcode.nextftc.NextSubsystem
 class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
 
     companion object {
-        // Pod offsets for goBILDA Pinpoint Odometry Computer:
-        // X Pod (Forward pod): 8.0 inches left from center = +203.2 mm
-        // Y Pod (Strafe pod): 1.5 inches Backward from center = -38.1 mm
-        const val X_POD_OFFSET_MM = 203.2
-        const val Y_POD_OFFSET_MM = -38.1
+        // Delegate directly to PedroConstants so PinpointLocalizer, RobotHardware, and OdometrySubsystem never diverge
+        val X_POD_OFFSET_MM: Double get() = PedroConstants.X_POD_OFFSET_MM
+        val Y_POD_OFFSET_MM: Double get() = PedroConstants.Y_POD_OFFSET_MM
     }
 
     var posX = 0.0

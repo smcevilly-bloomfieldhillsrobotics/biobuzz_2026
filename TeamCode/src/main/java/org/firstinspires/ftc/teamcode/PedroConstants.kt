@@ -36,15 +36,13 @@ object PedroConstants {
     @JvmField var USE_CUSTOM_TICKS_PER_INCH = true
     @JvmField var CUSTOM_TICKS_PER_INCH = 505.317
 
-    // Pinpoint Odometry Pod Offsets (Measured from physical robot layout)
-    // Robot is 17.5" wide by 17.0" long (Front is +8.5", Rear is -8.5", Half-Width is 8.75").
-    // Pods are 10.0" from front bumper = 1.5" rear of chassis center (-1.5" longitudinal).
-    // X Pod Offset = lateral distance perpendicular to forward direction (+left / -right) = +8.75 inches (+222.25 mm, flush with Left Mecanum)
-    // Y Pod Offset = longitudinal distance perpendicular to strafe direction (+front / -rear) = -1.5 inches (-38.1 mm, 10" from front, flush with Right Mecanum)
-    @JvmField var X_POD_OFFSET_INCHES = 8.75
-    @JvmField var Y_POD_OFFSET_INCHES = -1.5
-    @JvmField var X_POD_OFFSET_MM = 203.2 // +222.25 mm (8.75" left, flush with left perimeter/Mecanum)
-    @JvmField var Y_POD_OFFSET_MM = -44.45  // -38.1 mm (1.5" rear of center, 10" from front, flush with right perimeter/Mecanum)
+    // Pinpoint Odometry Pod Offsets (Single canonical source of truth in inches & mm):
+    // X Pod (Forward pod): +8.00" (+203.20 mm) left of chassis centerline
+    // Y Pod (Strafe pod):  -1.75" (-44.45 mm) rear of chassis centerline
+    @JvmField var X_POD_OFFSET_INCHES = 8.0
+    @JvmField var Y_POD_OFFSET_INCHES = -1.75
+    @JvmField var X_POD_OFFSET_MM = 203.2
+    @JvmField var Y_POD_OFFSET_MM = -44.45
 
     // Pinpoint Computer physical mounting position on chassis:
     @JvmField var PINPOINT_MOUNT_X_INCHES = 0.5  // 0.5" left of center line
