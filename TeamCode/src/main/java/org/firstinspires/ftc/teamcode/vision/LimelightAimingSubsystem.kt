@@ -95,6 +95,79 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
     fun getCachedVisionEstimate(): MT1VisionLocalizer.VisionEstimate? =
         visionLocalizer.update(readLatestResult())
 
+    /**
+     * Returns `(frameTimestampMs, totalLatencySec)` for the current loop's cached [LLResult],
+     * or `null` if no fresh non-stale result is available.
+     */
+    fun getCachedFrameTiming(): Pair<Double, Double>? {
+        val result = readLatestResult() ?: return null
+        if (!result.isValid) return null
+        if (result.controlHubTimeStamp > 0L && result.staleness > MT1VisionLocalizer.MAX_STALENESS_MS) {
+            return null
+        }
+        val ts = if (result.timestamp > 0.0) {
+            result.timestamp
+        } else if (result.controlHubTimeStamp > 0L) {
+            result.controlHubTimeStamp.toDouble()
+        } else {
+            Double.NaN
+        }
+        val stalenessMs = if (result.controlHubTimeStamp > 0L) result.staleness.coerceAtLeast(0L) else 0L
+        val latencySec = ((result.captureLatency + result.targetingLatency + stalenessMs) / 1000.0)
+            .coerceIn(0.0, 0.15)
+        return Pair(ts, latencySec)
+    }
+
+    /**
+     * Solves global robot `(X, Y)` in Pedro Pathing coordinates across ALL 16 Center Hive tags
+     * (`30..45`, including opponent and `TIPPED_DOWN` faces, down to 1 visible tag) using the
+     * robot's Pinpoint IMU field heading at frame capture time [headingAtCaptureDeg].
+     */
+    fun solveImuAssistedFieldPositionXY(headingAtCaptureDeg: Double): AprilTagAimOptimizer.ImuAssistedPoseEstimate? {
+        val result = readLatestResult() ?: return null
+        if (!result.isValid) return null
+        if (result.controlHubTimeStamp > 0L && result.staleness > MT1VisionLocalizer.MAX_STALENESS_MS) {
+            return null
+        }
+        val fiducials = result.fiducialResults
+        if (fiducials.isNullOrEmpty()) return null
+
+        val timing = getCachedFrameTiming()
+        val samples = fiducials.mapNotNull { fr ->
+            if (fr.fiducialId !in 30..45) return@mapNotNull null
+            val pose = fr.targetPoseCameraSpace
+            AprilTagAimOptimizer.RawFiducialSample(
+                id = fr.fiducialId,
+                tx2dDegrees = preferred2dTxDegrees(fr),
+                ty2dDegrees = preferred2dTyDegrees(fr),
+                targetArea = fr.targetArea,
+                camXInches = pose?.let { it.position.x * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camYInches = pose?.let { it.position.y * AprilTagAimOptimizer.METERS_TO_INCHES },
+                camZInches = pose?.let { it.position.z * AprilTagAimOptimizer.METERS_TO_INCHES },
+                rollDegrees = pose?.orientation?.getRoll(AngleUnit.DEGREES) ?: 0.0,
+                pitchDegrees = pose?.orientation?.getPitch(AngleUnit.DEGREES) ?: 0.0,
+                yawDegrees = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
+            )
+        }
+        if (samples.isEmpty()) return null
+
+        val mt1Est = visionLocalizer.update(result)
+        val reliableTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
+            mt1Est.hiveAngleDeg
+        } else null
+
+        return AprilTagAimOptimizer.solveImuAssistedPositionXY(
+            samples = samples,
+            headingAtCaptureDeg = headingAtCaptureDeg,
+            mount = currentCameraMount(),
+            tippedUpHeightInches = TIPPED_UP_TAG_HEIGHT_INCHES,
+            tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
+            mt1HiveAngleDeg = reliableTilt,
+            frameTimestampMs = timing?.first ?: Double.NaN,
+            totalLatencySec = timing?.second ?: 0.0
+        )
+    }
+
     var latestDistanceInches: Double? = null
         private set
 

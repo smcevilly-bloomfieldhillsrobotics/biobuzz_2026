@@ -72,6 +72,9 @@ class PoseFusionHelper(
         @JvmField var MIN_REQUIRED_TAG_COUNT = 2
         @JvmField var MAX_ALLOWED_AMBIGUITY_METERS = 0.15
         @JvmField var MAX_ANGULAR_SPEED_DEG_PER_SEC = 20.0
+
+        /** Enable guarded Pinpoint-IMU + 16-tag cell-center fallback when < 2 tags are visible */
+        @JvmField var ENABLE_SINGLE_TAG_IMU_FALLBACK = true
     }
 
     var lastVisionCorrectedX = 0.0
@@ -81,44 +84,86 @@ class PoseFusionHelper(
     var totalCorrectionsCount = 0
         private set
 
+    private var lastProcessedFrameTimestampMs: Double = Double.NaN
+
     /**
-     * Smoothly blends high-confidence multi-tag MegaTag1 (X, Y) into Pedro Pathing while
-     * preserving 100% of Pinpoint IMU heading authority.
+     * Smoothly blends high-confidence MegaTag1 (or guarded IMU-assisted 16-tag cell-center) `(X, Y)`
+     * into Pedro Pathing while stationary in Autonomous, deduplicating camera frames so a single
+     * 30–60 FPS frame is never applied multiple times and preserving 100% Pinpoint IMU heading authority.
      */
     @JvmOverloads
     fun update(angularVelDegPerSec: Double = 0.0) {
         if (!FUSION_ENABLED) return
         if (abs(angularVelDegPerSec) > MAX_ANGULAR_SPEED_DEG_PER_SEC) return
 
-        val visionEstimate = aimingSubsystem.getCachedVisionEstimate() ?: return
-        if (!visionEstimate.isValid) return
-
-        // 1. Multi-tag count, ambiguity, and range quality gating
-        if (visionEstimate.tagCount < MIN_REQUIRED_TAG_COUNT) return
-        if (visionEstimate.ambiguity > MAX_ALLOWED_AMBIGUITY_METERS) return
-        if (visionEstimate.avgDistInches <= 0.0 || visionEstimate.avgDistInches > MAX_TRUSTED_DISTANCE_INCHES) return
-
         val odoPose = follower.pose()
-        val visX = visionEstimate.pose.x()
-        val visY = visionEstimate.pose.y()
+        val currentHeadingRad = odoPose.heading()
+        val currentHeadingDeg = Math.toDegrees(currentHeadingRad)
+
+        val visionEstimate = aimingSubsystem.getCachedVisionEstimate()
+        val mt1Usable = visionEstimate != null &&
+            visionEstimate.isValid &&
+            visionEstimate.tagCount >= MIN_REQUIRED_TAG_COUNT &&
+            visionEstimate.ambiguity <= MAX_ALLOWED_AMBIGUITY_METERS &&
+            visionEstimate.avgDistInches > 0.0 &&
+            visionEstimate.avgDistInches <= MAX_TRUSTED_DISTANCE_INCHES
+
+        val visX: Double
+        val visY: Double
+        val visDist: Double
+        val visTags: Int
+        val frameTs: Double
+        val weightScale: Double
+
+        if (mt1Usable) {
+            visX = visionEstimate.pose.x()
+            visY = visionEstimate.pose.y()
+            visDist = visionEstimate.avgDistInches
+            visTags = visionEstimate.tagCount
+            frameTs = visionEstimate.frameTimestampMs
+            weightScale = 1.0
+        } else if (ENABLE_SINGLE_TAG_IMU_FALLBACK) {
+            val imuEst = aimingSubsystem.solveImuAssistedFieldPositionXY(currentHeadingDeg) ?: return
+            visX = imuEst.xInches
+            visY = imuEst.yInches
+            visDist = imuEst.horizontalDistanceInches
+            visTags = imuEst.tagCount
+            frameTs = imuEst.frameTimestampMs
+            weightScale = 0.50
+        } else {
+            return
+        }
+
+        // 1. Frame deduplication: never fuse the exact same Limelight camera frame multiple times!
+        if (!frameTs.isNaN() && !lastProcessedFrameTimestampMs.isNaN() && frameTs == lastProcessedFrameTimestampMs) {
+            return
+        }
+        if (!frameTs.isNaN()) {
+            lastProcessedFrameTimestampMs = frameTs
+        }
+
         if (visX !in 4.0..140.0 || visY !in 4.0..140.0) return
 
-        // 2. Plausibility Gate: Ignore wild reflections or uncalibrated camera-offset mismatches
+        // 2. Strict Autonomous Plausibility Gate (<= 12"): never risk large jumps near obstacles in Auto
         val driftDist = hypot(visX - odoPose.x(), visY - odoPose.y())
         if (driftDist < MIN_DRIFT_DEADBAND_INCHES || driftDist > MAX_PLAUSIBLE_DRIFT_INCHES) return
 
         // 3. Dynamic weight calculation: trust vision more when closer and seeing more tags
-        val distanceFactor = (1.0 - (visionEstimate.avgDistInches / MAX_TRUSTED_DISTANCE_INCHES)).coerceIn(0.2, 1.0)
-        val tagFactor = if (visionEstimate.tagCount >= 3) 1.0 else 0.75
-        val weight = (BASE_FUSION_WEIGHT * distanceFactor * tagFactor).coerceIn(0.01, 0.18)
+        val maxDist = MAX_TRUSTED_DISTANCE_INCHES.coerceAtLeast(24.0)
+        val distanceFactor = (1.0 - (visDist / maxDist)).coerceIn(0.2, 1.0)
+        val tagFactor = when {
+            visTags >= 3 -> 1.0
+            visTags == 2 -> 0.75
+            else -> 0.55
+        }
+        val weight = (BASE_FUSION_WEIGHT * weightScale * distanceFactor * tagFactor).coerceIn(0.01, 0.18)
 
         // 4. Exponential moving blend on (X, Y) plane (keep Pinpoint gyro heading 100% intact)
         val fusedX = odoPose.x() * (1.0 - weight) + visX * weight
         val fusedY = odoPose.y() * (1.0 - weight) + visY * weight
-        val currentHeading = odoPose.heading()
 
         // 5. Update Pedro Pathing's active pose
-        val fusedPose = Pose(fusedX, fusedY, currentHeading)
+        val fusedPose = Pose(fusedX, fusedY, currentHeadingRad)
         follower.setPose(fusedPose)
 
         lastVisionCorrectedX = fusedX

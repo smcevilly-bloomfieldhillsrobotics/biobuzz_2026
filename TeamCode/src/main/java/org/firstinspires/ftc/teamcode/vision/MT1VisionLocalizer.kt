@@ -41,6 +41,9 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
         /** Tolerance between position-derived tilt and orientation-derived tilt (degrees) */
         @JvmField var PITCH_CHECK_TOL_DEG = 12.0
 
+        /** Reject stale cached frames older than 150ms on live Control Hub hardware */
+        @JvmField var MAX_STALENESS_MS = 150L
+
         /** FTC field is 144" x 144". Center is (72, 72). Limelight fmap has (0,0) at field center. */
         const val FIELD_CENTER_OFFSET_INCHES = 72.0
     }
@@ -60,7 +63,9 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
         val tagCount: Int,                // Number of AprilTags seen
         val avgDistInches: Double,        // Average tag distance
         val ambiguity: Double,            // Planar position standard deviation / ambiguity (meters)
-        val isValid: Boolean
+        val isValid: Boolean,
+        val frameTimestampMs: Double = Double.NaN,
+        val totalLatencySec: Double = 0.0
     )
 
     private var latestEstimate: VisionEstimate? = null
@@ -76,6 +81,22 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
             latestEstimate = null
             return null
         }
+
+        if (result.controlHubTimeStamp > 0L && result.staleness > MAX_STALENESS_MS) {
+            latestEstimate = null
+            return null
+        }
+
+        val frameTimestampMs = if (result.timestamp > 0.0) {
+            result.timestamp
+        } else if (result.controlHubTimeStamp > 0L) {
+            result.controlHubTimeStamp.toDouble()
+        } else {
+            Double.NaN
+        }
+        val stalenessMs = if (result.controlHubTimeStamp > 0L) result.staleness.coerceAtLeast(0L) else 0L
+        val totalLatencySec = ((result.captureLatency + result.targetingLatency + stalenessMs) / 1000.0)
+            .coerceIn(0.0, 0.15)
 
         val botpose = result.botpose ?: run {
             latestEstimate = null
@@ -125,7 +146,9 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
                 tagCount = tagCount,
                 avgDistInches = avgDistInches,
                 ambiguity = ambiguity,
-                isValid = false
+                isValid = false,
+                frameTimestampMs = frameTimestampMs,
+                totalLatencySec = totalLatencySec
             )
             latestEstimate = estimate
             return estimate
@@ -142,7 +165,9 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
                 tagCount = tagCount,
                 avgDistInches = avgDistInches,
                 ambiguity = ambiguity,
-                isValid = false
+                isValid = false,
+                frameTimestampMs = frameTimestampMs,
+                totalLatencySec = totalLatencySec
             )
             latestEstimate = estimate
             return estimate
@@ -188,7 +213,9 @@ class MT1VisionLocalizer(private val limelight: Limelight3A?) {
             tagCount = tagCount,
             avgDistInches = avgDistInches,
             ambiguity = ambiguity,
-            isValid = true
+            isValid = true,
+            frameTimestampMs = frameTimestampMs,
+            totalLatencySec = totalLatencySec
         )
 
         latestEstimate = estimate

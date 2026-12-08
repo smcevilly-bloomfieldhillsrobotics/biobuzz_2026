@@ -144,6 +144,22 @@ class OdometrySubsystem(private val robot: RobotHardware) : NextSubsystem() {
         }
     }
 
+    /**
+     * Softly updates only Pinpoint's `(X, Y)` field coordinates during live vision fusion without
+     * ever touching or disturbing the Pinpoint IMU heading.
+     */
+    fun setPositionXY(xInches: Double, yInches: Double) {
+        val pinpoint = robot.pinpoint ?: return
+        try {
+            pinpoint.setPosX(xInches, DistanceUnit.INCH)
+            pinpoint.setPosY(yInches, DistanceUnit.INCH)
+            posX = xInches
+            posY = yInches
+        } catch (_: Exception) {
+            // Protect against transient I2C bus stalls
+        }
+    }
+
     fun resetPosition(x: Double = 0.0, y: Double = 0.0, headingDeg: Double = 0.0) {
         val pinpoint = robot.pinpoint ?: return
 

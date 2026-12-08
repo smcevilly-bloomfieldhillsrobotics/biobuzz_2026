@@ -262,7 +262,10 @@ class BioBuzzCalibrationTeleop : NextOpMode() {
             visionTimestampMs = diagnosticTag?.frameTimestampMs,
             visionLatencySec = diagnosticTag?.totalLatencySec ?: 0.0,
             odomVelXInPerSec = if (odometry.isInitialized) odometry.velXInchesPerSec else 0.0,
-            odomVelYInPerSec = if (odometry.isInitialized) odometry.velYInchesPerSec else 0.0
+            odomVelYInPerSec = if (odometry.isInitialized) odometry.velYInchesPerSec else 0.0,
+            odomXIn = if (odometry.isInitialized) odometry.posX else null,
+            odomYIn = if (odometry.isInitialized) odometry.posY else null,
+            visionTagCount = diagnosticTag?.tagCount ?: 1
         )
         pedroMecanum.drive(powers, true)
 

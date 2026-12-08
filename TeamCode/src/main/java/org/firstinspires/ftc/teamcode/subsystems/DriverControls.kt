@@ -12,8 +12,11 @@ import com.pedropathing.drivetrain.DrivePowers
 import org.firstinspires.ftc.teamcode.nextftc.NextGamepad
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sign
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -41,11 +44,114 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         @JvmField var MAX_TURN_POWER = 1.0
         @JvmField var USE_GYRO_FUSED_AIM = true
         @JvmField var USE_STRAFE_LEAD_COMPENSATION = true
+        @JvmField var ENABLE_BLIND_HEADING_PRETURN = true
+
+        // Real-time Cascaded Velocity-Feedforward Auto-Aim Parameters (zero steady-state strafe lag)
+        @JvmField var USE_RATE_FF_CONTROLLER = true
+        @JvmField var AIM_KP_VEL = 5.5                // Desired closing angular rate (deg/s) per deg of error
+        @JvmField var AIM_KV_TURN = 0.0052            // Turn power per (deg/s) (~(1.0 - KF) / 180 deg/s)
+        @JvmField var AIM_KD_RATE = 0.0030            // Inner angular-rate feedback gain (power per deg/s rate error)
+        @JvmField var AIM_MAX_SLEW_DEG_PER_SEC = 180.0
+        @JvmField var AIM_MAX_DECEL_DEG_PER_SEC2 = 420.0
+        @JvmField var AIM_KS_RAMP_DEG = 1.5           // Smooth static-friction ramp width (eliminates zero-crossing chatter)
+        @JvmField var AIM_KS_MOVING_SCALE = 0.25      // Attenuates static friction feedforward while chassis is already rolling
+        @JvmField var AIM_MOVING_SPEED_IN_PER_SEC = 6.0
+
+        // Rotation-Priority Mecanum Mixing & Battery Voltage Compensation
+        @JvmField var ENABLE_TURN_PRIORITY_MIXING = true
+        @JvmField var TURN_PRIORITY_MAX_RESERVE = 0.75
+        @JvmField var ENABLE_VOLTAGE_COMPENSATION = true
+        @JvmField var NOMINAL_BATTERY_VOLTAGE = 12.5
+
         const val AUTO_AIM_TRIGGER_THRESHOLD = 0.1f
 
         @JvmStatic
         fun isLeftTriggerAutoAimPulled(driver1LeftTrigger: Float, driver2LeftTrigger: Float): Boolean =
             driver1LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD || driver2LeftTrigger > AUTO_AIM_TRIGGER_THRESHOLD
+
+        /**
+         * Computes battery-voltage-compensated turn motor power using a continuous cascaded
+         * angular-velocity feedforward + inner rate loop (no deadband shutoff):
+         * - Eliminates 15°–25° steady-state strafe lag by feeding `targetBearingVelDegPerSec`
+         *   directly through [AIM_KV_TURN].
+         * - Uses a kinematic braking ceiling `sqrt(2 * AIM_MAX_DECEL_DEG_PER_SEC2 * |err|)` so
+         *   large 90°–180° blind pre-turns whip quickly and settle into the tag FOV without overshoot.
+         * - Smoothly ramps static friction [KF] and attenuates it while translating (rolling wheels
+         *   already overcome static breakaway friction).
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun computeRateFeedforwardTurnPower(
+            liveErrorDeg: Double,
+            targetBearingVelDegPerSec: Double,
+            measuredHeadingVelDegPerSec: Double,
+            translationalSpeedInPerSec: Double = 0.0,
+            batteryVoltage: Double? = null
+        ): Double {
+            val absErr = abs(liveErrorDeg)
+            val linearClosingRate = absErr * AIM_KP_VEL
+            val brakingCeiling = if (AIM_MAX_DECEL_DEG_PER_SEC2 > 1.0) {
+                sqrt(2.0 * AIM_MAX_DECEL_DEG_PER_SEC2 * absErr)
+            } else {
+                AIM_MAX_SLEW_DEG_PER_SEC
+            }
+            val closingMag = min(linearClosingRate, min(brakingCeiling, AIM_MAX_SLEW_DEG_PER_SEC))
+            // Positive liveErrorDeg = target is to the RIGHT -> command CW (negative angular velocity)
+            val desiredClosingRate = -sign(liveErrorDeg) * closingMag
+            val desiredOmegaDegPerSec = (targetBearingVelDegPerSec + desiredClosingRate)
+                .coerceIn(-AIM_MAX_SLEW_DEG_PER_SEC, AIM_MAX_SLEW_DEG_PER_SEC)
+
+            val ffVel = desiredOmegaDegPerSec * AIM_KV_TURN
+            val rateFeedback = (desiredOmegaDegPerSec - measuredHeadingVelDegPerSec) * AIM_KD_RATE
+
+            // Attenuate static breakaway friction smoothly as chassis begins rolling
+            val speedFrac = if (AIM_MOVING_SPEED_IN_PER_SEC > 0.1) {
+                (translationalSpeedInPerSec / AIM_MOVING_SPEED_IN_PER_SEC).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            val effectiveKs = KF * (1.0 - speedFrac * (1.0 - AIM_KS_MOVING_SCALE.coerceIn(0.0, 1.0)))
+            val ksRateBand = (AIM_KP_VEL * AIM_KS_RAMP_DEG).coerceAtLeast(1.0)
+            val ksRamp = (desiredOmegaDegPerSec / ksRateBand).coerceIn(-1.0, 1.0)
+            val ksTerm = ksRamp * effectiveKs
+
+            val voltScale = if (ENABLE_VOLTAGE_COMPENSATION &&
+                batteryVoltage != null &&
+                batteryVoltage.isFinite() &&
+                batteryVoltage in 8.0..15.5
+            ) {
+                (NOMINAL_BATTERY_VOLTAGE / batteryVoltage).coerceIn(0.85, 1.25)
+            } else {
+                1.0
+            }
+
+            return ((ffVel + rateFeedback + ksTerm) * voltScale).coerceIn(-MAX_TURN_POWER, MAX_TURN_POWER)
+        }
+
+        /**
+         * Rotation-priority mecanum desaturation: because `max(|FL|, |FR|, |BL|, |BR|) == |fwd| + |str| + |turn|`,
+         * reserving headroom for [turn] (up to [TURN_PRIORITY_MAX_RESERVE]) and scaling `(fwd, str)`
+         * proportionally ensures full-stick diagonal drives never crush auto-aim turn authority.
+         */
+        @JvmStatic
+        fun applyTurnPriorityMixing(fwd: Double, str: Double, turn: Double): DrivePowers {
+            if (!ENABLE_TURN_PRIORITY_MIXING) {
+                return DrivePowers(fwd, str, turn)
+            }
+            val transSum = abs(fwd) + abs(str)
+            val absTurn = abs(turn)
+            if (transSum <= 1e-6 || transSum + absTurn <= 1.0) {
+                return DrivePowers(fwd, str, turn)
+            }
+            val reservedTurn = min(absTurn, TURN_PRIORITY_MAX_RESERVE.coerceIn(0.0, 1.0))
+            val transBudget = (1.0 - reservedTurn).coerceAtLeast(0.0)
+            return if (transSum > transBudget) {
+                val scale = transBudget / transSum
+                DrivePowers(fwd * scale, str * scale, turn)
+            } else {
+                DrivePowers(fwd, str, turn)
+            }
+        }
 
         /**
          * Computes the distance-compensated lateral barrel parallax aim offset (degrees).
@@ -122,11 +228,11 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     val aimOffsetDegrees: Double
         get() = getAimOffsetDegrees(null)
 
-    /** True if the robot is aimed within tolerance of the target angle. */
+    /** True ONLY when aimed within tolerance AND confirmed by a live vision tag (safe for green LED). */
     var isAimedAtTarget = false
         private set
 
-    /** Latest live signed aiming error in degrees (gyro-fused when Pinpoint is available). */
+    /** Latest live signed aiming error in degrees (gyro-fused or blind-pose backed when Pinpoint is available). */
     var lastAimErrorDegrees: Double? = null
         private set
 
@@ -134,14 +240,46 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     var isUsingGyroFusion = false
         private set
 
+    /** Active tracking source on the latest loop (`VISION_LIVE`, `FIELD_POSE_BLIND`, `LOCAL_ODOM_ANCHOR`, etc.). */
+    var latestAimSource: AprilTagAimOptimizer.AimSource = AprilTagAimOptimizer.AimSource.NONE
+        private set
+
+    /** True when the latest aim solution is backed by a fresh vision frame (not blind pre-turn). */
+    var isAimVisionConfirmed: Boolean = false
+        private set
+
+    /** Estimated horizontal target distance (in) from vision or 2D Pinpoint anchor/field pose. */
+    var latestEstimatedDistanceInches: Double? = null
+        private set
+
+    /** Clears tracked heading & pose history (call after snapping/resetting Pinpoint coordinates). */
+    fun resetAimTracker() {
+        gyroAimTracker.reset()
+        lastErrorTx = 0.0
+        lastTimeSec = 0.0
+        lastVisionTimestampMs = Double.NaN
+        lastVisionDerivative = 0.0
+        isAimedAtTarget = false
+        lastAimErrorDegrees = null
+        latestAimSource = AprilTagAimOptimizer.AimSource.NONE
+        isAimVisionConfirmed = false
+        latestEstimatedDistanceInches = null
+    }
+
     /**
-     * Returns drive powers with automated AprilTag centering on rotation axis.
-     * Maintains full translation (forward/strafe) via Left Stick while turning.
+     * Returns drive powers with automated AprilTag centering + seamless 360° blind heading pre-turn
+     * on the rotation axis, preserving full translation (forward/strafe) via Left Stick while turning.
      *
      * When [odomHeadingDeg] and [odomHeadingVelDegPerSec] are supplied from the goBILDA Pinpoint
-     * IMU (and [USE_GYRO_FUSED_AIM] is enabled), fresh Limelight frames anchor a latency-compensated
-     * target heading while the Pinpoint IMU bridges between camera frames and supplies smooth
-     * angular velocity for [KD] (zero stale-frame D-term spikes).
+     * IMU (and [USE_GYRO_FUSED_AIM] is enabled):
+     * - Fresh Limelight frames anchor a latency-interpolated, complementary-filtered target heading
+     *   and 2D Pinpoint target point.
+     * - When no AprilTag is visible, seamlessly falls back to global field target ([fieldTargetXIn],
+     *   [fieldTargetYIn]), local 2D Pinpoint target anchor, or [fallbackHeadingDeg] so the robot
+     *   immediately starts turning along the shortest arc into the AprilTag FOV.
+     * - Uses a continuous cascaded angular-velocity feedforward controller ([USE_RATE_FF_CONTROLLER])
+     *   plus rotation-priority mecanum mixing ([ENABLE_TURN_PRIORITY_MIXING]) so heading stays locked
+     *   in real time while driving with zero deadband ratcheting and zero strafe lag.
      */
     fun getDrivePowersWithAutoAim(
         targetTxDegrees: Double?,
@@ -154,7 +292,14 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         visionLatencySec: Double = 0.0,
         forceAutoAim: Boolean = false,
         odomVelXInPerSec: Double = 0.0,
-        odomVelYInPerSec: Double = 0.0
+        odomVelYInPerSec: Double = 0.0,
+        odomXIn: Double? = null,
+        odomYIn: Double? = null,
+        visionTagCount: Int = 1,
+        fieldTargetXIn: Double? = null,
+        fieldTargetYIn: Double? = null,
+        fallbackHeadingDeg: Double? = null,
+        batteryVoltage: Double? = null
     ): DrivePowers {
         val forward = -driver1.gamepad.left_stick_y.toDouble() * speedScale
         val strafe = -driver1.gamepad.left_stick_x.toDouble() * speedScale
@@ -183,78 +328,99 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
                 odomVelXInPerSec = odomVelXInPerSec,
                 odomVelYInPerSec = odomVelYInPerSec,
                 targetDistanceInches = targetDistanceInches,
-                enableStrafeLead = USE_STRAFE_LEAD_COMPENSATION
+                enableStrafeLead = USE_STRAFE_LEAD_COMPENSATION,
+                odomXIn = odomXIn,
+                odomYIn = odomYIn,
+                visionTagCount = visionTagCount,
+                fieldTargetXIn = if (ENABLE_BLIND_HEADING_PRETURN) fieldTargetXIn else null,
+                fieldTargetYIn = if (ENABLE_BLIND_HEADING_PRETURN) fieldTargetYIn else null,
+                fallbackHeadingDeg = if (ENABLE_BLIND_HEADING_PRETURN) fallbackHeadingDeg else null,
+                aimOffsetForDistance = { dist -> getAimOffsetDegrees(dist) }
             )
         } else {
             gyroAimTracker.reset()
             if (isTagValid && targetTxDegrees != null) targetTxDegrees - aimOffset else null
         }
 
+        val visionConfirmed = if (useGyro) gyroAimTracker.isVisionConfirmed else isTagValid
+        latestAimSource = if (useGyro) {
+            gyroAimTracker.latestAimSource
+        } else if (isTagValid && targetTxDegrees != null) {
+            AprilTagAimOptimizer.AimSource.VISION_LIVE
+        } else {
+            AprilTagAimOptimizer.AimSource.NONE
+        }
+        isAimVisionConfirmed = visionConfirmed
+        latestEstimatedDistanceInches = if (useGyro) gyroAimTracker.latestEstimatedDistanceInches else targetDistanceInches
         lastAimErrorDegrees = liveError
 
-        val autoAimActive = forceAutoAim || isAutoAimRequested
-        val rot = if (autoAimActive && liveError != null && abs(manualRot) < 0.05) {
+        // 1. Update visual/shoot-ready aim-lock hysteresis flag (STRICTLY vision-confirmed, DECOUPLED from motor output!)
+        if (visionConfirmed && liveError != null) {
             val absError = abs(liveError)
-
-            // 1. Hysteresis Deadband logic
             if (isAimedAtTarget) {
-                // We are currently locked on. Only break lock if error gets too large.
-                if (absError > 1.5) {
-                    isAimedAtTarget = false
-                }
+                if (absError > 1.5) isAimedAtTarget = false
             } else {
-                // We are currently tracking. Require a tighter tolerance to achieve lock.
-                if (absError <= 0.75) {
-                    isAimedAtTarget = true
-                }
-            }
-
-            val derivative = if (useGyro) {
-                // Relative angular error rate: d(odomHeading - targetHeading)/dt = odomHeadingVel - targetBearingVel
-                odomHeadingVelDegPerSec - gyroAimTracker.latestTargetBearingVelDegPerSec
-            } else {
-                val currentTimeSec = nowMs / 1000.0
-                val isNewVisionFrame = visionTimestampMs == null ||
-                    lastVisionTimestampMs.isNaN() ||
-                    visionTimestampMs != lastVisionTimestampMs
-                if (isNewVisionFrame) {
-                    val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.010, 0.15) else 0.02
-                    lastVisionDerivative = if (lastTimeSec > 0.0) (liveError - lastErrorTx) / dt else 0.0
-                    lastErrorTx = liveError
-                    lastTimeSec = currentTimeSec
-                    if (visionTimestampMs != null) {
-                        lastVisionTimestampMs = visionTimestampMs
-                    }
-                } else {
-                    // Repeated identical Limelight frame: smoothly decay D instead of 0/spike chatter
-                    lastVisionDerivative *= 0.7
-                }
-                lastVisionDerivative
-            }
-
-            if (!isAimedAtTarget) {
-                val pTerm = -liveError * KP
-                val dTerm = -derivative * KD
-
-                // Feedforward term to overcome static friction in direction of movement
-                val fTerm = if (absError > 0.05) -sign(liveError) * KF else 0.0
-
-                // Total PDF power
-                val rawPower = pTerm + dTerm + fTerm
-                rawPower.coerceIn(-MAX_TURN_POWER, MAX_TURN_POWER)
-            } else {
-                0.0
+                if (absError <= 0.75) isAimedAtTarget = true
             }
         } else {
-            // Even when not auto-aiming, report whether robot is inside target lock window
-            isAimedAtTarget = liveError != null && abs(liveError) <= 1.0
+            isAimedAtTarget = false
+        }
+
+        val autoAimActive = forceAutoAim || isAutoAimRequested
+        val isAutoControllingTurn = autoAimActive && liveError != null && abs(manualRot) < 0.05
+
+        val rot = if (isAutoControllingTurn) {
+            val err = liveError
+            if (useGyro && USE_RATE_FF_CONTROLLER) {
+                // Continuous cascaded angular-velocity feedforward + inner rate loop (zero deadband shutoff!)
+                computeRateFeedforwardTurnPower(
+                    liveErrorDeg = err,
+                    targetBearingVelDegPerSec = gyroAimTracker.latestTargetBearingVelDegPerSec,
+                    measuredHeadingVelDegPerSec = odomHeadingVelDegPerSec,
+                    translationalSpeedInPerSec = hypot(odomVelXInPerSec, odomVelYInPerSec),
+                    batteryVoltage = batteryVoltage
+                )
+            } else {
+                // Legacy / vision-only fallback PDF controller
+                val derivative = if (useGyro) {
+                    odomHeadingVelDegPerSec - gyroAimTracker.latestTargetBearingVelDegPerSec
+                } else {
+                    val currentTimeSec = nowMs / 1000.0
+                    val isNewVisionFrame = visionTimestampMs == null ||
+                        lastVisionTimestampMs.isNaN() ||
+                        visionTimestampMs != lastVisionTimestampMs
+                    if (isNewVisionFrame) {
+                        val dt = if (lastTimeSec > 0.0) (currentTimeSec - lastTimeSec).coerceIn(0.010, 0.15) else 0.02
+                        lastVisionDerivative = if (lastTimeSec > 0.0) (err - lastErrorTx) / dt else 0.0
+                        lastErrorTx = err
+                        lastTimeSec = currentTimeSec
+                        if (visionTimestampMs != null) {
+                            lastVisionTimestampMs = visionTimestampMs
+                        }
+                    } else {
+                        lastVisionDerivative *= 0.7
+                    }
+                    lastVisionDerivative
+                }
+
+                val pTerm = -err * KP
+                val dTerm = -derivative * KD
+                val ksRamp = (-err / AIM_KS_RAMP_DEG.coerceAtLeast(0.25)).coerceIn(-1.0, 1.0)
+                val fTerm = ksRamp * KF
+                (pTerm + dTerm + fTerm).coerceIn(-MAX_TURN_POWER, MAX_TURN_POWER)
+            }
+        } else {
             lastTimeSec = 0.0
             lastVisionTimestampMs = Double.NaN
             lastVisionDerivative = 0.0
             manualRot
         }
 
-        return DrivePowers(fwd, str, rot)
+        return if (isAutoControllingTurn) {
+            applyTurnPriorityMixing(fwd, str, rot)
+        } else {
+            DrivePowers(fwd, str, rot)
+        }
     }
 
     // --- Driver 2 Controls (Continuous Mechanism Polling) ---

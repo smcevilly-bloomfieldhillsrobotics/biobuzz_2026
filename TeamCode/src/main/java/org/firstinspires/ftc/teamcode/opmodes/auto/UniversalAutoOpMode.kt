@@ -653,6 +653,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
         }
         val pose = follower.pose()
+        FieldPoseHandoff.record(pose.x(), pose.y(), Math.toDegrees(pose.heading()), config.alliance)
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
         val nectarVel = robot.launcherMotor?.velocity ?: 0.0
@@ -706,6 +707,15 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
     }
 
     override fun onStop() {
+        if (::follower.isInitialized) {
+            val finalPose = follower.pose()
+            FieldPoseHandoff.record(
+                finalPose.x(),
+                finalPose.y(),
+                Math.toDegrees(finalPose.heading()),
+                config.alliance
+            )
+        }
         flightLogger?.log(RobotFlightLogger.LogRow(phaseOrStep = currentActivity.name, event = "OPMODE_STOP"))
         flightLogger?.close()
         flightLogger = null

@@ -49,6 +49,8 @@ class TelemetrySubsystem(telemetry: Telemetry) {
     companion object {
         @JvmField var LIMELIGHT_IP = "http://limelight.local:5800"
         @JvmField var PANELS_PROXY_URL = "http://192.168.43.1:5801"
+        /** Minimum interval between Driver Station & Dashboard telemetry refreshes (40ms = 25Hz). */
+        @JvmField var TELEMETRY_INTERVAL_MS = 40L
     }
 
     fun publishBioBuzzTeleopData(
@@ -102,6 +104,11 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             packet.put("AprilTag Offset (°)", aprilTag.txDegrees)
         }
 
+        packet.put("Launcher P", IntakeLauncherSubsystem.LAUNCHER_P)
+        packet.put("Launcher I", IntakeLauncherSubsystem.LAUNCHER_I)
+        packet.put("Launcher D", IntakeLauncherSubsystem.LAUNCHER_D)
+        packet.put("Launcher F", IntakeLauncherSubsystem.LAUNCHER_F)
+
         odometry.writeOverlayToPacket(packet)
         FtcDashboard.getInstance().sendTelemetryPacket(packet)
 
@@ -119,10 +126,6 @@ class TelemetrySubsystem(telemetry: Telemetry) {
             IntakeLauncherSubsystem.LAUNCHER_D,
             IntakeLauncherSubsystem.LAUNCHER_F
         )
-        packet.put("Launcher P", IntakeLauncherSubsystem.LAUNCHER_P)
-        packet.put("Launcher I", IntakeLauncherSubsystem.LAUNCHER_I)
-        packet.put("Launcher D", IntakeLauncherSubsystem.LAUNCHER_D)
-        packet.put("Launcher F", IntakeLauncherSubsystem.LAUNCHER_F)
         telemetry.addData("Right Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", rightServoPos, IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION, IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION)
         telemetry.addData("Left Servo Pos", "%.2f (Rest: %.2f, Launch: %.2f)", leftServoPos, IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION, IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION)
         val scooperHwConnected = intakeLauncher.robot.scooperServo != null

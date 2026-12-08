@@ -120,6 +120,125 @@ object AprilTagAimOptimizer {
         val horizontalDistanceInches: Double
     )
 
+    data class ImuAssistedPoseEstimate(
+        val xInches: Double,
+        val yInches: Double,
+        val faceGroup: Int,
+        val tagCount: Int,
+        val horizontalDistanceInches: Double,
+        val hiveState: HiveCellState,
+        val frameTimestampMs: Double = Double.NaN,
+        val totalLatencySec: Double = 0.0
+    )
+
+    /**
+     * Exact Pedro Pathing `(X, Y)` floor coordinates of any of the 4 Center Hive 4-tag cell centers
+     * (`faceGroup` `0`=Red Far `30..33`, `1`=Red Aud `34..37`, `2`=Blue Aud `38..41`, `3`=Blue Far `42..45`)
+     * in either physical bistable stop ([HiveCellState.TIPPED_UP] or [HiveCellState.TIPPED_DOWN]).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun getHiveFaceCenterPedroXY(
+        faceGroup: Int,
+        hiveState: HiveCellState,
+        tipMagnitudeDeg: Double = 27.0
+    ): Pair<Double, Double>? {
+        if (faceGroup !in 0..3) return null
+        val isAudienceFace = (faceGroup == 1 || faceGroup == 2)
+        val isBlueFace = (faceGroup == 2 || faceGroup == 3)
+        val x0 = if (isAudienceFace) +HIVE_FMAP_FACE_X_INCHES else -HIVE_FMAP_FACE_X_INCHES
+        val y0 = if (isBlueFace) +HIVE_FMAP_FACE_Y_INCHES else -HIVE_FMAP_FACE_Y_INCHES
+        val zOffsetFromPivot = HIVE_STATE_SPLIT_HEIGHT_INCHES - HIVE_PIVOT_HEIGHT_INCHES
+
+        // Audience UP / Far DOWN tilts at +theta; Audience DOWN / Far UP tilts at -theta
+        val signedThetaDeg = when {
+            isAudienceFace && hiveState == HiveCellState.TIPPED_UP -> +abs(tipMagnitudeDeg)
+            isAudienceFace && hiveState == HiveCellState.TIPPED_DOWN -> -abs(tipMagnitudeDeg)
+            !isAudienceFace && hiveState == HiveCellState.TIPPED_UP -> -abs(tipMagnitudeDeg)
+            else -> +abs(tipMagnitudeDeg)
+        }
+        val thetaRad = Math.toRadians(signedThetaDeg)
+        val fmapFaceX = x0 * cos(thetaRad) + zOffsetFromPivot * sin(thetaRad)
+        val pedroX = 72.0 + y0
+        val pedroY = 72.0 - fmapFaceX
+        return Pair(pedroX, pedroY)
+    }
+
+    /**
+     * Solves global robot `(X, Y)` in Pedro Pathing coordinates from **1 to 4 visible Hive tags**
+     * across ALL 16 Center Hive fiducials (`30..45`, including opponent and `TIPPED_DOWN` faces)
+     * by combining Pinpoint's drift-free IMU heading at capture time with smooth 2D `tx` cell-center
+     * projection and pitch-invariant 3D slant distance (zero single-tag PnP flip ambiguity!).
+     *
+     * Safety guards:
+     * - Rejects tags inside the mid-swing transition height band (`38.5"..45.5"`) unless confirmed by multi-tag MT1 tilt.
+     * - Rejects grazing single-tag sightings (`|yaw| > 52°`, `|tx| > 26°`, or `dist > 85"`).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun solveImuAssistedPositionXY(
+        samples: List<RawFiducialSample>,
+        headingAtCaptureDeg: Double,
+        mount: CameraMount = CameraMount(),
+        tippedUpHeightInches: Double = DEFAULT_TIPPED_UP_HEIGHT_INCHES,
+        tippedDownHeightInches: Double = DEFAULT_TIPPED_DOWN_HEIGHT_INCHES,
+        mt1HiveAngleDeg: Double? = null,
+        frameTimestampMs: Double = Double.NaN,
+        totalLatencySec: Double = 0.0
+    ): ImuAssistedPoseEstimate? {
+        if (samples.isEmpty() || !headingAtCaptureDeg.isFinite()) return null
+        val fused = fuseCluster(
+            samples = samples,
+            filterRange = 30..45,
+            ignoreUpsideDown = true,
+            mount = mount,
+            useCellCenterProjection = true,
+            use2dTxForLateral = true,
+            usePitchInvariantDistance = true,
+            tippedUpHeightInches = tippedUpHeightInches,
+            tippedDownHeightInches = tippedDownHeightInches,
+            mt1HiveAngleDeg = mt1HiveAngleDeg,
+            requireElevated = false
+        ) ?: return null
+
+        val faceGroup = faceGroupFor(fused.primaryId)
+        if (faceGroup !in 0..3) return null
+        if (fused.horizontalDistanceInches !in 16.0..100.0) return null
+
+        // Guard 1: Reject mid-swing seesaw motion between bistable stops unless multi-tag MT1 tilt is known
+        val rawH = fused.avgTagHeightInches
+        val hasMt1Tilt = mt1HiveAngleDeg != null && mt1HiveAngleDeg.isFinite() && abs(mt1HiveAngleDeg) >= 8.0
+        if (!hasMt1Tilt && (rawH.isNaN() || rawH in 38.5..45.5)) {
+            return null
+        }
+
+        // Guard 2: Stricter geometry envelope when relying on a single tag
+        if (fused.tagCount == 1) {
+            if (fused.horizontalDistanceInches > 85.0) return null
+            if (abs(fused.txDegrees) > 26.0) return null
+            if (abs(fused.yawDegrees) > 52.0) return null
+        }
+
+        val tipMag = if (hasMt1Tilt) abs(mt1HiveAngleDeg).coerceIn(15.0, 35.0) else 27.0
+        val (cellX, cellY) = getHiveFaceCenterPedroXY(faceGroup, fused.hiveState, tipMag) ?: return null
+
+        val bearingFieldRad = Math.toRadians(wrapDegrees(headingAtCaptureDeg - fused.txDegrees))
+        val robotX = cellX - fused.horizontalDistanceInches * cos(bearingFieldRad)
+        val robotY = cellY - fused.horizontalDistanceInches * sin(bearingFieldRad)
+        if (robotX !in 4.0..140.0 || robotY !in 4.0..140.0) return null
+
+        return ImuAssistedPoseEstimate(
+            xInches = robotX,
+            yInches = robotY,
+            faceGroup = faceGroup,
+            tagCount = fused.tagCount,
+            horizontalDistanceInches = fused.horizontalDistanceInches,
+            hiveState = fused.hiveState,
+            frameTimestampMs = frameTimestampMs,
+            totalLatencySec = totalLatencySec
+        )
+    }
+
     /**
      * Lateral shift (+right, inches) from tag [id] to the geometric center of its 4-tag Hive cell.
      * Invariant to Hive tilt because all 4 tags on a face lie parallel to the Hive's pivot axis.
@@ -477,35 +596,188 @@ object AprilTagAimOptimizer {
     }
 
     /**
+     * Active tracking tier used by [GyroFusedAimTracker] on the latest control loop tick.
+     */
+    enum class AimSource {
+        NONE,
+        VISION_LIVE,
+        FIELD_POSE_BLIND,
+        LOCAL_ODOM_ANCHOR,
+        HEADING_FALLBACK
+    }
+
+    /**
+     * Immutable historical Pinpoint pose snapshot used for exact latency interpolation.
+     */
+    data class PoseHistorySample(
+        val timestampMs: Long,
+        val xInches: Double,
+        val yInches: Double,
+        val headingDeg: Double
+    )
+
+    /**
+     * Zero-allocation circular ring buffer storing recent Pinpoint `(t, x, y, heading)` samples
+     * (~250ms history at 100Hz+) so camera capture latency can be compensated by exact pose
+     * interpolation instead of linear velocity extrapolation (eliminating `0.5 * α * t²` overshoot
+     * during rapid angular acceleration and deceleration).
+     */
+    class PoseHistoryBuffer(
+        private val maxAgeMs: Long = 300L,
+        capacity: Int = 40
+    ) {
+        private val cap = capacity.coerceAtLeast(4)
+        private val times = LongArray(cap)
+        private val xs = DoubleArray(cap)
+        private val ys = DoubleArray(cap)
+        private val headings = DoubleArray(cap)
+        private var head = 0 // index of next write
+        private var count = 0
+
+        fun reset() {
+            head = 0
+            count = 0
+        }
+
+        fun record(timestampMs: Long, xInches: Double, yInches: Double, headingDeg: Double) {
+            if (count > 0) {
+                val lastIdx = (head - 1 + cap) % cap
+                if (timestampMs < times[lastIdx]) {
+                    // Clock jumped backwards (e.g. test reset): restart buffer cleanly
+                    reset()
+                } else if (timestampMs == times[lastIdx]) {
+                    xs[lastIdx] = xInches
+                    ys[lastIdx] = yInches
+                    headings[lastIdx] = headingDeg
+                    return
+                }
+            }
+            times[head] = timestampMs
+            xs[head] = xInches
+            ys[head] = yInches
+            headings[head] = headingDeg
+            head = (head + 1) % cap
+            if (count < cap) count++
+        }
+
+        /**
+         * Interpolates the robot pose at [targetTimeMs] if bracketed by recorded history within
+         * [maxAgeMs] of the latest sample; returns `null` if insufficient history is available.
+         */
+        fun sampleAt(targetTimeMs: Long): PoseHistorySample? {
+            if (count < 2) return null
+            val newestIdx = (head - 1 + cap) % cap
+            val oldestIdx = (head - count + cap) % cap
+            val newestTime = times[newestIdx]
+            val oldestTime = times[oldestIdx]
+            if (newestTime - targetTimeMs > maxAgeMs) return null
+            if (targetTimeMs < oldestTime || targetTimeMs > newestTime) return null
+
+            // Walk backward from newest (latency is typically only 2–6 samples back)
+            var prevIdx = newestIdx
+            for (step in 1 until count) {
+                val curIdx = (newestIdx - step + cap) % cap
+                val t0 = times[curIdx]
+                val t1 = times[prevIdx]
+                if (targetTimeMs in t0..t1) {
+                    val span = (t1 - t0).toDouble()
+                    val alpha = if (span > 0.0) ((targetTimeMs - t0) / span).coerceIn(0.0, 1.0) else 0.0
+                    val interpX = xs[curIdx] + alpha * (xs[prevIdx] - xs[curIdx])
+                    val interpY = ys[curIdx] + alpha * (ys[prevIdx] - ys[curIdx])
+                    val deltaH = wrapDegrees(headings[prevIdx] - headings[curIdx])
+                    val interpH = wrapDegrees(headings[curIdx] + alpha * deltaH)
+                    return PoseHistorySample(targetTimeMs, interpX, interpY, interpH)
+                }
+                prevIdx = curIdx
+            }
+            return null
+        }
+    }
+
+    /**
+     * Computes exact analytical bearing rate (deg/sec, CCW positive) from robot `(odomX, odomY)`
+     * moving at `(odomVelX, odomVelY)` toward a stationary 2D point `(targetX, targetY)`.
+     */
+    @JvmStatic
+    fun computePointBearingRateDegPerSec(
+        odomXIn: Double,
+        odomYIn: Double,
+        targetXIn: Double,
+        targetYIn: Double,
+        odomVelXInPerSec: Double,
+        odomVelYInPerSec: Double
+    ): Double {
+        val dx = targetXIn - odomXIn
+        val dy = targetYIn - odomYIn
+        val rSq = (dx * dx + dy * dy).coerceAtLeast(18.0 * 18.0)
+        // d/dt [atan2(targetY - y, targetX - x)] = (dy * vx - dx * vy) / (dx^2 + dy^2)
+        val omegaRadPerSec = (dy * odomVelXInPerSec - dx * odomVelYInPerSec) / rSq
+        return Math.toDegrees(omegaRadPerSec)
+    }
+
+    /**
      * Bridges Limelight's 25–60 FPS AprilTag updates with the goBILDA Pinpoint IMU heading and
-     * translational velocity so TeleOp auto-aim tracks continuously at full control-loop rate with
-     * latency compensation, shoot-on-the-move strafe lead, and smooth gyro velocity damping.
+     * 2D odometry pose/velocity so TeleOp & Auto aiming tracks seamlessly at full control-loop rate:
+     * 1. Exact pose-history interpolation across camera capture latency (zero `0.5 * α * t²` overshoot).
+     * 2. Tag-count & spin-rate weighted complementary vision filter (eliminates single-tag frame twitch).
+     * 3. 3-tier blind-aim continuity when no AprilTag is visible:
+     *    - [AimSource.FIELD_POSE_BLIND]: exact 2D bearing to the alliance Hive cell from global field pose,
+     *    - [AimSource.LOCAL_ODOM_ANCHOR]: persistent 2D target point anchored in Pinpoint's local frame,
+     *    - [AimSource.HEADING_FALLBACK]: coarse heading pre-turn when neither pose nor prior anchor exists.
      */
     class GyroFusedAimTracker(
         private val holdWindowMs: Long = 220L,
-        private val maxLatencyCompSec: Double = 0.080
+        private val maxLatencyCompSec: Double = 0.080,
+        private val localAnchorHoldMs: Long = 6_000L
     ) {
         private var targetHeadingDeg: Double? = null
         private var lastVisionTimestampMs: Double = Double.NaN
         private var lastUpdateClockMs: Long = 0L
         private var lastLoopClockMs: Long = 0L
 
+        // Persistent 2D target anchor in Pinpoint odometry coordinates (survives multi-second dropouts)
+        private var localAnchorTargetXIn: Double? = null
+        private var localAnchorTargetYIn: Double? = null
+        private var lastLocalAnchorClockMs: Long = 0L
+
+        private val poseHistory = PoseHistoryBuffer()
+
         var latestTargetBearingVelDegPerSec: Double = 0.0
             private set
+
+        var latestAimSource: AimSource = AimSource.NONE
+            private set
+
+        var latestEstimatedDistanceInches: Double? = null
+            private set
+
+        var latestTargetHeadingDeg: Double? = null
+            private set
+
+        /** True ONLY while actively backed by a fresh vision confirmation within [holdWindowMs]. */
+        val isVisionConfirmed: Boolean
+            get() = latestAimSource == AimSource.VISION_LIVE
 
         fun reset() {
             targetHeadingDeg = null
             lastVisionTimestampMs = Double.NaN
             lastUpdateClockMs = 0L
             lastLoopClockMs = 0L
+            localAnchorTargetXIn = null
+            localAnchorTargetYIn = null
+            lastLocalAnchorClockMs = 0L
+            poseHistory.reset()
             latestTargetBearingVelDegPerSec = 0.0
+            latestAimSource = AimSource.NONE
+            latestEstimatedDistanceInches = null
+            latestTargetHeadingDeg = null
         }
 
         /**
-         * Updates the tracked target heading whenever a fresh Limelight frame arrives (and advances
-         * target bearing continuously from lateral strafe velocity between camera frames), returning
-         * the live signed aiming error in degrees (positive = target is to the RIGHT of desired aim,
-         * matching Limelight `tx - aimOffset`), or `null` if no valid target is within [holdWindowMs].
+         * Updates the tracked target heading whenever a fresh Limelight frame arrives (and bridges
+         * seamlessly between frames and through blind/no-tag segments using Pinpoint pose/heading),
+         * returning the live signed aiming error in degrees (positive = target is to the RIGHT of
+         * desired aim, matching Limelight `tx - aimOffset`), or `null` if no target source is active.
          */
         fun update(
             nowMs: Long,
@@ -519,7 +791,15 @@ object AprilTagAimOptimizer {
             odomVelXInPerSec: Double = 0.0,
             odomVelYInPerSec: Double = 0.0,
             targetDistanceInches: Double? = null,
-            enableStrafeLead: Boolean = true
+            enableStrafeLead: Boolean = true,
+            odomXIn: Double? = null,
+            odomYIn: Double? = null,
+            visionTagCount: Int = 1,
+            fieldTargetXIn: Double? = null,
+            fieldTargetYIn: Double? = null,
+            fallbackHeadingDeg: Double? = null,
+            enableVisionComplementaryFilter: Boolean = true,
+            aimOffsetForDistance: ((Double) -> Double)? = null
         ): Double? {
             val dtSec = if (lastLoopClockMs > 0L && nowMs > lastLoopClockMs) {
                 ((nowMs - lastLoopClockMs) / 1000.0).coerceIn(0.0, 0.080)
@@ -528,7 +808,17 @@ object AprilTagAimOptimizer {
             }
             lastLoopClockMs = nowMs
 
+            val hasOdomXY = odomXIn != null && odomYIn != null && odomXIn.isFinite() && odomYIn.isFinite()
+            poseHistory.record(
+                timestampMs = nowMs,
+                xInches = if (hasOdomXY) odomXIn else 0.0,
+                yInches = if (hasOdomXY) odomYIn else 0.0,
+                headingDeg = odomHeadingDeg
+            )
+
+            val wasVisionLive = targetHeadingDeg != null && (nowMs - lastUpdateClockMs) in 0L..holdWindowMs
             var anchoredThisStep = false
+
             if (visionValid && visionTxDeg != null) {
                 val isNewFrame = visionTimestampMs == null ||
                     lastVisionTimestampMs.isNaN() ||
@@ -536,8 +826,12 @@ object AprilTagAimOptimizer {
 
                 if (isNewFrame) {
                     val clampedLatency = visionLatencySec.coerceIn(0.0, maxLatencyCompSec)
-                    // Estimate robot heading at the exact moment the camera frame was captured
-                    val headingAtCapture = odomHeadingDeg - odomHeadingVelDegPerSec * clampedLatency
+                    val captureTimeMs = nowMs - (clampedLatency * 1000.0).toLong()
+                    val histPose = if (clampedLatency > 0.0) poseHistory.sampleAt(captureTimeMs) else null
+
+                    // Exact historical pose lookup when buffered; fall back to linear velocity back-projection
+                    val headingAtCapture = histPose?.headingDeg
+                        ?: (odomHeadingDeg - odomHeadingVelDegPerSec * clampedLatency)
                     val visionErrorDeg = visionTxDeg - aimOffsetDeg
                     val rawTargetHeading = wrapDegrees(headingAtCapture - visionErrorDeg)
                     val bearingRate = if (enableStrafeLead) {
@@ -549,7 +843,53 @@ object AprilTagAimOptimizer {
                         )
                     } else 0.0
                     // Advance bearing across camera capture + targeting latency for moving shots
-                    targetHeadingDeg = wrapDegrees(rawTargetHeading + bearingRate * clampedLatency)
+                    val measuredTargetNow = wrapDegrees(rawTargetHeading + bearingRate * clampedLatency)
+
+                    val prevTarget = targetHeadingDeg
+                    targetHeadingDeg = if (enableVisionComplementaryFilter && wasVisionLive && prevTarget != null) {
+                        // Advance previous tracked heading across dtSec before blending so filter has zero lag
+                        val predictedPrev = if (enableStrafeLead && dtSec > 0.0) {
+                            wrapDegrees(prevTarget + bearingRate * dtSec)
+                        } else {
+                            prevTarget
+                        }
+                        val innovation = wrapDegrees(measuredTargetNow - predictedPrev)
+                        val alpha = if (abs(innovation) > 4.5) {
+                            1.0
+                        } else {
+                            var baseAlpha = if (visionTagCount >= 2) 0.65 else 0.42
+                            if (abs(odomHeadingVelDegPerSec) > 90.0) {
+                                baseAlpha *= 0.60
+                            }
+                            baseAlpha
+                        }
+                        wrapDegrees(predictedPrev + alpha * innovation)
+                    } else {
+                        measuredTargetNow
+                    }
+
+                    // Anchor 2D cell-center target in Pinpoint's frame for multi-second blind continuity
+                    if (hasOdomXY && targetDistanceInches != null && targetDistanceInches.isFinite() && targetDistanceInches > 10.0) {
+                        val xAtCap = histPose?.xInches ?: (odomXIn - odomVelXInPerSec * clampedLatency)
+                        val yAtCap = histPose?.yInches ?: (odomYIn - odomVelYInPerSec * clampedLatency)
+                        val cellBearingAtCapRad = Math.toRadians(wrapDegrees(headingAtCapture - visionTxDeg))
+                        val measTargetX = xAtCap + targetDistanceInches * cos(cellBearingAtCapRad)
+                        val measTargetY = yAtCap + targetDistanceInches * sin(cellBearingAtCapRad)
+
+                        val prevAx = localAnchorTargetXIn
+                        val prevAy = localAnchorTargetYIn
+                        val anchorFresh = prevAx != null && prevAy != null && (nowMs - lastLocalAnchorClockMs) in 0L..localAnchorHoldMs
+                        if (anchorFresh && hypot(measTargetX - prevAx, measTargetY - prevAy) <= 12.0) {
+                            val anchorAlpha = if (visionTagCount >= 2) 0.40 else 0.25
+                            localAnchorTargetXIn = prevAx + anchorAlpha * (measTargetX - prevAx)
+                            localAnchorTargetYIn = prevAy + anchorAlpha * (measTargetY - prevAy)
+                        } else {
+                            localAnchorTargetXIn = measTargetX
+                            localAnchorTargetYIn = measTargetY
+                        }
+                        lastLocalAnchorClockMs = nowMs
+                    }
+
                     latestTargetBearingVelDegPerSec = bearingRate
                     if (visionTimestampMs != null) {
                         lastVisionTimestampMs = visionTimestampMs
@@ -559,31 +899,88 @@ object AprilTagAimOptimizer {
                 }
             }
 
-            val currentTarget = targetHeadingDeg ?: run {
-                latestTargetBearingVelDegPerSec = 0.0
-                return null
-            }
-            if ((nowMs - lastUpdateClockMs) !in 0L..holdWindowMs) {
+            // Tier 0: Live vision (or short gyro-bridged hold <= holdWindowMs)
+            val currentTarget = targetHeadingDeg
+            if (currentTarget != null && (nowMs - lastUpdateClockMs) in 0L..holdWindowMs) {
+                val propagatedTarget = if (!anchoredThisStep && enableStrafeLead) {
+                    val bearingRate = computeTargetBearingRateDegPerSec(
+                        targetHeadingDeg = currentTarget,
+                        odomVelXInPerSec = odomVelXInPerSec,
+                        odomVelYInPerSec = odomVelYInPerSec,
+                        targetDistanceInches = targetDistanceInches
+                    )
+                    latestTargetBearingVelDegPerSec = bearingRate
+                    wrapDegrees(currentTarget + bearingRate * dtSec).also { targetHeadingDeg = it }
+                } else {
+                    if (!enableStrafeLead) latestTargetBearingVelDegPerSec = 0.0
+                    currentTarget
+                }
+                latestAimSource = AimSource.VISION_LIVE
+                latestTargetHeadingDeg = propagatedTarget
+                latestEstimatedDistanceInches = targetDistanceInches
+                return wrapDegrees(odomHeadingDeg - propagatedTarget)
+            } else if (currentTarget != null) {
                 targetHeadingDeg = null
-                latestTargetBearingVelDegPerSec = 0.0
-                return null
             }
 
-            val propagatedTarget = if (!anchoredThisStep && enableStrafeLead) {
-                val bearingRate = computeTargetBearingRateDegPerSec(
-                    targetHeadingDeg = currentTarget,
-                    odomVelXInPerSec = odomVelXInPerSec,
-                    odomVelYInPerSec = odomVelYInPerSec,
-                    targetDistanceInches = targetDistanceInches
-                )
+            // Helper to compute exact 2D blind bearing + analytical angular velocity toward a 2D target point
+            fun track2dPoint(txIn: Double, tyIn: Double, source: AimSource): Double {
+                val dx = txIn - odomXIn!!
+                val dy = tyIn - odomYIn!!
+                val dist = hypot(dx, dy).coerceAtLeast(18.0)
+                val cellBearingDeg = Math.toDegrees(atan2(dy, dx))
+                val resolvedOffset = aimOffsetForDistance?.invoke(dist) ?: aimOffsetDeg
+                val desiredHeadingDeg = wrapDegrees(cellBearingDeg + resolvedOffset)
+                val bearingRate = if (enableStrafeLead) {
+                    computePointBearingRateDegPerSec(
+                        odomXIn = odomXIn,
+                        odomYIn = odomYIn,
+                        targetXIn = txIn,
+                        targetYIn = tyIn,
+                        odomVelXInPerSec = odomVelXInPerSec,
+                        odomVelYInPerSec = odomVelYInPerSec
+                    )
+                } else 0.0
+                latestAimSource = source
+                latestTargetHeadingDeg = desiredHeadingDeg
                 latestTargetBearingVelDegPerSec = bearingRate
-                wrapDegrees(currentTarget + bearingRate * dtSec).also { targetHeadingDeg = it }
-            } else {
-                if (!enableStrafeLead) latestTargetBearingVelDegPerSec = 0.0
-                currentTarget
+                latestEstimatedDistanceInches = dist
+                return wrapDegrees(odomHeadingDeg - desiredHeadingDeg)
             }
 
-            return wrapDegrees(odomHeadingDeg - propagatedTarget)
+            // Tier 1: Global field-pose blind aiming (works 360° from anywhere on the field!)
+            if (hasOdomXY &&
+                fieldTargetXIn != null && fieldTargetYIn != null &&
+                fieldTargetXIn.isFinite() && fieldTargetYIn.isFinite()
+            ) {
+                return track2dPoint(fieldTargetXIn, fieldTargetYIn, AimSource.FIELD_POSE_BLIND)
+            }
+
+            // Tier 2: Persistent local-frame 2D target anchor (survives multi-second dropouts without global pose)
+            val ax = localAnchorTargetXIn
+            val ay = localAnchorTargetYIn
+            if (hasOdomXY && ax != null && ay != null && (nowMs - lastLocalAnchorClockMs) in 0L..localAnchorHoldMs) {
+                return track2dPoint(ax, ay, AimSource.LOCAL_ODOM_ANCHOR)
+            } else if (ax != null) {
+                localAnchorTargetXIn = null
+                localAnchorTargetYIn = null
+            }
+
+            // Tier 3: Pure heading fallback (coarse pre-turn toward known heading when X/Y unavailable)
+            if (fallbackHeadingDeg != null && fallbackHeadingDeg.isFinite()) {
+                val wrappedFallback = wrapDegrees(fallbackHeadingDeg)
+                latestAimSource = AimSource.HEADING_FALLBACK
+                latestTargetHeadingDeg = wrappedFallback
+                latestTargetBearingVelDegPerSec = 0.0
+                latestEstimatedDistanceInches = null
+                return wrapDegrees(odomHeadingDeg - wrappedFallback)
+            }
+
+            latestAimSource = AimSource.NONE
+            latestTargetBearingVelDegPerSec = 0.0
+            latestTargetHeadingDeg = null
+            latestEstimatedDistanceInches = null
+            return null
         }
     }
 

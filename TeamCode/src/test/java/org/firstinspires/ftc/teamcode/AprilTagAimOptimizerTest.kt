@@ -737,4 +737,279 @@ class AprilTagAimOptimizerTest {
             }
         }
     }
+
+    @Test
+    fun poseHistoryBufferInterpolatesExactLatencyPoseAcrossWrapBoundary() {
+        val buf = AprilTagAimOptimizer.PoseHistoryBuffer(maxAgeMs = 250L, capacity = 16)
+        buf.record(1000L, 10.0, 20.0, 176.0)
+        buf.record(1020L, 12.0, 24.0, -176.0) // +8° CCW across ±180° boundary
+        buf.record(1040L, 14.0, 28.0, -168.0)
+
+        val mid = buf.sampleAt(1010L)
+        assertNotNull(mid)
+        assertEquals(11.0, mid!!.xInches, 1e-6)
+        assertEquals(22.0, mid.yInches, 1e-6)
+        assertEquals(180.0, abs(mid.headingDeg), 1e-6)
+
+        val mid2 = buf.sampleAt(1030L)
+        assertNotNull(mid2)
+        assertEquals(-172.0, mid2!!.headingDeg, 1e-6)
+
+        // Outside recorded range returns null for graceful fallback
+        assertNull(buf.sampleAt(990L))
+        assertNull(buf.sampleAt(1050L))
+    }
+
+    @Test
+    fun blindFieldPoseAndLocalAnchorTrackContinuouslyAndNeverFalselyConfirmVision() {
+        val tracker = AprilTagAimOptimizer.GyroFusedAimTracker(holdWindowMs = 200L, localAnchorHoldMs = 5_000L)
+
+        // 1. Tier 1 (FIELD_POSE_BLIND): Robot at Red (32.75, 24.0) facing 180° AWAY (-90° South)
+        //    with NO AprilTag visible -> immediately computes shortest-arc error to Red Audience Hive cell!
+        val (cellX, cellY) = AutoRoutePlanner.getAllianceCellCenterPedroXY(AllianceColor.RED, StartSide.AUDIENCE)
+        val blindErr = tracker.update(
+            nowMs = 1000L,
+            odomHeadingDeg = -90.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = -5.0,
+            odomVelXInPerSec = 40.0,
+            odomVelYInPerSec = 0.0,
+            odomXIn = 32.75,
+            odomYIn = 24.0,
+            fieldTargetXIn = cellX,
+            fieldTargetYIn = cellY,
+            aimOffsetForDistance = { dist -> DriverControls.computeAimOffsetDegrees(dist) }
+        )
+        assertNotNull("Blind field pose must immediately provide heading error", blindErr)
+        assertEquals(AprilTagAimOptimizer.AimSource.FIELD_POSE_BLIND, tracker.latestAimSource)
+        assertFalse("Blind pre-turn must NEVER report vision-confirmed green lock", tracker.isVisionConfirmed)
+        assertNotNull("Blind field pose must provide distance for flywheel pre-spin", tracker.latestEstimatedDistanceInches)
+        assertTrue("Strafing right must compute positive CCW bearing rate", tracker.latestTargetBearingVelDegPerSec > 10.0)
+        // Expected bearing from (32.75, 24.0) to ~(59.3, 61.9) is ~55°, minus ~5° barrel parallax = ~50°
+        // Error = wrap(-90° - 50°) = -140° (commands CCW turn along shortest arc!)
+        assertTrue("Error should steer CCW from -90° toward ~50° (got $blindErr)", blindErr!! < -120.0 && blindErr > -160.0)
+
+        // 2. Tier 2 (LOCAL_ODOM_ANCHOR): Standalone TeleOp without global field pose sees 1 tag at (0,0), heading=90°, dist=60"
+        //    Then loses vision for 1.5 seconds while strafing right to (20, 0) -> still tracks exact 2D anchor!
+        tracker.reset()
+        val liveErr = tracker.update(
+            nowMs = 2000L,
+            odomHeadingDeg = 90.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = 0.0,
+            visionValid = true,
+            aimOffsetDeg = 0.0,
+            visionTimestampMs = 100.0,
+            targetDistanceInches = 60.0,
+            odomXIn = 0.0,
+            odomYIn = 0.0
+        )
+        assertEquals(0.0, liveErr!!, 0.05)
+        assertTrue(tracker.isVisionConfirmed)
+
+        // 1.5s later (> 200ms vision hold, < 5000ms local anchor), robot moved to (20, 0) still facing 90°:
+        // Target anchored at (0, 60) -> new bearing = atan2(60, -20) = 108.43° -> err = 90 - 108.43 = -18.43°!
+        val localErr = tracker.update(
+            nowMs = 3500L,
+            odomHeadingDeg = 90.0,
+            odomHeadingVelDegPerSec = 0.0,
+            visionTxDeg = null,
+            visionValid = false,
+            aimOffsetDeg = 0.0,
+            odomXIn = 20.0,
+            odomYIn = 0.0
+        )
+        assertNotNull("Local 2D anchor must survive 1.5s vision dropout", localErr)
+        assertEquals(AprilTagAimOptimizer.AimSource.LOCAL_ODOM_ANCHOR, tracker.latestAimSource)
+        assertFalse("Expired vision anchor must not report vision-confirmed lock", tracker.isVisionConfirmed)
+        assertEquals(90.0 - Math.toDegrees(atan2(60.0, -20.0)), localErr!!, 0.25)
+    }
+
+    @Test
+    fun rateFeedforwardControllerEliminatesStrafeLagAndTurnPriorityPreservesTurnAuthority() {
+        // 1. Zero steady-state lag while strafing: at 0.0° error with +50 deg/s target bearing rate,
+        //    controller MUST output positive CCW feedforward turn power (instead of 0.0)!
+        val movingHoldTurn = DriverControls.computeRateFeedforwardTurnPower(
+            liveErrorDeg = 0.0,
+            targetBearingVelDegPerSec = 50.0,
+            measuredHeadingVelDegPerSec = 50.0,
+            translationalSpeedInPerSec = 40.0,
+            batteryVoltage = 12.5
+        )
+        assertTrue("Strafe velocity FF must maintain turn power at 0.0° error (got $movingHoldTurn)", movingHoldTurn > 0.25)
+
+        // 2. No 1.5° deadband shutoff: at 0.6° error (inside green lock window), controller still smoothly trims to 0°!
+        val fineTrimTurn = DriverControls.computeRateFeedforwardTurnPower(
+            liveErrorDeg = 0.6,
+            targetBearingVelDegPerSec = 0.0,
+            measuredHeadingVelDegPerSec = 0.0,
+            translationalSpeedInPerSec = 0.0,
+            batteryVoltage = 12.5
+        )
+        assertTrue("Continuous controller must smoothly correct 0.6° error instead of shutting off (got $fineTrimTurn)", fineTrimTurn < -0.02)
+
+        // 3. Smooth static friction ramp hits exact 0.0 at 0.0° stationary (zero chatter) & attenuates while rolling
+        val stationaryZero = DriverControls.computeRateFeedforwardTurnPower(0.0, 0.0, 0.0, 0.0, 12.5)
+        assertEquals(0.0, stationaryZero, 1e-9)
+
+        val stationarySmall = abs(DriverControls.computeRateFeedforwardTurnPower(1.0, 0.0, 0.0, 0.0, 12.5))
+        val rollingSmall = abs(DriverControls.computeRateFeedforwardTurnPower(1.0, 0.0, 0.0, 20.0, 12.5))
+        assertTrue("Rolling chassis should apply less static friction kS than stationary ($rollingSmall < $stationarySmall)", rollingSmall < stationarySmall)
+
+        // 4. Battery voltage compensation boosts command inversely when battery sags
+        val highBatt = abs(DriverControls.computeRateFeedforwardTurnPower(5.0, 0.0, 0.0, 0.0, 13.5))
+        val lowBatt = abs(DriverControls.computeRateFeedforwardTurnPower(5.0, 0.0, 0.0, 0.0, 11.5))
+        assertTrue("Low battery must receive higher duty cycle than fresh battery ($lowBatt > $highBatt)", lowBatt > highBatt)
+
+        // 5. Turn-priority mecanum mixing preserves 100% of turn authority on full-stick diagonal drives
+        val mixed = DriverControls.applyTurnPriorityMixing(fwd = 0.90, str = 0.90, turn = 0.40)
+        assertEquals(0.40, mixed.turn(), 1e-6)
+        assertEquals(1.0, abs(mixed.forward()) + abs(mixed.strafe()) + abs(mixed.turn()), 1e-6)
+        assertEquals("Translation direction ratio must remain unchanged", 1.0, mixed.forward() / mixed.strafe(), 1e-6)
+    }
+
+    @Test
+    fun fieldPoseHandoffAndTeleopFieldLocalizerHandleHandoffColdStartAndSoftFusion() {
+        FieldPoseHandoff.clear()
+        FieldPoseHandoff.record(xInches = 33.0, yInches = 24.0, headingDeg = 55.0, alliance = AllianceColor.RED, nowMs = 10_000L)
+        assertNull("Wrong alliance must not consume handoff", FieldPoseHandoff.peekForAlliance(AllianceColor.BLUE, nowMs = 15_000L))
+        val saved = FieldPoseHandoff.peekForAlliance(AllianceColor.RED, nowMs = 15_000L)
+        assertNotNull(saved)
+        assertEquals(33.0, saved!!.xInches, 1e-6)
+
+        val localizer = TeleopFieldLocalizer(AllianceColor.RED)
+        assertFalse(localizer.isFieldLocalized)
+        assertNull(localizer.getActiveFieldTargetXY())
+
+        // Cold-start standalone TeleOp: requires 2 consistent multi-tag frames before snapping full pose
+        val est1 = MT1VisionLocalizer.VisionEstimate(
+            pose = com.pedropathing.math.Pose(57.0, 20.0, Math.toRadians(90.0)),
+            rawPose = com.pedropathing.math.Pose(57.0, 20.0, Math.toRadians(90.0)),
+            hiveAngleDeg = 28.0,
+            hiveState = MT1VisionLocalizer.HiveState.AUDIENCE_UP,
+            tagCount = 3,
+            avgDistInches = 44.0,
+            ambiguity = 0.04,
+            isValid = true
+        )
+        val firstRes = localizer.update(1000L, 0.0, 0.0, 0.0, 0.0, est1)
+        assertEquals("Single frame must wait for confirmation", TeleopFieldLocalizer.PoseAction.NONE, firstRes.action)
+        assertFalse(localizer.isFieldLocalized)
+
+        val est2 = est1.copy(pose = com.pedropathing.math.Pose(57.6, 20.4, Math.toRadians(91.0)))
+        val secondRes = localizer.update(1050L, 0.0, 0.0, 0.0, 0.0, est2)
+        assertEquals("Second consistent frame must snap full field pose", TeleopFieldLocalizer.PoseAction.SNAP_FULL_POSE, secondRes.action)
+        assertTrue(localizer.isFieldLocalized)
+        assertEquals(StartSide.AUDIENCE, localizer.activeSide)
+        assertNotNull(localizer.getActiveFieldTargetXY())
+
+        // Once localized, soft fusion blends ONLY (X, Y) and preserves Pinpoint IMU heading 100%
+        val driftedEst = est1.copy(pose = com.pedropathing.math.Pose(60.0, 22.0, Math.toRadians(95.0)))
+        val blendRes = localizer.update(1200L, 57.0, 20.0, 90.0, 5.0, driftedEst)
+        assertEquals(TeleopFieldLocalizer.PoseAction.BLEND_XY_ONLY, blendRes.action)
+        assertTrue("Fused X must blend softly toward 60.0", blendRes.newXInches in 57.01..58.0)
+        assertEquals("Pinpoint IMU heading must remain 100% untouched during soft fusion", 90.0, blendRes.newHeadingDeg, 1e-6)
+
+        // Crossing to Far side (Y > 76) switches active target face cleanly
+        localizer.updateActiveSide(82.0)
+        assertEquals(StartSide.FAR_SIDE, localizer.activeSide)
+        FieldPoseHandoff.clear()
+    }
+
+    @Test
+    fun frameDeduplicationLatencyAlignmentSingleTagImuAndCollisionRecoveryWorkSafely() {
+        val localizer = TeleopFieldLocalizer(AllianceColor.RED)
+
+        // 1. Frame deduplication: repeating the EXACT same frameTimestampMs (100.0) on consecutive 100Hz ticks
+        //    must NOT satisfy the 2-frame cold-start lock!
+        val frameA = MT1VisionLocalizer.VisionEstimate(
+            pose = com.pedropathing.math.Pose(57.0, 20.0, Math.toRadians(90.0)),
+            rawPose = com.pedropathing.math.Pose(57.0, 20.0, Math.toRadians(90.0)),
+            hiveAngleDeg = 27.0,
+            hiveState = MT1VisionLocalizer.HiveState.AUDIENCE_UP,
+            tagCount = 3,
+            avgDistInches = 42.0,
+            ambiguity = 0.04,
+            isValid = true,
+            frameTimestampMs = 100.0,
+            totalLatencySec = 0.040
+        )
+        assertEquals(TeleopFieldLocalizer.PoseAction.NONE, localizer.update(1000L, 0.0, 0.0, 0.0, 0.0, frameA).action)
+        assertEquals(
+            "Duplicate frame timestamp must NOT bypass 2-frame cold-start confirmation",
+            TeleopFieldLocalizer.PoseAction.NONE,
+            localizer.update(1008L, 0.0, 0.0, 0.0, 0.0, frameA).action
+        )
+        assertFalse(localizer.isFieldLocalized)
+
+        // Distinct second frame (timestamp 133.0) completes cold-start lock
+        val frameB = frameA.copy(frameTimestampMs = 133.0)
+        assertEquals(TeleopFieldLocalizer.PoseAction.SNAP_FULL_POSE, localizer.update(1033L, 0.0, 0.0, 0.0, 0.0, frameB).action)
+        assertTrue(localizer.isFieldLocalized)
+
+        // 2. Capture-timestamp latency alignment prevents backward velocity drag while driving at +50 in/s:
+        //    Record history as robot drives North (+Y) at 50 in/s from Y=20.0 (t=1100) to Y=22.5 (t=1150).
+        //    Camera captured at t=1110 (40ms latency before t=1150), when true Y was 20.5" (zero actual drift!).
+        //    Without latency alignment, visY=20.5 vs odomY=22.5 looks like -2.0" drift and drags odometry backward!
+        //    With latency alignment, errY = 20.5 - 20.5 = 0.0" (< 0.25" deadband) -> ZERO backward drag!
+        localizer.update(1100L, 57.0, 20.0, 90.0, 0.0, null, 0.0, 50.0)
+        localizer.update(1125L, 57.0, 21.25, 90.0, 0.0, null, 0.0, 50.0)
+        val movingFrameZeroDrift = frameA.copy(
+            pose = com.pedropathing.math.Pose(57.0, 20.5, Math.toRadians(90.0)),
+            frameTimestampMs = 200.0,
+            totalLatencySec = 0.040
+        )
+        val movingRes = localizer.update(1150L, 57.0, 22.5, 90.0, 0.0, movingFrameZeroDrift, 0.0, 50.0)
+        assertEquals("Time-aligned moving vision with 0 true drift must not drag odometry backward", TeleopFieldLocalizer.PoseAction.NONE, movingRes.action)
+
+        // 3. Single-tag Pinpoint-IMU + 16-tag cell-center solver recovers exact (X, Y) even from an
+        //    OPPONENT TIPPED_DOWN tag (Tag 38, Blue Audience, Z=35.5") while rejecting mid-swing heights!
+        val (blueAudDownX, blueAudDownY) = AprilTagAimOptimizer.getHiveFaceCenterPedroXY(2, HiveCellState.TIPPED_DOWN, 27.0)!!
+        val trueRobotX = 84.74
+        val trueRobotY = 20.50 // Facing 90° North directly at Blue Audience cell center X=84.74!
+        val trueHorizDist = blueAudDownY - trueRobotY
+        // Tag 38 is leftmost outer tag (+6.496" shift to cell center -> sits at robotRight = -6.496")
+        val singleOpponentDownTag = makeSampleFromRobotWorld(
+            id = 38,
+            robotRightIn = -AprilTagAimOptimizer.tagToCellCenterRightInches(38),
+            robotFwdIn = trueHorizDist,
+            tagHeightIn = 35.5
+        )
+        val solvedSingle = AprilTagAimOptimizer.solveImuAssistedPositionXY(
+            samples = listOf(singleOpponentDownTag),
+            headingAtCaptureDeg = 90.0,
+            mount = mount
+        )
+        assertNotNull("Settled single TIPPED_DOWN opponent tag must solve (X, Y)", solvedSingle)
+        assertEquals(trueRobotX, solvedSingle!!.xInches, 0.35)
+        assertEquals(trueRobotY, solvedSingle.yInches, 0.35)
+        assertEquals(HiveCellState.TIPPED_DOWN, solvedSingle.hiveState)
+
+        // Mid-swing seesaw height (42.0" inside 38.5"..45.5" transition zone) MUST be rejected for safety!
+        val midSwingTag = makeSampleFromRobotWorld(
+            id = 38,
+            robotRightIn = -AprilTagAimOptimizer.tagToCellCenterRightInches(38),
+            robotFwdIn = trueHorizDist,
+            tagHeightIn = 42.0
+        )
+        assertNull(
+            "Mid-swing transition height must be rejected to prevent seesaw-motion distance corruption",
+            AprilTagAimOptimizer.solveImuAssistedPositionXY(listOf(midSwingTag), headingAtCaptureDeg = 90.0, mount = mount)
+        )
+
+        // 4. TeleOp 3-distinct-frame collision recovery recovers from an 18" defense bump while preserving heading
+        val bumpedVis1 = frameA.copy(pose = com.pedropathing.math.Pose(57.0, 40.5, Math.toRadians(94.0)), frameTimestampMs = 301.0, totalLatencySec = 0.0)
+        val bumpedVis2 = bumpedVis1.copy(frameTimestampMs = 334.0)
+        val bumpedVis3 = bumpedVis1.copy(frameTimestampMs = 367.0)
+        // Odometry thinks Y=22.5, vision sees Y=40.5 (18" bump > 12" normal gate) while robot is stopped
+        assertEquals(TeleopFieldLocalizer.PoseAction.NONE, localizer.update(1300L, 57.0, 22.5, 90.0, 0.0, bumpedVis1).action)
+        assertEquals(TeleopFieldLocalizer.PoseAction.NONE, localizer.update(1333L, 57.0, 22.5, 90.0, 0.0, bumpedVis2).action)
+        val recRes = localizer.update(1366L, 57.0, 22.5, 90.0, 0.0, bumpedVis3)
+        assertEquals("3 distinct agreeing multi-tag frames must recover >12\" defense bump", TeleopFieldLocalizer.PoseAction.BLEND_XY_ONLY, recRes.action)
+        assertEquals(40.5, recRes.newYInches, 0.1)
+        assertEquals("Pinpoint IMU heading must stay 100% preserved during XY collision recovery", 90.0, recRes.newHeadingDeg, 1e-6)
+        assertEquals(1, localizer.collisionRecoveriesCount)
+    }
 }
