@@ -64,8 +64,8 @@ class BioBuzzTeleopTuning : NextOpMode() {
         D("D"),
         F("F");
 
-        fun next(): PidfParam = entries[(ordinal + 1) % entries.size]
-        fun prev(): PidfParam = entries[(ordinal - 1 + entries.size) % entries.size]
+        fun next(): PidfParam = values()[(ordinal + 1) % values().size]
+        fun prev(): PidfParam = values()[(ordinal - 1 + values().size) % values().size]
     }
 
     enum class AutoAimParam(val label: String) {
@@ -76,8 +76,8 @@ class BioBuzzTeleopTuning : NextOpMode() {
         MAX_TURN("MAX_TURN_POWER"),
         AIM_OFFSET("STATIC_AIM_OFFSET_DEG");
 
-        fun next(): AutoAimParam = entries[(ordinal + 1) % entries.size]
-        fun prev(): AutoAimParam = entries[(ordinal - 1 + entries.size) % entries.size]
+        fun next(): AutoAimParam = values()[(ordinal + 1) % values().size]
+        fun prev(): AutoAimParam = values()[(ordinal - 1 + values().size) % values().size]
     }
 
     companion object {

@@ -676,10 +676,10 @@ const CENTER_TUNNEL_X = 72.0;
 const EAST_CORRIDOR_X = 117.5;
 const SOUTH_CROSSWALK_Y = 26.5;
 const NORTH_CROSSWALK_Y = 117.5;
-const RED_GARDEN_STAGING_X = 14.5;
-const RED_GARDEN_STAGING_Y = 19.5;
-const BLUE_GARDEN_STAGING_X = 129.5;
-const BLUE_GARDEN_STAGING_Y = 124.5;
+const RED_GARDEN_STAGING_X = 16.5;
+const RED_GARDEN_STAGING_Y = 32.0;
+const BLUE_GARDEN_STAGING_X = 127.5;
+const BLUE_GARDEN_STAGING_Y = 112.0;
 const RED_PARK_BYPASS_X = 33.0;
 const BLUE_PARK_BYPASS_X = 111.0;
 const SPIN_SAFE_MIN = 14.0;
@@ -1047,8 +1047,11 @@ const RoutePlanner = {
   getGardenCorner(alliance) {
     return alliance === "BLUE" ? pose(135.25, 135.50, 90.0) : pose(8.75, 8.50, 270.0);
   },
+  getGardenWallAlign(alliance) {
+    return alliance === "BLUE" ? pose(134.95, 112.50, 90.0) : pose(9.05, 31.50, 270.0);
+  },
   getGardenPlunge(alliance) {
-    return alliance === "BLUE" ? pose(134.50, 134.75, 90.0) : pose(9.50, 9.25, 270.0);
+    return alliance === "BLUE" ? pose(135.15, 134.75, 90.0) : pose(8.85, 9.25, 270.0);
   },
   getParkPose(alliance, parkTarget) {
     const isBlue = alliance === "BLUE", top = parkTarget === "TOP_HALF";
@@ -1187,29 +1190,31 @@ const RoutePlanner = {
     }
     return { waypoints, modes };
   },
-  buildPlannedSegments(waypoints, modes, forceConst = false) {
+  buildPlannedSegments(waypoints, modes, forceConst = false, timeoutsMs = null) {
     const segs = [];
     if (waypoints.length < 2) return segs;
     let last = waypoints[0], curH = last.rad;
     for (let i = 1; i < waypoints.length; i++) {
       const nxt = waypoints[i];
       const mode = modes[i - 1] || (i === waypoints.length - 1 ? "NONE" : "ALIGNED");
+      const timeoutMs = timeoutsMs ? (timeoutsMs[i - 1] || null) : null;
       const dist = Math.hypot(nxt.x - last.x, nxt.y - last.y);
       const targetH = unwrapRad(curH, nxt.rad);
       const dH = Math.abs(targetH - curH);
       if (dist > 0.15) {
         const endH = forceConst || dH < 1e-3 ? curH : targetH;
-        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: nxt.x, y1: nxt.y, h1: endH, mode });
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: nxt.x, y1: nxt.y, h1: endH, mode, timeoutMs });
         last = pose(nxt.x, nxt.y, radToDeg(targetH));
         curH = last.rad;
       } else if (!forceConst && dH > degToRad(0.5)) {
         const mx = last.x + 0.05 * Math.cos(targetH), my = last.y + 0.05 * Math.sin(targetH);
         const mp = pose(mx, my, radToDeg(targetH));
         const mh = unwrapRad(curH, mp.rad);
-        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: mx, y1: my, h1: mh, mode });
+        segs.push({ x0: last.x, y0: last.y, h0: curH, x1: mx, y1: my, h1: mh, mode, timeoutMs });
         last = mp; curH = mp.rad;
       } else if (segs.length && i === waypoints.length - 1) {
         segs[segs.length - 1].mode = mode;
+        if (timeoutMs) segs[segs.length - 1].timeoutMs = timeoutMs;
       }
     }
     return segs;
@@ -1231,12 +1236,17 @@ const RoutePlanner = {
     if (target === "NONE") return [];
     const staging = this.getPickupStaging(alliance, target);
     const isGarden = target === "GARDEN";
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "GARDEN_ALIGN" : "NONE", null, pathMode);
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "ALIGNED" : "NONE", null, pathMode);
+    const timeouts = new Array(modes.length).fill(null);
     if (isGarden) {
+      waypoints.push(this.getGardenWallAlign(alliance));
+      modes.push("GARDEN_WALL_ALIGN");
+      timeouts.push(700);
       waypoints.push(this.getGardenPlunge(alliance));
-      modes.push("NONE");
+      modes.push("GARDEN_WALL_SLIDE");
+      timeouts.push(null);
     }
-    return this.buildPlannedSegments(waypoints, modes);
+    return this.buildPlannedSegments(waypoints, modes, false, timeouts);
   },
   planFlowerScoopIn(fromP, target) {
     const sc = this.getFlowerScoop(target);
@@ -1377,11 +1387,12 @@ function simulateAuto(rawCfg, tagScenario) {
     while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
     const finalHErrDeg = Math.abs(radToDeg(finalHErr));
     const mode = activeSeg.mode || "NONE";
-    const posTol = mode === "FAST" ? 2.40 : (mode === "GARDEN_ALIGN" ? 2.00 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : 0.50)));
-    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "GARDEN_ALIGN" ? 7.5 : (mode === "ALIGNED" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0)));
+    const isBlendingMode = mode === "FAST" || mode === "ALIGNED" || mode === "GARDEN_ALIGN" || mode === "GARDEN_WALL_ALIGN";
+    const posTol = mode === "FAST" ? 2.40 : (mode === "GARDEN_ALIGN" ? 2.00 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : (mode === "GARDEN_WALL_ALIGN" ? 0.35 : 0.50))));
+    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "GARDEN_ALIGN" ? 7.5 : (mode === "ALIGNED" || mode === "GARDEN_WALL_ALIGN" || mode === "GARDEN_WALL_SLIDE" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0)));
     if (distToEnd < posTol && finalHErrDeg < headTolDeg) {
       segBusy = false;
-      if (mode !== "FAST" && mode !== "ALIGNED" && mode !== "GARDEN_ALIGN") { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
+      if (!isBlendingMode) { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
       return;
     }
     const vx = activeSeg.x1 - activeSeg.x0, vy = activeSeg.y1 - activeSeg.y0;
@@ -1422,7 +1433,9 @@ function simulateAuto(rawCfg, tagScenario) {
     else speedFactor = midCrawl + (maxP - midCrawl) * ((distToEnd - 2.0) / 5.5);
     const wVx = dirX * speedFactor, wVy = dirY * speedFactor;
     const c = Math.cos(plant.hRad), s = Math.sin(plant.hRad);
-    const fwd = wVx * c + wVy * s, str = -wVx * s + wVy * c;
+    const fwd = wVx * c + wVy * s;
+    const rawStr = -wVx * s + wVy * c;
+    const str = mode === "GARDEN_WALL_SLIDE" ? (rawStr - 0.10 * scale) : rawStr;
     const maxTurn = 0.85 * scale, minTurn = 0.20 * scale;
     const rawTurn = hErr * HEADING_P;
     const turn = (Math.abs(radToDeg(hErr)) >= 3.2 && Math.abs(rawTurn) < minTurn) ? (hErr >= 0 ? minTurn : -minTurn) : rawTurn;
@@ -1534,7 +1547,7 @@ function simulateAuto(rawCfg, tagScenario) {
         inner = series(segs.map((seg, idx) => {
           let t0 = 0;
           const isFinal = idx === segs.length - 1;
-          const segTimeout = isFinal ? finalTimeoutMs : 6000;
+          const segTimeout = seg.timeoutMs || (isFinal ? finalTimeoutMs : 6000);
           return {
             start() { t0 = nowMs; followSeg(seg); if (onProgress) onProgress(); },
             execute() { if (onProgress) onProgress(); },
@@ -1548,7 +1561,7 @@ function simulateAuto(rawCfg, tagScenario) {
               return !segBusy || timedOut;
             },
             end(interrupted) {
-              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED" || seg.mode === "GARDEN_ALIGN";
+              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED" || seg.mode === "GARDEN_ALIGN" || seg.mode === "GARDEN_WALL_ALIGN";
               if (interrupted || !isBlending) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; }
             }
           };
@@ -1763,9 +1776,9 @@ function simulateAuto(rawCfg, tagScenario) {
       "TRAVERSE",
       null,
       from => RoutePlanner.planToPickup(from, cfg.alliance, cc.target, cc.route, effPathMode),
-      isGarden ? 550 : 6000,
+      isGarden ? 950 : 6000,
       isGarden && gardenCorner ? () => {
-        if (!gdnIntakeStarted && Math.hypot(plant.x - gardenCorner.x, plant.y - gardenCorner.y) <= 26.0) {
+        if (!gdnIntakeStarted && Math.hypot(plant.x - gardenCorner.x, plant.y - gardenCorner.y) <= 28.0) {
           gdnIntakeStarted = true;
           intakeOn = true;
         }
@@ -2022,9 +2035,11 @@ function simulateAuto(rawCfg, tagScenario) {
     let clamped = false;
     const checkImpact = (wallName, impSpd) => {
       const startOk = elapsedMs <= 250 || currentActivity === "START_DELAY";
-      const redGardenOk = cfg.alliance === "RED" && nx < 14 && ny < 14 && (wallName === "X=0" || wallName === "Y=0") &&
+      const redGardenOk = cfg.alliance === "RED" && nx < 14 &&
+        ((wallName === "X=0" && ny < 36) || (wallName === "Y=0" && ny < 14)) &&
         (currentActivity === "INTAKE_GARDEN_POLLEN" || currentStep.includes("GARDEN"));
-      const blueGardenOk = cfg.alliance === "BLUE" && nx > 130 && ny > 130 && (wallName === "X=144" || wallName === "Y=144") &&
+      const blueGardenOk = cfg.alliance === "BLUE" && nx > 130 &&
+        ((wallName === "X=144" && ny > 108) || (wallName === "Y=144" && ny > 130)) &&
         (currentActivity === "INTAKE_GARDEN_POLLEN" || currentStep.includes("GARDEN"));
       const flowerSeatOk = scooperDown &&
         (currentActivity === "SCOOP_FLOWER_POLLEN" || currentActivity === "SCOOP_RETRACT") &&

@@ -1070,4 +1070,106 @@ class AutoPathVerificationTest {
         assertTrue(trimSim.parkedCleanly && trimSim.finishedBefore30Sec)
         assertEquals(0, trimSim.collisions.size)
     }
+
+    @Test
+    fun gardenPickupsHugPerimeterWallBeforeWithinSixInchesVerticallyOfGarden() {
+        // Test all 8 C1 -> C2 GARDEN approaches (Red/Blue x Audience/Far x Straight/Angled)
+        // plus Flower -> C3 GARDEN and flagship 4-Cycle sweep!
+        val configs = mutableListOf<AutoConfig>()
+        for (alliance in AllianceColor.entries) {
+            for (startSide in StartSide.entries) {
+                for (c1Shoot in ShootPos.entries) {
+                    configs.add(
+                        AutoConfig(
+                            alliance = alliance,
+                            pathMode = PathMode.FASTEST,
+                            startSide = startSide,
+                            c1Shoot = c1Shoot,
+                            cycle2 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, c1Shoot, startSide),
+                            cycle3 = CycleConfig(PickupTarget.NONE),
+                            parkTarget = ParkTarget.parkWallHalfFor(alliance)
+                        )
+                    )
+                }
+            }
+            // Also test Flower-first -> Garden (Flower 4 -> Red Garden, Flower 2 -> Blue Garden)
+            val nearFlower = if (alliance == AllianceColor.RED) PickupTarget.RED_GARDEN_SIDE else PickupTarget.BLUE_GARDEN_SIDE
+            val gdnSide = StartSide.gardenSideFor(alliance)
+            configs.add(
+                AutoConfig(
+                    alliance = alliance,
+                    pathMode = PathMode.FASTEST,
+                    startSide = gdnSide,
+                    c1Shoot = ShootPos.ANGLED,
+                    cycle2 = CycleConfig(nearFlower, TraverseRoute.CORRIDOR, ShootPos.ANGLED, gdnSide),
+                    cycle3 = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, gdnSide),
+                    cycle4 = CycleConfig(PickupTarget.NONE),
+                    parkTarget = ParkTarget.parkWallHalfFor(alliance)
+                )
+            )
+        }
+
+        for (cfg in configs) {
+            val sim = AutoSimulationEngine.simulate(
+                config = cfg,
+                dtMs = 10L,
+                frameSampleEveryMs = 10L
+            )
+            assertEquals("Expected 0 collisions for ${sim.configId}: ${sim.collisions}", 0, sim.collisions.size)
+            assertEquals("Expected 0 timeouts for ${sim.configId}: ${sim.pathTimeouts}", 0, sim.pathTimeouts.size)
+            assertTrue("Must park & finish <30s for ${sim.configId}", sim.parkedCleanly && sim.finishedBefore30Sec)
+
+            // Inspect every 10ms frame during approach into GARDEN and INTAKE_GARDEN_POLLEN
+            val gardenEntryFrames = sim.frames.filter { f ->
+                f.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN ||
+                    (f.activity == AutoActivityKind.TRAVERSE && f.stepText.contains("to GARDEN"))
+            }
+            assertTrue("Expected Garden entry frames for ${sim.configId}", gardenEntryFrames.isNotEmpty())
+
+            for (f in gardenEntryFrames) {
+                val corners = BioBuzzFieldGeometry.getChassisCorners(f.x, f.y, Math.toRadians(f.headingDeg))
+                val minX = corners.minOf { it.x }
+                val maxX = corners.maxOf { it.x }
+                val minY = corners.minOf { it.y }
+                val maxY = corners.maxOf { it.y }
+
+                if (cfg.alliance == AllianceColor.RED) {
+                    // Red Garden sits at X in [0, 23], Y in [0, 2] (balls up to Y = 5.0").
+                    // Before getting within 6" vertically of the Garden balls (Y <= 11.0", tested with margin at Y <= 12.0"),
+                    // whenever horizontally overlapping X <= 23.0", the robot MUST already be flush against X = 0!
+                    if (minX <= 23.0 && minY <= 12.0) {
+                        val hErr = kotlin.math.abs(AprilTagAimOptimizer.wrapDegrees(f.headingDeg - 270.0))
+                        assertTrue(
+                            "${sim.configId} @ t=${f.timeSec}s: Robot entered minY=${String.format(Locale.US, "%.2f", minY)}\" " +
+                                "before hugging X=0 wall (wallGap=${String.format(Locale.US, "%.2f", minX)}\", pose=(${f.x}, ${f.y}, ${f.headingDeg}°))",
+                            minX <= 0.45 && hErr <= 4.5
+                        )
+                    }
+                } else {
+                    // Blue Garden sits at X in [121, 144], Y in [142, 144] (balls down to Y = 139.0").
+                    // Before getting within 6" vertically of the Garden balls (Y >= 133.0", tested with margin at Y >= 132.0"),
+                    // whenever horizontally overlapping X >= 121.0", the robot MUST already be flush against X = 144!
+                    if (maxX >= 121.0 && maxY >= 132.0) {
+                        val wallGap = 144.0 - maxX
+                        val hErr = kotlin.math.abs(AprilTagAimOptimizer.wrapDegrees(f.headingDeg - 90.0))
+                        assertTrue(
+                            "${sim.configId} @ t=${f.timeSec}s: Robot entered maxY=${String.format(Locale.US, "%.2f", maxY)}\" " +
+                                "before hugging X=144 wall (wallGap=${String.format(Locale.US, "%.2f", wallGap)}\", pose=(${f.x}, ${f.y}, ${f.headingDeg}°))",
+                            wallGap <= 0.45 && hErr <= 4.5
+                        )
+                    }
+                }
+            }
+
+            // Confirm final corner seat lands flush on BOTH walls
+            val intakeSpan = sim.activityTimeline.first { it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN }
+            if (cfg.alliance == AllianceColor.RED) {
+                assertTrue("Red Garden seat X must be ~8.75 (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - 8.75) <= 0.12)
+                assertTrue("Red Garden seat Y must be ~8.50 (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - 8.50) <= 0.12)
+            } else {
+                assertTrue("Blue Garden seat X must be ~135.25 (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - 135.25) <= 0.12)
+                assertTrue("Blue Garden seat Y must be ~135.50 (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - 135.50) <= 0.12)
+            }
+        }
+    }
 }

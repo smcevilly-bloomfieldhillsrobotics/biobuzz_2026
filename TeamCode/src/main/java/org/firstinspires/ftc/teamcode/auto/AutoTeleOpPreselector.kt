@@ -117,6 +117,38 @@ object AutoTeleOpPreselector {
     }
 
     /**
+     * Explicitly registers all active competition TeleOp, Alliance Auto, and Tuning OpModes so that
+     * Android Gradle Plugin 9.0 multi-DEX bucketing (`classes10+.dex`) or incremental IDE deploys
+     * can never omit TeleOp classes from Driver Station discovery (`AnnotatedOpModeClassFilter`
+     * natively deduplicates by `Class` via `isKnown`).
+     */
+    @JvmStatic
+    @OpModeRegistrar
+    fun registerAllTeamTeleOpAndTuningOpModes(manager: AnnotatedOpModeManager) {
+        val activeOpModeClasses: List<Class<out OpMode>> = listOf(
+            BioBuzzRedTeleop::class.java,
+            BioBuzzBlueTeleop::class.java,
+            BioBuzzMecanumTeleop::class.java,
+            BioBuzzSoloTeleop::class.java,
+            UniversalRedAutoOpMode::class.java,
+            UniversalBlueAutoOpMode::class.java,
+            BioBuzzTeleopTuning::class.java,
+            LauncherPIDFTuner::class.java,
+            AutoAimPIDTuner::class.java,
+            BioBuzzCalibrationTeleop::class.java,
+            BioBuzzLauncherTeleop::class.java,
+            MecanumWheelTestTeleop::class.java,
+            PanelsToggleTeleop::class.java
+        )
+        for (opModeClass in activeOpModeClasses) {
+            try {
+                manager.register(opModeClass)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
      * Arms an automatic Robot-Controller transition from [autoOpMode] to the matching [alliance]
      * TeleOp (`INIT` state) as soon as [autoOpMode] stops.
      *

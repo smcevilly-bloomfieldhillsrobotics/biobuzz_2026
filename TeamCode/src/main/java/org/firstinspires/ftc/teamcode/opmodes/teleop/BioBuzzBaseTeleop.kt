@@ -32,6 +32,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
     companion object {
         @JvmField var SHOW_DIAGNOSTIC_TAG_HEADING = false
+        /** Disabled by default so Pinpoint dead-wheel + IMU odometry is never shifted by 3D AprilTag / Hive-tilt variance. */
+        @JvmField var ENABLE_TELEOP_VISION_POSE_FUSION = false
     }
 
     abstract val validTagIds: IntRange
@@ -205,7 +207,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
             aimingSubsystem.getStableAprilTag(validTagIds, ignoreUpsideDown = true)
         }
 
-        if (usePinpointGyro) {
+        if (usePinpointGyro && ENABLE_TELEOP_VISION_POSE_FUSION) {
             val locUpdate = fieldLocalizer.update(
                 nowMs = nowMs,
                 odomXIn = odometry.posX,
@@ -228,6 +230,8 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 }
                 TeleopFieldLocalizer.PoseAction.NONE -> Unit
             }
+        } else if (usePinpointGyro && fieldLocalizer.isFieldLocalized) {
+            fieldLocalizer.updateActiveSide(odometry.posY)
         }
 
         val fieldTargetXY = if (usePinpointGyro) fieldLocalizer.getActiveFieldTargetXY() else null

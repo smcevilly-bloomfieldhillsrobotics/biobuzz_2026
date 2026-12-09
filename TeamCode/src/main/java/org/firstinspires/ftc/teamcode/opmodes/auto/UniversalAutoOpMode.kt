@@ -235,8 +235,10 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     companion object {
         @JvmField var ENABLE_AUTO_VISION_HEADING_TRIM = true
-        @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = true
-        @JvmField var USE_REFINED_START_X_FROM_VISION = true
+        /** Disabled by default so Pinpoint dead-wheel odometry is never shifted by 3D AprilTag / Hive-tilt variance. */
+        @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = false
+        /** Disabled by default so AprilTag Auto-Start snaps to exact measured wall-slot presets without noisy X trim. */
+        @JvmField var USE_REFINED_START_X_FROM_VISION = false
     }
 
     private val config = AutoConfigManager.loadConfig().apply {

@@ -20,16 +20,26 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 enum class PassThroughMode {
-    /** Precision terminal stop (Garden plunge, Flower scoop/retract, final Park pose). */
+    /** Precision terminal stop (Flower scoop/retract, final Park pose). */
     NONE,
     /** High-speed pass-through for 360°-spin-safe tangent waypoints (no heading gate). */
     FAST,
     /** Smooth pass-through that verifies heading alignment before entering a tight pocket. */
     ALIGNED,
-    /** Fast corner-entry blend into Garden plunge (wider 7.5° heading gate to eliminate staging pause). */
+    /** Fast corner-entry blend into Garden wall align. */
     GARDEN_ALIGN,
+    /** Seats robot's right side flush against the perimeter wall at high Y before descending toward the Garden. */
+    GARDEN_WALL_ALIGN,
+    /** Drives straight vertically along the perimeter wall into the Garden while maintaining gentle rightward wall contact. */
+    GARDEN_WALL_SLIDE,
     /** Crisp terminal stop for open-field Shoot poses (Limelight & RPM scaling handle sub-inch offset). */
-    SHOOT_STOP
+    SHOOT_STOP;
+
+    val isBlending: Boolean
+        get() = this == FAST ||
+            this == ALIGNED ||
+            this == GARDEN_ALIGN ||
+            this == GARDEN_WALL_ALIGN
 }
 
 /**
@@ -44,9 +54,7 @@ class PedroAlgorithm : Algorithm {
     var speedScale: Double = 1.0
     var passThroughMode: PassThroughMode = PassThroughMode.NONE
     var passThrough: Boolean
-        get() = (passThroughMode == PassThroughMode.FAST) ||
-            (passThroughMode == PassThroughMode.ALIGNED) ||
-            (passThroughMode == PassThroughMode.GARDEN_ALIGN)
+        get() = passThroughMode.isBlending
         set(value) {
             passThroughMode = if (value) PassThroughMode.ALIGNED else PassThroughMode.NONE
         }
@@ -81,6 +89,8 @@ class PedroAlgorithm : Algorithm {
             PassThroughMode.GARDEN_ALIGN -> 2.00
             PassThroughMode.ALIGNED -> 1.65
             PassThroughMode.SHOOT_STOP -> 0.85
+            PassThroughMode.GARDEN_WALL_ALIGN -> 0.35
+            PassThroughMode.GARDEN_WALL_SLIDE -> 0.50
             PassThroughMode.NONE -> 0.50
         }
         val headTolDeg = when (mode) {
@@ -88,6 +98,8 @@ class PedroAlgorithm : Algorithm {
             PassThroughMode.GARDEN_ALIGN -> 7.5
             PassThroughMode.ALIGNED -> 3.5
             PassThroughMode.SHOOT_STOP -> 2.8
+            PassThroughMode.GARDEN_WALL_ALIGN -> 3.5
+            PassThroughMode.GARDEN_WALL_SLIDE -> 3.5
             PassThroughMode.NONE -> 3.0
         }
         if (distToEnd < posTol && finalHeadingErrDeg < headTolDeg) {
@@ -163,7 +175,12 @@ class PedroAlgorithm : Algorithm {
         val worldVy = dirY * speedFactor
 
         val fwdCmd = worldVx * cosH + worldVy * sinH
-        val strCmd = -worldVx * sinH + worldVy * cosH
+        val rawStrCmd = -worldVx * sinH + worldVy * cosH
+        // Gentle rightward wall-hug pressure (-str = robot right -> X=0 at 270° Red, X=144 at 90° Blue)
+        val strCmd = when (mode) {
+            PassThroughMode.GARDEN_WALL_SLIDE -> rawStrCmd - 0.10 * currentSpeedScale
+            else -> rawStrCmd
+        }
 
         val maxTurn = 0.85 * currentSpeedScale
         val minTurnCrawl = 0.20 * currentSpeedScale

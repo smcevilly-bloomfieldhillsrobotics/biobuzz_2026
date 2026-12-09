@@ -598,12 +598,12 @@ object AutoSimulationEngine {
             plant.stepPhysics(dtSec, scooperDown, flowerStopWallOffsetIn) { wallName, impactSpeed, rawPose ->
                 val isStartTouch = elapsedMs <= 250L || currentActivity == AutoActivityKind.START_DELAY
                 val isRedGardenSeat = config.alliance == AllianceColor.RED &&
-                    rawPose.x() < 14.0 && rawPose.y() < 14.0 &&
-                    (wallName == "X=0" || wallName == "Y=0") &&
+                    rawPose.x() < 14.0 && rawPose.y() < 36.0 &&
+                    (wallName == "X=0" || (wallName == "Y=0" && rawPose.y() < 14.0)) &&
                     (currentActivity == AutoActivityKind.INTAKE_GARDEN_POLLEN || currentStep.contains("GARDEN"))
                 val isBlueGardenSeat = config.alliance == AllianceColor.BLUE &&
-                    rawPose.x() > 130.0 && rawPose.y() > 130.0 &&
-                    (wallName == "X=144" || wallName == "Y=144") &&
+                    rawPose.x() > 130.0 && rawPose.y() > 108.0 &&
+                    (wallName == "X=144" || (wallName == "Y=144" && rawPose.y() > 130.0)) &&
                     (currentActivity == AutoActivityKind.INTAKE_GARDEN_POLLEN || currentStep.contains("GARDEN"))
                 val isFlowerScoopSeat = scooperDown &&
                     (currentActivity == AutoActivityKind.SCOOP_FLOWER_POLLEN || currentActivity == AutoActivityKind.SCOOP_RETRACT) &&

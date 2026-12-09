@@ -89,10 +89,7 @@ interface AutoExecutionHooks {
     fun clearWallSeatDrive() {}
     fun setPathPassThrough(enabled: Boolean) {}
     fun setPathPassThroughMode(mode: PassThroughMode) {
-        val blending = (mode == PassThroughMode.FAST) ||
-            (mode == PassThroughMode.ALIGNED) ||
-            (mode == PassThroughMode.GARDEN_ALIGN)
-        setPathPassThrough(blending)
+        setPathPassThrough(mode.isBlending)
     }
     fun onLaunchActuatorState(targetVel: Double, intakeOn: Boolean, servosOpen: Boolean) {}
     fun onPathTimeout(stepDescription: String, path: Path) {}
@@ -105,7 +102,7 @@ object UniversalAutoProgram {
 
     const val EMERGENCY_PARK_CUTOFF_MS = 26_500L
     const val MATCH_DURATION_MS = 30_000L
-    const val GARDEN_PLUNGE_TIMEOUT_MS = 550L
+    const val GARDEN_PLUNGE_TIMEOUT_MS = 950L
     const val GARDEN_INTAKE_MS = 280L
     const val GARDEN_EXIT_INTAKE_MS = 550L
     const val SCOOP_LOWER_MS = 140L
@@ -164,7 +161,7 @@ object UniversalAutoProgram {
                 series(
                     *segs.mapIndexed { idx, seg ->
                         val isFinal = idx == segs.lastIndex
-                        val segTimeout = if (isFinal) finalSegmentTimeoutMs else 6000L
+                        val segTimeout = seg.timeoutMsOverride ?: if (isFinal) finalSegmentTimeoutMs else 6000L
                         followPath(
                             follower = follower,
                             path = seg.path,
@@ -276,8 +273,12 @@ object UniversalAutoProgram {
                         Long.MAX_VALUE
                     },
                     clockMs = clock,
-                    measuredVelocitySupplier = { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.nectarLauncher?.velocity ?: 0.0) },
-                    measuredPollenVelocitySupplier = { hooks.getMeasuredPollenFlywheelVelocity() ?: (hooks.robot?.pollenLauncher?.velocity ?: 0.0) },
+                    measuredVelocitySupplier = if (hooks.robot?.nectarLauncher != null || hooks.getMeasuredFlywheelVelocity() != null) {
+                        { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.nectarLauncher?.velocity ?: 0.0) }
+                    } else null,
+                    measuredPollenVelocitySupplier = if (hooks.robot?.pollenLauncher != null || hooks.getMeasuredPollenFlywheelVelocity() != null) {
+                        { hooks.getMeasuredPollenFlywheelVelocity() ?: (hooks.robot?.pollenLauncher?.velocity ?: 0.0) }
+                    } else null,
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
                     aimErrorSupplier = { hooks.getAllianceAimErrorDegrees() },
                     angularVelocityDegPerSecSupplier = { hooks.getChassisAngularVelocityDegPerSec() },
@@ -591,7 +592,7 @@ object UniversalAutoProgram {
                             {
                                 if (!gardenIntakeStarted) {
                                     val p = follower.pose()
-                                    if (hypot(p.x() - gardenCornerPose.x(), p.y() - gardenCornerPose.y()) <= 26.0) {
+                                    if (hypot(p.x() - gardenCornerPose.x(), p.y() - gardenCornerPose.y()) <= 28.0) {
                                         gardenIntakeStarted = true
                                         hooks.setIntakeForward()
                                     }

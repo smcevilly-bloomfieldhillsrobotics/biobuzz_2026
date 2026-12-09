@@ -997,7 +997,7 @@ object AutoManualPdfGenerator {
         drawCard(g, rx, y, rightW, 402, accent = C_AMBER)
         g.drawString("Flush Wall-Seated Pickup Mechanics", rx + 24, y + 36, fontSans(true, 21), C_NAVY)
         val mechText = listOf(
-            "• Corner Gardens (Pre-Running Intake + 0.75\" Cushion + 0.28s Seat + Exit Intake): Intake starts within 26\" of corner (servos closed), sweeps through (14.5, 19.5, 270°) / (129.5, 124.5, 90°) into a 0.75\" cushioned plunge, seats FLUSH (+0.22 fwd, -0.22 str) for 0.28s, and keeps intake running during exit!",
+            "• Corner Gardens (Wall-Hug Before Garden + Pre-Running Intake + 0.28s Seat + Exit Intake): Aligns at (16.5, 32.0, 270°) / (127.5, 112.0, 90°), strafes flush against the side wall at Y=31.5\" / Y=112.5\" (18\"+ clear of Garden balls), slides straight along the wall into the corner, seats FLUSH (+0.22 fwd, -0.22 str) for 0.28s, and keeps intake running during exit!",
             "• Perimeter Flowers (+4.0\" Scoop, 14.0\" High-Clearance Stroke): Stages 26.5\" off the wall (+21.5\" from Flower), lowers +4.0\" scoop once aligned within 5.5\", advances 14.0\" straight to 12.50\" off the wall (1.20s clean dwell, or 0.50s/0.20s early-exit on wall stall), then backs out 14.0\" clear!"
         )
         var my = y + 68
@@ -1023,10 +1023,10 @@ object AutoManualPdfGenerator {
         y += 32
 
         val targetRows = listOf(
-            listOf("GARDEN (Red)", "RED", "(14.5\", 19.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Flush X=0, Y=0)"),
+            listOf("GARDEN (Red)", "RED", "(16.5\", 32.0\") -> Wall (8.8\", 31.5\", 270°)", "(8.75\", 8.50\", 270°)", "4x Yellow Pollen — Red Corner Garden (Wall-hug X=0 before Y=23\", flush Y=0)"),
             listOf("RED_GARDEN_SIDE (Flower 4)", "RED", "(26.5\", 48.0\", 180°)", "(12.50\", 48.0\", 180°)", "4x Yellow Pollen — Left Wall Flower (+4.0\" scoop flush X=0)"),
             listOf("RED_PARK_SIDE (Flower 1)", "RED", "(48.0\", 117.5\", 90°)", "(48.0\", 131.50\", 90°)", "4x Yellow Pollen — Top Wall Flower (+4.0\" scoop flush Y=144)"),
-            listOf("GARDEN (Blue)", "BLUE", "(129.5\", 124.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Flush X=144, Y=144)"),
+            listOf("GARDEN (Blue)", "BLUE", "(127.5\", 112.0\") -> Wall (135.2\", 112.5\", 90°)", "(135.25\", 135.50\", 90°)", "4x Yellow Pollen — Blue Corner Garden (Wall-hug X=144 before Y=121\", flush Y=144)"),
             listOf("BLUE_GARDEN_SIDE (Flower 2)", "BLUE", "(117.5\", 96.0\", 0°)", "(131.50\", 96.0\", 0°)", "4x Yellow Pollen — Right Wall Flower (+4.0\" scoop flush X=144)"),
             listOf("BLUE_PARK_SIDE (Flower 3)", "BLUE", "(96.0\", 26.5\", 270°)", "(96.0\", 12.50\", 270°)", "4x Yellow Pollen — Bottom Wall Flower (+4.0\" scoop flush Y=0)")
         )

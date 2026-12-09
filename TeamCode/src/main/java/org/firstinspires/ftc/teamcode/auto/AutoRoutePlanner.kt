@@ -31,6 +31,7 @@ object AutoRoutePlanner {
     data class PlannedSegment(
         val path: Path,
         val passThroughMode: PassThroughMode = PassThroughMode.NONE,
+        val timeoutMsOverride: Long? = null
     )
 
     private data class XY(val x: Double, val y: Double)
@@ -58,21 +59,23 @@ object AutoRoutePlanner {
     private const val FLOWER_SPIN_CLEARANCE = 16.50 // 12.20" circumradius + 4.30" wide dynamic flower buffer
     private const val PARTNER_SPIN_CLEARANCE = 13.80
 
-    // Garden pickup poses:
-    // - Seated physical pose: robot perimeter flush against BOTH corner walls!
-    //   Red Garden (270°): right side hits x = 0 (center X = 8.75"), front intake hits y = 0 (center Y = 8.50")
-    //   Blue Garden (90°): right side hits x = 144 (center X = 135.25"), front intake hits y = 144 (center Y = 135.50")
-    // - Plunge PID target pose: 0.75" cushion off both walls followed by 280ms open-loop flush seat.
+    // Garden pickup poses (wall-first vertical entry):
+    // 1. Spin-safe staging above/below the Garden (+17.36" clear of Flower 4/2): rotates to 270° (Red) / 90° (Blue).
+    // 2. Wall-align pose: strafes right side flush against X=0 (Red) / X=144 (Blue) at Y=31.5" / Y=112.5"
+    //    (front bumper at Y=23.0" / Y=121.0" -> 18"–21" vertically clear of the Garden balls, +5.0" clear of Flower 4/2).
+    // 3. Vertical wall-hugging plunge along X=0 / X=144 down to 0.75" off Y=0 / Y=144, followed by 280ms corner flush seat.
     val RED_GARDEN_POSE: Pose = poseFactory.of(8.75, 8.50, 270.0)
     val BLUE_GARDEN_POSE: Pose = poseFactory.of(135.25, 135.50, 90.0)
-    val RED_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(9.50, 9.25, 270.0)
-    val BLUE_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(134.50, 134.75, 90.0)
+    val RED_GARDEN_WALL_ALIGN_POSE: Pose = poseFactory.of(9.05, 31.50, 270.0)
+    val BLUE_GARDEN_WALL_ALIGN_POSE: Pose = poseFactory.of(134.95, 112.50, 90.0)
+    val RED_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(8.85, 9.25, 270.0)
+    val BLUE_GARDEN_PLUNGE_POSE: Pose = poseFactory.of(135.15, 134.75, 90.0)
 
-    // Compact spin-safe Garden staging (+2.30" X / +7.30" Y 360° wall clearance) aligned over the 4x Pollen
-    const val RED_GARDEN_STAGING_X = 14.5
-    const val RED_GARDEN_STAGING_Y = 19.5
-    const val BLUE_GARDEN_STAGING_X = 129.5
-    const val BLUE_GARDEN_STAGING_Y = 124.5
+    const val RED_GARDEN_STAGING_X = 16.5
+    const val RED_GARDEN_STAGING_Y = 32.0
+    const val BLUE_GARDEN_STAGING_X = 127.5
+    const val BLUE_GARDEN_STAGING_Y = 112.0
+    const val GARDEN_WALL_ALIGN_TIMEOUT_MS = 700L
 
     // High-clearance 14.0" Flower approach (staging) and +4.0" scoop wall-seated poses
     // centered on the 6.0" x 5.0" perimeter Flowers at X/Y = 48.0" and 96.0":
@@ -250,6 +253,9 @@ object AutoRoutePlanner {
     fun getGardenCornerPose(alliance: AllianceColor): Pose =
         if (alliance == AllianceColor.BLUE) BLUE_GARDEN_POSE else RED_GARDEN_POSE
 
+    fun getGardenWallAlignPose(alliance: AllianceColor): Pose =
+        if (alliance == AllianceColor.BLUE) BLUE_GARDEN_WALL_ALIGN_POSE else RED_GARDEN_WALL_ALIGN_POSE
+
     fun getGardenPlungePose(alliance: AllianceColor): Pose =
         if (alliance == AllianceColor.BLUE) BLUE_GARDEN_PLUNGE_POSE else RED_GARDEN_PLUNGE_POSE
 
@@ -325,15 +331,21 @@ object AutoRoutePlanner {
             destPose = staging,
             alliance = alliance,
             route = route,
-            finalMode = if (isGarden) PassThroughMode.GARDEN_ALIGN else PassThroughMode.NONE,
+            finalMode = if (isGarden) PassThroughMode.ALIGNED else PassThroughMode.NONE,
             pathMode = pathMode
         )
 
+        val timeouts = MutableList<Long?>(modes.size) { null }
         if (isGarden) {
+            waypoints.add(getGardenWallAlignPose(alliance))
+            modes.add(PassThroughMode.GARDEN_WALL_ALIGN)
+            timeouts.add(GARDEN_WALL_ALIGN_TIMEOUT_MS)
+
             waypoints.add(getGardenPlungePose(alliance))
-            modes.add(PassThroughMode.NONE)
+            modes.add(PassThroughMode.GARDEN_WALL_SLIDE)
+            timeouts.add(null)
         }
-        return buildPlannedSegments(waypoints, modes)
+        return buildPlannedSegments(waypoints, modes, timeoutsMs = timeouts)
     }
 
     fun planToPickup(
@@ -864,7 +876,8 @@ object AutoRoutePlanner {
     private fun buildPlannedSegments(
         waypoints: List<Pose>,
         modes: List<PassThroughMode>,
-        forceConstantHeading: Boolean = false
+        forceConstantHeading: Boolean = false,
+        timeoutsMs: List<Long?> = emptyList()
     ): List<PlannedSegment> {
         if (waypoints.size < 2) return emptyList()
         val result = mutableListOf<PlannedSegment>()
@@ -877,6 +890,7 @@ object AutoRoutePlanner {
             val mode = modes.getOrElse(i - 1) {
                 if (i == waypoints.lastIndex) PassThroughMode.NONE else PassThroughMode.ALIGNED
             }
+            val segTimeout = timeoutsMs.getOrNull(i - 1)
             val dx = next.x() - lastPose.x()
             val dy = next.y() - lastPose.y()
             val dist = hypot(dx, dy)
@@ -889,7 +903,7 @@ object AutoRoutePlanner {
                 } else {
                     Paths.line(lastPose, next).linear(currentH, unwrappedTargetH)
                 }
-                result.add(PlannedSegment(path, mode))
+                result.add(PlannedSegment(path, mode, segTimeout))
                 lastPose = poseFactory.of(next.x(), next.y(), Math.toDegrees(unwrappedTargetH))
                 currentH = lastPose.heading()
             } else if (!forceConstantHeading && dHeadingRad > Math.toRadians(0.5)) {
@@ -897,13 +911,13 @@ object AutoRoutePlanner {
                 val microY = lastPose.y() + 0.05 * sin(unwrappedTargetH)
                 val microTarget = poseFactory.of(microX, microY, Math.toDegrees(unwrappedTargetH))
                 val unwrappedMicroH = unwrapAngleRad(currentH, microTarget.heading())
-                result.add(PlannedSegment(Paths.line(lastPose, microTarget).linear(currentH, unwrappedMicroH), mode))
+                result.add(PlannedSegment(Paths.line(lastPose, microTarget).linear(currentH, unwrappedMicroH), mode, segTimeout))
                 lastPose = microTarget
                 currentH = microTarget.heading()
             } else if (result.isNotEmpty() && i == waypoints.lastIndex) {
                 // Ensure final segment preserves terminal stop mode if trailing micro-point was skipped
                 val lastSeg = result.last()
-                result[result.lastIndex] = lastSeg.copy(passThroughMode = mode)
+                result[result.lastIndex] = lastSeg.copy(passThroughMode = mode, timeoutMsOverride = segTimeout)
             }
         }
         return result

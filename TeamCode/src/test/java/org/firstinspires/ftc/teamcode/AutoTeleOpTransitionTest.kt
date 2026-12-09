@@ -257,6 +257,36 @@ class AutoTeleOpTransitionTest {
             registeredMeta!!.autoTransition == AutoTeleOpPreselector.RED_TELEOP_NAME ||
                 registeredMeta!!.autoTransition == AutoTeleOpPreselector.BLUE_TELEOP_NAME
         )
+
+        // Also verify explicit multi-DEX TeleOp & Tuning registrar registers all key TeleOp classes
+        val allRegistrar = AutoTeleOpPreselector::class.java.getDeclaredMethod(
+            "registerAllTeamTeleOpAndTuningOpModes",
+            AnnotatedOpModeManager::class.java
+        )
+        assertTrue(allRegistrar.isAnnotationPresent(OpModeRegistrar::class.java))
+        assertTrue(Modifier.isPublic(allRegistrar.modifiers))
+        assertTrue(Modifier.isStatic(allRegistrar.modifiers))
+
+        val explicitlyRegistered = mutableSetOf<Class<*>>()
+        val collectorManager = object : AnnotatedOpModeManager {
+            override fun register(clazz: Class<*>?) {
+                if (clazz != null) explicitlyRegistered.add(clazz)
+            }
+            override fun register(name: String?, clazz: Class<out OpMode>?) {
+                if (clazz != null) explicitlyRegistered.add(clazz)
+            }
+            override fun register(meta: OpModeMeta?, clazz: Class<out OpMode>?) {
+                if (clazz != null) explicitlyRegistered.add(clazz)
+            }
+            override fun register(name: String?, opModeInstance: OpMode?) = Unit
+            override fun register(meta: OpModeMeta?, opModeInstance: OpMode?) = Unit
+        }
+        AutoTeleOpPreselector.registerAllTeamTeleOpAndTuningOpModes(collectorManager)
+        assertTrue(explicitlyRegistered.contains(BioBuzzRedTeleop::class.java))
+        assertTrue(explicitlyRegistered.contains(BioBuzzBlueTeleop::class.java))
+        assertTrue(explicitlyRegistered.contains(BioBuzzMecanumTeleop::class.java))
+        assertTrue(explicitlyRegistered.contains(BioBuzzSoloTeleop::class.java))
+        assertTrue(explicitlyRegistered.contains(BioBuzzTeleopTuning::class.java))
     }
 
     @Test
