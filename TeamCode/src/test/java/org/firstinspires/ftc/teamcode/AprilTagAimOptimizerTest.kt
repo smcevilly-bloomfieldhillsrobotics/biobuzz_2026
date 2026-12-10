@@ -22,14 +22,14 @@ import kotlin.math.sin
 class AprilTagAimOptimizerTest {
 
     private val mount = AprilTagAimOptimizer.CameraMount(
-        offsetRightInches = -3.25,   // 3.25" LEFT of robot center
-        offsetForwardInches = -4.0,  // 4.0" BACK from robot center
+        offsetRightInches = 2.375,   // 2.375" RIGHT of robot center
+        offsetForwardInches = -2.94, // 2.94" BACK from robot center
         heightInches = 15.5,
         pitchUpDegrees = 30.0
     )
 
     /**
-     * Synthetic pinhole camera model for a camera mounted at [mount] (3.25" left, 4.0" back,
+     * Synthetic pinhole camera model for a camera mounted at [mount] (2.375" right, 2.94" back,
      * 15.5" high, pitched 30° upward) viewing a tag at `(robotRightIn, robotFwdIn, tagHeightIn)`.
      */
     private fun makeSampleFromRobotWorld(
@@ -383,12 +383,12 @@ class AprilTagAimOptimizerTest {
             assertEquals(HiveCellState.TIPPED_UP, fused.hiveState)
         }
 
-        // 2. Verify TIPPED_UP baseline (56.0" horizontal -> exact 1450.0 ticks/sec with ZERO bogus flat-Hive boost)
-        assertEquals(1450.0, IntakeLauncherSubsystem.TARGET_VELOCITY, 1e-6)
+        // 2. Verify TIPPED_UP baseline (56.0" horizontal -> exact 1462.26 ticks/sec with ZERO bogus flat-Hive boost)
+        assertEquals(1462.26, IntakeLauncherSubsystem.TARGET_VELOCITY, 1e-6)
         assertEquals(0.0, IntakeLauncherSubsystem.computeTipHeightVelocityBoost(49.0), 1e-6)
         assertEquals(0.0, IntakeLauncherSubsystem.computeHiveStateVelocityOffset(HiveCellState.TIPPED_UP), 1e-6)
         assertEquals(
-            1450.0,
+            1462.26,
             IntakeLauncherSubsystem.getDistanceScaledVelocity(
                 distanceInches = 56.0,
                 tagHeightInches = 49.0
@@ -396,7 +396,7 @@ class AprilTagAimOptimizerTest {
             0.01
         )
         assertEquals(
-            1550.0,
+            1551.86,
             IntakeLauncherSubsystem.getDistanceScaledVelocity(
                 distanceInches = 96.0,
                 tagHeightInches = 49.0
@@ -542,14 +542,26 @@ class AprilTagAimOptimizerTest {
 
     @Test
     fun distanceParallaxAimOffsetMaintainsConstantLateralBarrelAlignment() {
-        val expectedLateralIn = 56.0 * kotlin.math.tan(Math.toRadians(DriverControls.STATIC_AIM_OFFSET_DEGREES))
-        assertEquals(-5.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-4)
-        assertEquals(-5.0, DriverControls.computeAimOffsetDegrees(null), 1e-4)
+        val savedOffset = DriverControls.STATIC_AIM_OFFSET_DEGREES
+        try {
+            // Default robot-center aim offset is now 0.0° (camera +2.375" right parallax is already projected out)
+            assertEquals(0.0, DriverControls.STATIC_AIM_OFFSET_DEGREES, 1e-6)
+            assertEquals(0.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-6)
+            assertEquals(0.0, DriverControls.computeAimOffsetDegrees(null), 1e-6)
 
-        for (distIn in listOf(28.0, 42.0, 56.0, 76.0, 96.0)) {
-            val offsetDeg = DriverControls.computeAimOffsetDegrees(distIn)
-            val recoveredLateralIn = distIn * kotlin.math.tan(Math.toRadians(offsetDeg))
-            assertEquals("Constant barrel lateral offset @ $distIn\"", expectedLateralIn, recoveredLateralIn, 0.02)
+            // If a non-zero barrel lateral offset is tuned (e.g. -3.0° @ 56"), parallax scales constantly across distance
+            DriverControls.STATIC_AIM_OFFSET_DEGREES = -3.0
+            val expectedLateralIn = 56.0 * kotlin.math.tan(Math.toRadians(DriverControls.STATIC_AIM_OFFSET_DEGREES))
+            assertEquals(-3.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-4)
+            assertEquals(-3.0, DriverControls.computeAimOffsetDegrees(null), 1e-4)
+
+            for (distIn in listOf(28.0, 42.0, 56.0, 76.0, 96.0)) {
+                val offsetDeg = DriverControls.computeAimOffsetDegrees(distIn)
+                val recoveredLateralIn = distIn * kotlin.math.tan(Math.toRadians(offsetDeg))
+                assertEquals("Constant barrel lateral offset @ $distIn\"", expectedLateralIn, recoveredLateralIn, 0.02)
+            }
+        } finally {
+            DriverControls.STATIC_AIM_OFFSET_DEGREES = savedOffset
         }
     }
 
@@ -1033,13 +1045,12 @@ class AprilTagAimOptimizerTest {
     }
 
     @Test
-    fun independentDualLaunchersUseSingleShootTriggerAndLatchEachServoOnlyAfterItsSideHitsSpeed() {
+    fun sharedShaftLauncherUsesSinglePollenEncoderForSoftwarePidfAndServoLatching() {
         val savedMaster = IntakeLauncherSubsystem.TARGET_VELOCITY
         val savedNectar = IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY
         val savedPollen = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
         try {
-            assertEquals(1450.0, LauncherConfig.NECTAR_TARGET_VELOCITY, 1e-6)
-            assertEquals(1450.0, LauncherConfig.POLLEN_TARGET_VELOCITY, 1e-6)
+            assertEquals(1462.26, LauncherConfig.POLLEN_TARGET_VELOCITY, 1e-6)
 
             val hw = RobotHardware()
             val subsystem = IntakeLauncherSubsystem(hw)
@@ -1051,20 +1062,26 @@ class AprilTagAimOptimizerTest {
             assertEquals(5.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
             assertEquals(1.0, subsystem.decreaseVelocityTuningStep(), 1e-6)
             assertEquals(1.0, subsystem.decreaseVelocityTuningStep(), 1e-6) // clamps at min 1.0
-            subsystem.adjustNectarLauncherVelocity(subsystem.tuningVelocityStepTicks)
-            assertEquals(1451.0, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, 1e-6)
-            assertEquals(1450.0, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, 1e-6)
+            subsystem.adjustPollenLauncherVelocity(subsystem.tuningVelocityStepTicks)
+            assertEquals(1463.26, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, 1e-6)
+            assertEquals(1463.26, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, 1e-6)
             repeat(6) { subsystem.increaseVelocityTuningStep() }
             assertEquals(200.0, subsystem.tuningVelocityStepTicks, 1e-6)
             assertEquals(200.0, subsystem.increaseVelocityTuningStep(), 1e-6) // clamps at max 200.0
 
-            // Configure independent speeds: Right (Nectar) = 1550, Left (Pollen) = 1400 (@ 56" base distance)
-            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1550.0
+            // Verify SharedFlywheelController software PIDF power calculation (32767 full-scale PWM)
+            val ctrl = IntakeLauncherSubsystem.SharedFlywheelController()
+            val pSpinup = ctrl.computePower(1450.0, 0.0, p = 300.0, i = 0.0, d = 0.0, f = 13.54, nowNanos = 1_000_000_000L)
+            assertEquals(1.0, pSpinup, 1e-6) // saturates at full power during spin-up
+            val pSteady = ctrl.computePower(1450.0, 1450.0, p = 300.0, i = 0.0, d = 0.0, f = 13.54, nowNanos = 1_020_000_000L)
+            assertEquals((13.54 * 1450.0) / 32767.0, pSteady, 1e-4) // pure feedforward at zero error
+            val pStop = ctrl.computePower(0.0, 1450.0, p = 300.0, i = 0.0, d = 0.0, f = 13.54, nowNanos = 1_040_000_000L)
+            assertEquals(0.0, pStop, 1e-6) // coasts smoothly to zero
+
+            // Configure shared flywheel target = 1400 (@ 56" base distance) -> 1425 @ 66" (min 1410)
             IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1400.0
 
-            // 1. Single spin-up button (A) + Single shoot trigger (RT = 0.8f, LT = 0.0f) at 66.0" (+25 ticks/s distance scale):
-            //    Expected targets: Nectar = 1575.0 (min 1560.0), Pollen = 1425.0 (min 1410.0).
-            //    Pollen (Left) has already reached 1418.0 (>= 1410.0), while Nectar (Right) is still at 1490.0 (< 1560.0).
+            // 1. Pollen below min (1380 < 1410) even if Nectar override were high -> BOTH servos stay closed!
             subsystem.update(
                 spinUpLaunchers = true,
                 nectarTrigger = 0.8f,
@@ -1073,18 +1090,30 @@ class AprilTagAimOptimizerTest {
                 leftBumper = false,
                 distanceToAprilTagInches = 66.0,
                 tagHeightInches = 49.0,
-                measuredNectarVelOverride = 1490.0,
+                measuredNectarVelOverride = 1600.0,
+                measuredPollenVelOverride = 1380.0
+            )
+            assertEquals(1422.4, subsystem.currentPollenTargetVelocity, 1e-6)
+            assertEquals(1422.4, subsystem.currentNectarTargetVelocity, 1e-6)
+            assertFalse("Pollen servo must stay closed while Pollen encoder < min", subsystem.isPollenFiringLatched)
+            assertFalse("Nectar servo must stay closed while Pollen encoder < min", subsystem.isNectarFiringLatched)
+
+            // 2. Pollen hits speed (1418 >= 1410) -> BOTH servos latch open together!
+            subsystem.update(
+                spinUpLaunchers = true,
+                nectarTrigger = 0.8f,
+                pollenTrigger = 0.0f,
+                rightBumper = false,
+                leftBumper = false,
+                distanceToAprilTagInches = 66.0,
+                tagHeightInches = 49.0,
+                measuredNectarVelOverride = 0.0,
                 measuredPollenVelOverride = 1418.0
             )
-            assertEquals(1575.0, subsystem.currentNectarTargetVelocity, 1e-6)
-            assertEquals(1425.0, subsystem.currentPollenTargetVelocity, 1e-6)
-            assertTrue("Left (Pollen) servo must open once Pollen reaches speed", subsystem.isPollenFiringLatched)
-            assertFalse("Right (Nectar) servo must remain closed until Nectar reaches speed", subsystem.isNectarFiringLatched)
+            assertTrue("Pollen servo must open once Pollen encoder hits speed", subsystem.isPollenFiringLatched)
+            assertTrue("Nectar servo must open together once Pollen encoder hits speed", subsystem.isNectarFiringLatched)
 
-            // 2. Next tick (RT still held): a Pollen ball exits and dips Pollen RPM to 1320 (< 1410),
-            //    while Nectar (Right) finishes spinning up to 1565 (>= 1560):
-            //    - Left (Pollen) servo MUST STAY LATCHED OPEN until RT is released!
-            //    - Right (Nectar) servo NOW OPENS & LATCHES!
+            // 3. Ball dip on Pollen encoder (1320 < 1410) while RT held -> BOTH servos stay latched open!
             subsystem.update(
                 spinUpLaunchers = true,
                 nectarTrigger = 0.8f,
@@ -1093,13 +1122,13 @@ class AprilTagAimOptimizerTest {
                 leftBumper = false,
                 distanceToAprilTagInches = 66.0,
                 tagHeightInches = 49.0,
-                measuredNectarVelOverride = 1565.0,
+                measuredNectarVelOverride = 0.0,
                 measuredPollenVelOverride = 1320.0
             )
-            assertTrue("Left (Pollen) servo must stay latched open through ball RPM dips while RT is held", subsystem.isPollenFiringLatched)
-            assertTrue("Right (Nectar) servo must open once Nectar hits speed", subsystem.isNectarFiringLatched)
+            assertTrue("Pollen servo must stay latched through ball dips while RT held", subsystem.isPollenFiringLatched)
+            assertTrue("Nectar servo must stay latched through ball dips while RT held", subsystem.isNectarFiringLatched)
 
-            // 3. Releasing RT closes BOTH servos immediately
+            // 4. Releasing RT closes BOTH servos immediately
             subsystem.update(
                 spinUpLaunchers = true,
                 nectarTrigger = 0.0f,
@@ -1108,21 +1137,17 @@ class AprilTagAimOptimizerTest {
                 leftBumper = false,
                 distanceToAprilTagInches = 66.0,
                 tagHeightInches = 49.0,
-                measuredNectarVelOverride = 1575.0,
                 measuredPollenVelOverride = 1425.0
             )
             assertFalse("Releasing RT must close Right (Nectar) servo immediately", subsystem.isNectarFiringLatched)
             assertFalse("Releasing RT must close Left (Pollen) servo immediately", subsystem.isPollenFiringLatched)
 
-            // 4. Autonomous LaunchRoutineCommand: independent speeds, per-side servo latching, and dual-barrel 4-ball dip exit
+            // 5. Autonomous LaunchRoutineCommand: single Pollen encoder gating + 4-ball dip early exit
             var nowMs = 1_000L
-            var measNectar = 1480.0
-            var measPollen = 1395.0
+            var measPollen = 1350.0
             val autoCmd = LaunchRoutineCommand(
                 clockMs = { nowMs },
-                targetVelocity = 1550.0,
                 pollenTargetVelocity = 1400.0,
-                measuredVelocitySupplier = { measNectar },
                 measuredPollenVelocitySupplier = { measPollen },
                 tagValidator = { true },
                 minSpinupMs = 250L,
@@ -1134,39 +1159,27 @@ class AprilTagAimOptimizerTest {
             autoCmd.start()
             nowMs = 1_260L
             autoCmd.execute()
-            assertTrue("Pollen servo must latch open at 1395 (>= 1385)", autoCmd.isPollenServoOpen)
-            assertFalse("Nectar servo must stay closed while at 1480 (< 1535)", autoCmd.isNectarServoOpen)
-            assertFalse("Full 2-barrel launch timer waits for second barrel spin-up", autoCmd.isLaunching)
+            assertFalse("Servos must remain closed while Pollen encoder is 1350 (< 1385)", autoCmd.isPollenServoOpen)
+            assertFalse(autoCmd.isLaunching)
 
-            // Nectar hits 1545 while Pollen dips slightly -> both latched open & Phase 1 launches!
+            // Pollen hits 1395 (>= 1385) -> both servos open & Phase 1 launches!
             nowMs = 1_320L
-            measNectar = 1545.0
-            measPollen = 1340.0
+            measPollen = 1395.0
             autoCmd.execute()
             assertTrue(autoCmd.isPollenServoOpen)
             assertTrue(autoCmd.isNectarServoOpen)
             assertTrue(autoCmd.isLaunching)
 
-            // Recover both barrels, then fire 2 balls from Left (Pollen) + 2 balls from Right (Nectar) = 4 total exits!
-            nowMs = 1_360L
-            measNectar = 1550.0
-            measPollen = 1400.0
-            autoCmd.execute()
-
-            // 2 Pollen ball dips
-            for (step in 0 until 2) {
+            // 4 ball dips detected strictly on the single Pollen encoder
+            nowMs = 1_360L; measPollen = 1400.0; autoCmd.execute()
+            for (step in 0 until 4) {
                 nowMs += 80L; measPollen = 1330.0; autoCmd.execute()
                 nowMs += 80L; measPollen = 1400.0; autoCmd.execute()
-            }
-            // 2 Nectar ball dips
-            for (step in 0 until 2) {
-                nowMs += 80L; measNectar = 1480.0; autoCmd.execute()
-                nowMs += 80L; measNectar = 1550.0; autoCmd.execute()
             }
             assertEquals(4, autoCmd.detectedBallExitsCount)
             nowMs += 250L
             autoCmd.execute()
-            assertTrue("LaunchRoutineCommand must finish early after 2 Pollen + 2 Nectar ball exits settle", autoCmd.isFinished())
+            assertTrue("LaunchRoutineCommand must finish early after 4 Pollen-encoder ball exits settle", autoCmd.isFinished())
         } finally {
             IntakeLauncherSubsystem.TARGET_VELOCITY = savedMaster
             IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = savedNectar
@@ -1211,16 +1224,15 @@ class AprilTagAimOptimizerTest {
             assertEquals(25.0, subsystem.tuningPidfStep, 1e-6)
             assertEquals(25.0, subsystem.increasePidfTuningStep(), 1e-6) // clamp max
 
-            // 2. Independent per-motor PIDF & speeds + JSON persistence round-trip
-            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1525.0
+            // 2. Single-encoder Pollen PIDF & speed + JSON persistence round-trip (mirrors to Nectar/Master)
             IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1410.0
-            subsystem.setNectarPIDF(275.5, 0.0, 1.25, 13.62)
+            IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY = 1410.0
             subsystem.setPollenPIDF(238.0, 0.0, 0.75, 14.85)
 
-            assertEquals(275.5, LauncherConfig.NECTAR_P, 1e-6)
-            assertEquals(13.62, LauncherConfig.NECTAR_F, 1e-6)
             assertEquals(238.0, LauncherConfig.POLLEN_P, 1e-6)
             assertEquals(14.85, LauncherConfig.POLLEN_F, 1e-6)
+            assertEquals(238.0, LauncherConfig.NECTAR_P, 1e-6)
+            assertEquals(14.85, LauncherConfig.NECTAR_F, 1e-6)
 
             assertTrue("saveTuningToJson must succeed", IntakeLauncherSubsystem.saveTuningToJson(tempFile))
 
@@ -1230,11 +1242,7 @@ class AprilTagAimOptimizerTest {
             IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY = 1450.0
 
             assertTrue("loadTuningFromJsonIfPresent must restore saved values", IntakeLauncherSubsystem.loadTuningFromJsonIfPresent(tempFile))
-            assertEquals(1525.0, IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY, 1e-6)
             assertEquals(1410.0, IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY, 1e-6)
-            assertEquals(275.5, IntakeLauncherSubsystem.NECTAR_P, 1e-6)
-            assertEquals(1.25, IntakeLauncherSubsystem.NECTAR_D, 1e-6)
-            assertEquals(13.62, IntakeLauncherSubsystem.NECTAR_F, 1e-6)
             assertEquals(238.0, IntakeLauncherSubsystem.POLLEN_P, 1e-6)
             assertEquals(0.75, IntakeLauncherSubsystem.POLLEN_D, 1e-6)
             assertEquals(14.85, IntakeLauncherSubsystem.POLLEN_F, 1e-6)
@@ -1403,5 +1411,584 @@ class AprilTagAimOptimizerTest {
         assertFalse(lastCmd.isActive)
         assertEquals(FlywheelPidfAutoTuner.DriveControlMode.CLOSED_LOOP_VELOCITY, lastCmd.controlMode)
         assertEquals(0.0, lastCmd.nectarTargetVelocity, 1e-6)
+    }
+
+    /**
+     * Synthesizes realistic 3D/2D fiducial samples for any robot pose `(robotX, robotY, robotHeadingDeg)`
+     * viewing a BIOBUZZ Hive face (`faceGroup` `0..3`) in [hiveState] at physical tag height [tagHeightIn],
+     * optionally using a different physical camera mount (e.g. bent camera pitch) to prove pitch invariance.
+     */
+    private fun makeFieldHiveFaceSamples(
+        faceGroup: Int,
+        hiveState: HiveCellState,
+        tagHeightIn: Double,
+        robotXIn: Double,
+        robotYIn: Double,
+        robotHeadingDeg: Double,
+        tagIds: List<Int> = ((30 + faceGroup * 4)..(33 + faceGroup * 4)).toList(),
+        physicalMount: AprilTagAimOptimizer.CameraMount = mount
+    ): List<AprilTagAimOptimizer.RawFiducialSample> {
+        val (cellX, cellY) = AprilTagAimOptimizer.getHiveFaceCenterPedroXY(faceGroup, hiveState, 27.0)!!
+        val isAudienceFace = (faceGroup == 1 || faceGroup == 2)
+        val faceInwardDeg = AprilTagAimOptimizer.faceInwardHeadingDegrees(faceGroup)
+        val psiDeg = AprilTagAimOptimizer.wrapDegrees(robotHeadingDeg - faceInwardDeg)
+        val headingRad = Math.toRadians(robotHeadingDeg)
+        val cosH = cos(headingRad)
+        val sinH = sin(headingRad)
+
+        return tagIds.map { id ->
+            val sOnFace = -AprilTagAimOptimizer.tagToCellCenterRightInches(id)
+            // Audience face viewer looks North (+Y): +s (right) is +X (East); Far face viewer looks South (-Y): +s is -X (West)
+            val tagFieldX = if (isAudienceFace) cellX + sOnFace else cellX - sOnFace
+            val tagFieldY = cellY
+            val dx = tagFieldX - robotXIn
+            val dy = tagFieldY - robotYIn
+
+            // Project field vector into robot horizontal frame (+fwd along heading, +right 90° CW)
+            val robotFwdIn = dx * cosH + dy * sinH
+            val robotRightIn = dx * sinH - dy * cosH
+
+            val camRightIn = robotRightIn - physicalMount.offsetRightInches
+            val camHorizFwdIn = robotFwdIn - physicalMount.offsetForwardInches
+            val camDeltaUpIn = tagHeightIn - physicalMount.heightInches
+
+            val p = Math.toRadians(physicalMount.pitchUpDegrees)
+            val camZIn = camHorizFwdIn * cos(p) + camDeltaUpIn * sin(p)
+            val camYIn = camHorizFwdIn * sin(p) - camDeltaUpIn * cos(p)
+            val tx2dDeg = Math.toDegrees(atan2(camRightIn, camZIn))
+            val ty2dDeg = Math.toDegrees(atan2(-camYIn, camZIn))
+
+            AprilTagAimOptimizer.RawFiducialSample(
+                id = id,
+                tx2dDegrees = tx2dDeg,
+                ty2dDegrees = ty2dDeg,
+                camXInches = camRightIn,
+                camYInches = camYIn,
+                camZInches = camZIn,
+                yawDegrees = -psiDeg
+            )
+        }
+    }
+
+    @Test
+    fun pureKotlinSolverColdStartsAcrossAllHiveFacesHandlesAngledSingleTagsAndBypassesBotpose() {
+        assertFalse(
+            "Limelight internal botpose must be disabled by default in favor of the Kotlin solver",
+            LimelightAimingSubsystem.USE_LIMELIGHT_BOTPOSE
+        )
+
+        // 1. Pure-Kotlin multi-tag 3-DOF cold-start across all 4 Hive faces (UP & DOWN, rotated headings, 2..4 tags)
+        data class ColdCase(
+            val faceGroup: Int,
+            val state: HiveCellState,
+            val heightIn: Double,
+            val trueX: Double,
+            val trueY: Double,
+            val trueHeadingDeg: Double,
+            val subsetIndices: List<Int>
+        )
+        val cases = listOf(
+            ColdCase(1, HiveCellState.TIPPED_UP, 49.0, 44.0, 16.0, 72.0, listOf(0, 1, 2, 3)),      // Red Aud UP, angled 4 tags
+            ColdCase(1, HiveCellState.TIPPED_UP, 49.0, 62.0, 20.0, 108.0, listOf(0, 1)),           // Red Aud UP, only 2 left tags
+            ColdCase(2, HiveCellState.TIPPED_DOWN, 35.5, 92.0, 18.0, 104.0, listOf(1, 2, 3)),      // Blue Aud DOWN, 3 tags
+            ColdCase(0, HiveCellState.TIPPED_UP, 49.0, 64.0, 130.0, 286.0, listOf(0, 1, 2, 3)),    // Red Far UP, angled 4 tags
+            ColdCase(3, HiveCellState.TIPPED_DOWN, 35.5, 88.0, 126.0, 254.0, listOf(1, 2))         // Blue Far DOWN, inner 2 tags
+        )
+        for (c in cases) {
+            val allIds = ((30 + c.faceGroup * 4)..(33 + c.faceGroup * 4)).toList()
+            val selectedIds = c.subsetIndices.map { allIds[it] }
+            val samples = makeFieldHiveFaceSamples(
+                faceGroup = c.faceGroup,
+                hiveState = c.state,
+                tagHeightIn = c.heightIn,
+                robotXIn = c.trueX,
+                robotYIn = c.trueY,
+                robotHeadingDeg = c.trueHeadingDeg,
+                tagIds = selectedIds
+            )
+            val solved = AprilTagAimOptimizer.solveKotlinColdStartPose(
+                samples = samples,
+                mount = mount,
+                tippedUpHeightInches = 49.0,
+                tippedDownHeightInches = 35.5,
+                frameTimestampMs = 250.0,
+                totalLatencySec = 0.035
+            )
+            assertNotNull("Kotlin cold-start must solve face ${c.faceGroup} (${selectedIds})", solved)
+            assertEquals("Heading @ face ${c.faceGroup}", AprilTagAimOptimizer.wrapDegrees(c.trueHeadingDeg), solved!!.headingDeg, 0.5)
+            assertEquals("X @ face ${c.faceGroup}", c.trueX, solved.xInches, 0.5)
+            assertEquals("Y @ face ${c.faceGroup}", c.trueY, solved.yInches, 0.5)
+            assertEquals(c.state, solved.hiveState)
+        }
+
+        // Single tag MUST be rejected for 3-DOF cold-start (requires IMU or >= 2 tags)
+        val oneTagOnly = makeFieldHiveFaceSamples(1, HiveCellState.TIPPED_UP, 49.0, 57.0, 16.0, 90.0, listOf(35))
+        assertNull(AprilTagAimOptimizer.solveKotlinColdStartPose(oneTagOnly, mount = mount))
+
+        // 2. Angled single-tag IMU-assisted (X, Y) at R1 (X=32.75, Y=14.0, heading=62°):
+        //    Seeing ONLY leftmost tag 34 vs ONLY rightmost tag 37 must both reconstruct (32.75, 14.0) without 6" depth bias!
+        val singleLeftAtR1 = makeFieldHiveFaceSamples(1, HiveCellState.TIPPED_UP, 49.0, 32.75, 14.0, 62.0, listOf(34))
+        val singleRightAtR1 = makeFieldHiveFaceSamples(1, HiveCellState.TIPPED_UP, 49.0, 32.75, 14.0, 62.0, listOf(37))
+        val estLeft = AprilTagAimOptimizer.solveImuAssistedPositionXY(singleLeftAtR1, headingAtCaptureDeg = 62.0, mount = mount)
+        val estRight = AprilTagAimOptimizer.solveImuAssistedPositionXY(singleRightAtR1, headingAtCaptureDeg = 62.0, mount = mount)
+        assertNotNull(estLeft)
+        assertNotNull(estRight)
+        assertEquals(32.75, estLeft!!.xInches, 0.35)
+        assertEquals(14.00, estLeft.yInches, 0.35)
+        assertEquals(32.75, estRight!!.xInches, 0.35)
+        assertEquals(14.00, estRight.yInches, 0.35)
+
+        // 3. TeleopFieldLocalizer full lifecycle with visionEstimate = null (100% pure Kotlin):
+        val localizer = TeleopFieldLocalizer(AllianceColor.RED)
+        val coldSamples = makeFieldHiveFaceSamples(1, HiveCellState.TIPPED_UP, 49.0, 57.0, 16.0, 90.0)
+        fun kotlinColdEst(ts: Double): MT1VisionLocalizer.VisionEstimate {
+            val s = AprilTagAimOptimizer.solveKotlinColdStartPose(coldSamples, mount = mount, frameTimestampMs = ts)!!
+            val p = com.pedropathing.math.Pose(s.xInches, s.yInches, Math.toRadians(s.headingDeg))
+            return MT1VisionLocalizer.VisionEstimate(p, p, 27.0, MT1VisionLocalizer.HiveState.AUDIENCE_UP, s.tagCount, s.horizontalDistanceInches, 0.03, true, ts, 0.035)
+        }
+        assertEquals(
+            TeleopFieldLocalizer.PoseAction.NONE,
+            localizer.update(1000L, 0.0, 0.0, 0.0, 0.0, null, kotlinColdStartSupplier = { kotlinColdEst(100.0) }).action
+        )
+        val snap = localizer.update(1040L, 0.0, 0.0, 0.0, 0.0, null, kotlinColdStartSupplier = { kotlinColdEst(140.0) })
+        assertEquals(TeleopFieldLocalizer.PoseAction.SNAP_FULL_POSE, snap.action)
+        assertEquals(57.0, snap.newXInches, 0.35)
+        assertEquals(16.0, snap.newYInches, 0.35)
+        assertEquals(90.0, snap.newHeadingDeg, 0.35)
+
+        // Once localized, 3-frame multi-tag Kotlin stationary collision recovery heals an 18" defense bump while keeping IMU heading
+        val bumpedSamples = makeFieldHiveFaceSamples(1, HiveCellState.TIPPED_UP, 49.0, 57.0, 34.0, 90.0)
+        assertEquals(
+            TeleopFieldLocalizer.PoseAction.NONE,
+            localizer.update(1200L, 57.0, 16.0, 90.0, 0.0, null, imuAssistedSupplier = { h ->
+                AprilTagAimOptimizer.solveImuAssistedPositionXY(bumpedSamples, h, mount = mount, frameTimestampMs = 200.0)
+            }).action
+        )
+        assertEquals(
+            TeleopFieldLocalizer.PoseAction.NONE,
+            localizer.update(1240L, 57.0, 16.0, 90.0, 0.0, null, imuAssistedSupplier = { h ->
+                AprilTagAimOptimizer.solveImuAssistedPositionXY(bumpedSamples, h, mount = mount, frameTimestampMs = 240.0)
+            }).action
+        )
+        val rec = localizer.update(1280L, 57.0, 16.0, 90.0, 0.0, null, imuAssistedSupplier = { h ->
+            AprilTagAimOptimizer.solveImuAssistedPositionXY(bumpedSamples, h, mount = mount, frameTimestampMs = 280.0)
+        })
+        assertEquals(TeleopFieldLocalizer.PoseAction.BLEND_XY_ONLY, rec.action)
+        assertEquals(34.0, rec.newYInches, 0.35)
+        assertEquals(90.0, rec.newHeadingDeg, 1e-6)
+    }
+
+    @Test
+    fun hiveHeightComputesExactPitchInvariant3dSlantDistanceAcrossTagAndRimReferences() {
+        val savedUpTag = LimelightAimingSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES
+        val savedUpRim = LimelightAimingSubsystem.TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES
+        val savedRef = LimelightAimingSubsystem.DISTANCE_3D_REFERENCE_HEIGHT_INCHES
+        try {
+            // Physical Hive example: tag center @ 52.2" TIPPED_UP, scoring rim @ 56.0", launcher exit @ 14.0"
+            // Camera physically bent to 21° while software mount still says 30° -> BOTH horizontal & 3D slant stay exact!
+            val bentPhysicalMount = mount.copy(pitchUpDegrees = 21.0)
+            val (cellX, cellY) = AprilTagAimOptimizer.getHiveFaceCenterPedroXY(1, HiveCellState.TIPPED_UP, 27.0)!!
+            val samples = makeFieldHiveFaceSamples(
+                faceGroup = 1,
+                hiveState = HiveCellState.TIPPED_UP,
+                tagHeightIn = 52.2,
+                robotXIn = cellX,
+                robotYIn = cellY - 50.0, // Exactly 50.00" horizontal distance to Red Audience UP cell center
+                robotHeadingDeg = 90.0,
+                physicalMount = bentPhysicalMount
+            )
+
+            val fusedToRimFromLauncher = AprilTagAimOptimizer.fuseCluster(
+                samples = samples,
+                filterRange = 34..37,
+                mount = mount, // Assumes 30°, physical camera is 21°!
+                usePitchInvariantDistance = true,
+                tippedUpHeightInches = 52.2,
+                tippedUpTarget3dHeightInches = 56.0,
+                reference3dHeightInches = 14.0
+            )
+            assertNotNull(fusedToRimFromLauncher)
+            assertEquals("Horizontal distance must remain 50.0\" despite 9° camera pitch bend", 50.0, fusedToRimFromLauncher!!.horizontalDistanceInches, 0.25)
+            // Expected 3D slant from 14.0" launcher exit to 56.0" Hive rim at 50.0" horizontal = hypot(50.0, 42.0) = 65.30"
+            val expected3d = kotlin.math.hypot(50.0, 56.0 - 14.0)
+            assertEquals(expected3d, fusedToRimFromLauncher.distanceInches, 0.25)
+
+            LimelightAimingSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES = 52.2
+            LimelightAimingSubsystem.TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES = 56.0
+            LimelightAimingSubsystem.DISTANCE_3D_REFERENCE_HEIGHT_INCHES = 14.0
+            assertEquals(
+                expected3d,
+                LimelightAimingSubsystem.compute3dSlantDistanceFromHorizontal(50.0, HiveCellState.TIPPED_UP),
+                1e-6
+            )
+        } finally {
+            LimelightAimingSubsystem.TIPPED_UP_TAG_HEIGHT_INCHES = savedUpTag
+            LimelightAimingSubsystem.TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES = savedUpRim
+            LimelightAimingSubsystem.DISTANCE_3D_REFERENCE_HEIGHT_INCHES = savedRef
+        }
+    }
+
+    @Test
+    fun fastTippedDownRerouteSoloTeleopControlsAndRepairedFmapsAreValid() {
+        // 1. Confirmed TIPPED_DOWN Hive face aborts in 220ms instead of burning 1000ms,
+        //    whereas pure occlusion (no raw tags seen) still waits the full 1000ms!
+        var nowMs = 5_000L
+        val fastAbortCmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            pollenTargetVelocity = 1440.0,
+            measuredPollenVelocitySupplier = { 1440.0 },
+            tagValidator = { false },
+            loweredTagDetectedSupplier = { true },
+            maxTagWaitMs = 1_000L,
+            onStart = {}
+        )
+        fastAbortCmd.start()
+        nowMs = 5_100L; fastAbortCmd.execute()
+        assertFalse(fastAbortCmd.isFinished())
+        nowMs = 5_330L; fastAbortCmd.execute() // 230ms >= 220ms confirmed TIPPED_DOWN
+        assertTrue("Confirmed TIPPED_DOWN face must trigger fast reroute at ~220ms", fastAbortCmd.isFinished())
+        assertTrue(fastAbortCmd.abortedNoTag)
+
+        nowMs = 8_000L
+        val occludedCmd = LaunchRoutineCommand(
+            clockMs = { nowMs },
+            pollenTargetVelocity = 1440.0,
+            measuredPollenVelocitySupplier = { 1440.0 },
+            tagValidator = { false },
+            loweredTagDetectedSupplier = { false },
+            maxTagWaitMs = 1_000L,
+            onStart = {}
+        )
+        occludedCmd.start()
+        nowMs = 8_500L; occludedCmd.execute()
+        assertFalse("Pure camera occlusion must NOT prematurely reroute at 500ms", occludedCmd.isFinished())
+        nowMs = 9_010L; occludedCmd.execute()
+        assertTrue(occludedCmd.isFinished())
+        assertTrue(occludedCmd.abortedNoTag)
+
+        // 2. BioBuzzSoloTeleop 1-player mechanism mapping & registration metadata
+        val soloAnnot = BioBuzzSoloTeleop::class.java.getAnnotation(com.qualcomm.robotcore.eventloop.opmode.TeleOp::class.java)
+        assertNotNull(soloAnnot)
+        assertEquals("BioBuzz Solo Teleop (1 Player)", soloAnnot!!.name)
+        assertEquals("Competition", soloAnnot.group)
+        assertNotNull(BioBuzzSoloTeleop::class.java.getConstructor())
+
+        // Pulling RT alone auto-spins flywheels & passes shoot trigger without requiring 'A' pre-spin first
+        val rtAutoSpin = BioBuzzSoloTeleop.resolveSoloMechanisms(
+            preSpinLatched = false,
+            intakeLatched = false,
+            rightTrigger = 0.85f,
+            rightBumper = false,
+            leftBumper = false
+        )
+        assertTrue(rtAutoSpin.spinUpFlywheels)
+        assertEquals(0.85f, rtAutoSpin.shootTrigger, 1e-5f)
+
+        // Hands-free 'X' intake latch runs intake forward, and pressing LB (reverse/unjam) clears the latch
+        val latchedIn = BioBuzzSoloTeleop.resolveSoloMechanisms(
+            preSpinLatched = true,
+            intakeLatched = true,
+            rightTrigger = 0.0f,
+            rightBumper = false,
+            leftBumper = false
+        )
+        assertTrue(latchedIn.intakeForward)
+        assertFalse(latchedIn.intakeReverse)
+        assertTrue(latchedIn.updatedIntakeLatch)
+
+        val unjamOverride = BioBuzzSoloTeleop.resolveSoloMechanisms(
+            preSpinLatched = true,
+            intakeLatched = true,
+            rightTrigger = 0.0f,
+            rightBumper = true,
+            leftBumper = true
+        )
+        assertFalse(unjamOverride.intakeForward)
+        assertTrue(unjamOverride.intakeReverse)
+        assertFalse("LB reverse must clear hands-free intake latch", unjamOverride.updatedIntakeLatch)
+
+        // 3. Verify all 3 .fmap files in fmaps/ have FTC 3.6576m dimensions and upright vertical Pitch=0° matrices
+        val repoRoot = java.io.File("..").canonicalFile.let {
+            if (java.io.File(it, "fmaps").isDirectory) it else java.io.File(".").canonicalFile
+        }
+        val fmapDir = java.io.File(repoRoot, "fmaps")
+        assertTrue("fmaps directory must exist at ${fmapDir.absolutePath}", fmapDir.isDirectory)
+        val parser = com.google.gson.JsonParser()
+        for (fileName in listOf("BIOBUZZ_HiveFlat_Red.fmap", "BIOBUZZ_HiveFlat_Blue.fmap", "BIOBUZZ_HiveFlat_Merged.fmap")) {
+            val jsonText = java.io.File(fmapDir, fileName).readText()
+            val root = parser.parse(jsonText).asJsonObject
+            assertEquals("ftc", root.get("type").asString)
+            assertEquals(3.6576, root.get("fieldlength").asDouble, 1e-4)
+            assertEquals(3.6576, root.get("fieldwidth").asDouble, 1e-4)
+            val fids = root.getAsJsonArray("fiducials")
+            assertTrue(fids.size() >= 8)
+            for (i in 0 until fids.size()) {
+                val fid = fids.get(i).asJsonObject
+                val id = fid.get("id").asInt
+                val tArr = fid.getAsJsonArray("transform")
+                assertEquals(16, tArr.size())
+                val t = (0 until 16).map { idx -> tArr.get(idx).asDouble }
+                val r00 = t[0]; val r01 = t[1]; val r02 = t[2]
+                val r10 = t[4]; val r11 = t[5]; val r12 = t[6]
+                val r20 = t[8]; val r21 = t[9]; val r22 = t[10]
+                // Upright vertical tag: local +Z_tag points straight UP (+1.0), outward normal +X_tag is purely horizontal (r20 == 0.0)
+                assertEquals("$fileName tag #$id must have horizontal normal (r20=0, not -1 ceiling pitch!)", 0.0, r20, 1e-6)
+                assertEquals("$fileName tag #$id must have upright vertical +Z (r22=+1)", 1.0, r22, 1e-6)
+                val expectedNormalX = if (id in 34..41) 1.0 else -1.0
+                assertEquals("$fileName tag #$id outward normal X", expectedNormalX, r00, 1e-6)
+                val det = r00 * (r11 * r22 - r12 * r21) - r01 * (r10 * r22 - r12 * r20) + r02 * (r10 * r21 - r11 * r20)
+                assertEquals("$fileName tag #$id rotation matrix must be proper SO(3) det=+1", 1.0, det, 1e-6)
+            }
+        }
+    }
+
+    @Test
+    fun ballApexAutoTunerRejectsStaticHiveClutterAndConvergesOn60InchSweetSpot() {
+        // 1. Confirmed default Hive sweet-spot height is 60.0" ([54", 66"] entry opening)
+        assertEquals(60.0, LimelightAimingSubsystem.TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES, 1e-6)
+        assertEquals(54.0, LimelightAimingSubsystem.TIPPED_UP_HIVE_ENTRY_MIN_HEIGHT_INCHES, 1e-6)
+        assertEquals(66.0, LimelightAimingSubsystem.TIPPED_UP_HIVE_ENTRY_MAX_HEIGHT_INCHES, 1e-6)
+        assertEquals(
+            kotlin.math.hypot(50.8, 60.0 - 15.5),
+            LimelightAimingSubsystem.compute3dSlantDistanceFromHorizontal(50.8, HiveCellState.TIPPED_UP),
+            1e-6
+        )
+
+        val robotHorizDist = 51.0
+        val win = BallApexAutoTuner.computeHiveEntryWindow(
+            robotHorizDistInches = robotHorizDist,
+            mount = mount,
+            tagTy2dDeg = null,
+            tagTxDeg = 0.0
+        )
+        assertEquals(54.0, win.lowEntryHeightInches, 1e-6)
+        assertEquals(60.0, win.sweetSpotHeightInches, 1e-6)
+        assertEquals(66.0, win.highEntryHeightInches, 1e-6)
+        assertTrue(win.tyLowEntryDeg < win.tySweetSpotDeg && win.tySweetSpotDeg < win.tyHighEntryDeg)
+
+        // 2. Static / slightly vibrating Hive panel MUST be strictly rejected as NO_BALL (static clutter)
+        val staticHiveFrames = (0..10).map { i ->
+            BallApexAutoTuner.TrajectoryFrame(
+                tSec = 0.05 + i * 0.04,
+                txDegrees = 0.5 + (if (i % 2 == 0) 0.15 else -0.15),
+                tyDegrees = win.tySweetSpotDeg + (if (i % 2 == 0) 0.2 else -0.2),
+                areaPercent = 0.55 + (if (i % 2 == 0) 0.02 else -0.02)
+            )
+        }
+        val staticEval = BallApexAutoTuner.evaluateTrajectory(
+            shotNumber = 1,
+            testedVelocityTicksPerSec = 1450.0,
+            rawFrames = staticHiveFrames,
+            window = win
+        )
+        assertEquals(BallApexAutoTuner.ShotOutcome.NO_BALL, staticEval.outcome)
+        assertTrue("Static Hive blob must be flagged as rejected static clutter", staticEval.rejectedAsStaticClutter)
+
+        // Helper: generate realistic projectile trajectory under gravity g = 386.09 in/s^2 from launcher -> Hive
+        val kappa = 33.05 // ~3.5" ball
+        fun simulateBallFrames(
+            targetHeightAtHiveIn: Double,
+            sailsPastToDistIn: Double? = null,
+            bounceOffFront: Boolean = false
+        ): List<BallApexAutoTuner.TrajectoryFrame> {
+            val dCam = win.camHorizDistInches
+            val hCam = win.camHeightInches
+            val tHive = 0.34
+            val vx = (dCam - 4.0) / tHive
+            // z(t) = hCam + vz*t - 0.5*g*t^2 such that z(tHive) = targetHeightAtHiveIn
+            val g = BallApexAutoTuner.GRAVITY_IN_PER_SEC2
+            val vz = ((targetHeightAtHiveIn - hCam) + 0.5 * g * tHive * tHive) / tHive
+            val endDist = sailsPastToDistIn ?: dCam
+            val endTime = (endDist - 4.0) / vx
+            val out = ArrayList<BallApexAutoTuner.TrajectoryFrame>()
+            var t = 0.05
+            while (t <= endTime + 1e-6) {
+                val d = 4.0 + vx * t
+                val z = hCam + vz * t - 0.5 * g * t * t
+                val slant = kotlin.math.hypot(d, z - hCam)
+                val elevDeg = Math.toDegrees(kotlin.math.atan2(z - hCam, d))
+                val ty = elevDeg - win.effectiveCamPitchDeg
+                val ta = (kappa / slant) * (kappa / slant)
+                out.add(BallApexAutoTuner.TrajectoryFrame(t, 0.2, ty, ta))
+                t += 0.03
+            }
+            if (bounceOffFront) {
+                // Ball rebounds backward & falls down front AprilTag face below 54"
+                val impact = out.last()
+                for (k in 1..4) {
+                    out.add(
+                        BallApexAutoTuner.TrajectoryFrame(
+                            tSec = impact.tSec + k * 0.03,
+                            txDegrees = 0.3,
+                            tyDegrees = win.tyLowEntryDeg - 2.0 - k * 2.5,
+                            areaPercent = impact.areaPercent * (1.0 + 0.12 * k)
+                        )
+                    )
+                }
+            }
+            return out
+        }
+
+        // 3. SHORT front-lip bounce (grazes 54.4" then falls down front face) -> SHORT
+        val bounceEval = BallApexAutoTuner.evaluateTrajectory(
+            shotNumber = 1,
+            testedVelocityTicksPerSec = 1360.0,
+            rawFrames = simulateBallFrames(targetHeightAtHiveIn = 54.4, bounceOffFront = true),
+            window = win
+        )
+        assertEquals(BallApexAutoTuner.ShotOutcome.SHORT, bounceEval.outcome)
+        assertTrue(bounceEval.bouncedOffFront)
+        assertTrue(bounceEval.heightErrorFromSweetSpotInches > 0.0)
+
+        // 4. LONG overshoot sailing past 66" behind the Hive to d=76" -> LONG via gravity-calibrated depth!
+        val longEval = BallApexAutoTuner.evaluateTrajectory(
+            shotNumber = 2,
+            testedVelocityTicksPerSec = 1600.0,
+            rawFrames = simulateBallFrames(targetHeightAtHiveIn = 70.0, sailsPastToDistIn = 76.0),
+            window = win
+        )
+        assertEquals(BallApexAutoTuner.ShotOutcome.LONG, longEval.outcome)
+        assertTrue(longEval.sailedPastHive)
+        assertTrue(longEval.estimatedEntryHeightInches >= 66.0)
+
+        // 5. Full closed-loop BallApexAutoTuner state machine converges on 60.0" sweet spot & restores Pipe 0
+        val tuner = BallApexAutoTuner()
+        val staticBgBlob = BallApexAutoTuner.ColorBlobSample(txDegrees = 1.0, tyDegrees = win.tySweetSpotDeg, areaPercent = 0.60)
+        val liveTag = LimelightAimingSubsystem.AprilTagTarget(
+            id = 35,
+            txDegrees = 0.0,
+            distanceInches = kotlin.math.hypot(robotHorizDist, 60.0 - 15.5),
+            isValid = true,
+            tagCount = 4,
+            horizontalDistanceInches = robotHorizDist,
+            avgTagHeightInches = 49.0,
+            hiveState = HiveCellState.TIPPED_UP,
+            avgTy2dDegrees = Math.toDegrees(kotlin.math.atan2(49.0 - 15.5, win.camHorizDistInches)) - 30.0
+        )
+
+        var nowSec = 10.0
+        val savedHumanLabels = BallApexAutoTuner.USE_HUMAN_LABELS
+        BallApexAutoTuner.USE_HUMAN_LABELS = false
+        try {
+        tuner.start(BallApexAutoTuner.BarrelChannel.POLLEN_LEFT, nowSec, initialVelocityTicksPerSec = 1380.0)
+        var lastCmd: BallApexAutoTuner.StepCommand? = null
+
+        // Synthetic plant: entry height at 51" is 60.0" at true optimal velocity 1480 ticks/s (0.10"/tick)
+        fun plantHeightForVel(vel: Double): Double = 60.0 + (vel - 1480.0) * 0.10
+
+        var shotFrames: List<BallApexAutoTuner.TrajectoryFrame> = emptyList()
+        var launchStartSec = 0.0
+        var prevPhase = tuner.phase
+
+        for (step in 0 until 600) {
+            nowSec += 0.03
+            val desiredPipe = lastCmd?.desiredPipelineIndex ?: 0
+            val activeVel = lastCmd?.flywheelTargetVelocity ?: 0.0
+            val blobs = when (tuner.phase) {
+                BallApexAutoTuner.Phase.SPINUP_AND_BASELINE -> listOf(staticBgBlob)
+                BallApexAutoTuner.Phase.LAUNCH_AND_TRACK -> {
+                    val dt = nowSec - launchStartSec
+                    val frame = shotFrames.minByOrNull { abs(it.tSec - dt) }
+                        ?.takeIf { abs(it.tSec - dt) <= 0.018 }
+                    if (frame != null) {
+                        listOf(
+                            staticBgBlob,
+                            BallApexAutoTuner.ColorBlobSample(frame.txDegrees, frame.tyDegrees, frame.areaPercent)
+                        )
+                    } else {
+                        listOf(staticBgBlob)
+                    }
+                }
+                else -> emptyList()
+            }
+
+            val cmd = tuner.update(
+                nowSec = nowSec,
+                measuredFlywheelVelTicksPerSec = activeVel,
+                aprilTag = if (desiredPipe == 0) liveTag else null,
+                filteredHorizDistInches = robotHorizDist,
+                aimErrorDeg = 0.2,
+                reportedPipelineIndex = desiredPipe,
+                colorBlobs = blobs,
+                mount = mount
+            )
+            if (prevPhase != BallApexAutoTuner.Phase.LAUNCH_AND_TRACK && cmd.phase == BallApexAutoTuner.Phase.LAUNCH_AND_TRACK) {
+                launchStartSec = nowSec
+                val h = plantHeightForVel(cmd.flywheelTargetVelocity)
+                shotFrames = simulateBallFrames(
+                    targetHeightAtHiveIn = h,
+                    sailsPastToDistIn = if (h > 66.5) 75.0 else null,
+                    bounceOffFront = h < 54.5
+                )
+            }
+            prevPhase = cmd.phase
+            lastCmd = cmd
+            if (!cmd.isActive) break
+        }
+
+        assertNotNull(lastCmd)
+        assertEquals(BallApexAutoTuner.Phase.COMPLETED, lastCmd!!.phase)
+        assertEquals("Pipeline 0 (AprilTags) must be restored on completion", 0, lastCmd.desiredPipelineIndex)
+        assertNotNull("Converged base velocity @ 56\" must be computed", lastCmd.convergedBaseVelocityAt56In)
+        // Optimal vel @ 51" is 1480 -> @ 56" (+5" * 2.5 ticks/in = +12.5) is ~1492.5 ticks/s
+        assertEquals(1492.5, lastCmd.convergedBaseVelocityAt56In!!, 35.0)
+        assertTrue("Should converge cleanly within <= 6 shots", tuner.shotsFired in 2..6)
+        } finally {
+            BallApexAutoTuner.USE_HUMAN_LABELS = savedHumanLabels
+        }
+    }
+
+    @Test
+    fun ballApexHumanLabelsBracketAndConvergeOnTwoConsecutiveMades() {
+        val savedHumanLabels = BallApexAutoTuner.USE_HUMAN_LABELS
+        BallApexAutoTuner.USE_HUMAN_LABELS = true
+        try {
+            val tuner = BallApexAutoTuner()
+            val win = BallApexAutoTuner.computeHiveEntryWindow(robotHorizDistInches = 57.4, mount = mount)
+            val liveTag = LimelightAimingSubsystem.AprilTagTarget(
+                id = 35, txDegrees = 0.0, distanceInches = 70.0, isValid = true, tagCount = 4,
+                horizontalDistanceInches = 57.4, avgTagHeightInches = 49.0,
+                hiveState = HiveCellState.TIPPED_UP, avgTy2dDegrees = 5.0
+            )
+            var now = 5.0
+            tuner.start(BallApexAutoTuner.BarrelChannel.POLLEN_LEFT, now, initialVelocityTicksPerSec = 1460.0)
+            var cmd: BallApexAutoTuner.StepCommand? = null
+            // Plant: true sweet spot 1372 (+-15 counts as MADE)
+            fun label(vel: Double) = when {
+                vel > 1387.0 -> BallApexAutoTuner.HumanLabel.LONG
+                vel < 1357.0 -> BallApexAutoTuner.HumanLabel.SHORT
+                else -> BallApexAutoTuner.HumanLabel.MADE
+            }
+            val labelsGiven = ArrayList<String>()
+            for (step in 0 until 2000) {
+                now += 0.03
+                val pipe = cmd?.desiredPipelineIndex ?: 0
+                cmd = tuner.update(
+                    nowSec = now,
+                    measuredFlywheelVelTicksPerSec = cmd?.flywheelTargetVelocity ?: 0.0,
+                    aprilTag = if (pipe == 0) liveTag else null,
+                    filteredHorizDistInches = 57.4,
+                    aimErrorDeg = 0.1,
+                    reportedPipelineIndex = pipe,
+                    colorBlobs = emptyList(),
+                    mount = mount
+                )
+                if (tuner.isAwaitingLabel) {
+                    val l = label(tuner.candidateVelocityTicksPerSec)
+                    labelsGiven.add("${tuner.candidateVelocityTicksPerSec.toInt()}:$l")
+                    cmd = tuner.applyHumanLabel(l, now)
+                }
+                if (cmd != null && !cmd.isActive) break
+            }
+            assertNotNull(cmd)
+            assertEquals("labels=$labelsGiven", BallApexAutoTuner.Phase.COMPLETED, cmd!!.phase)
+            assertNotNull(cmd.convergedShotVelocity)
+            assertEquals("labels=$labelsGiven", 1372.0, cmd.convergedShotVelocity!!, 15.0)
+            assertEquals(57.4, cmd.convergedHorizDistInches!!, 1e-6)
+            assertTrue("labels=$labelsGiven", tuner.shotsFired <= 8)
+            assertEquals(0, cmd.desiredPipelineIndex)
+        } finally {
+            BallApexAutoTuner.USE_HUMAN_LABELS = savedHumanLabels
+        }
     }
 }
