@@ -50,8 +50,8 @@ class AutoQuickMenuTest {
         assertEquals("PARK WALL HALF", cfg.parkTarget.toFieldParkName(AllianceColor.BLUE))
         assertEquals(ParkTarget.BOTTOM_HALF, cfg.parkTarget) // Outer corner on BLUE!
         assertEquals(StartSide.FAR_SIDE, cfg.startSide)
-        assertEquals("GARDEN SIDE", cfg.cycle2.side.toFieldSideName(AllianceColor.BLUE))
-        assertEquals("GARDEN SIDE", cfg.cycle3.side.toFieldSideName(AllianceColor.BLUE))
+        assertEquals("PARK SIDE", cfg.cycle2.side.toFieldSideName(AllianceColor.BLUE))
+        assertEquals("PARK SIDE", cfg.cycle3.side.toFieldSideName(AllianceColor.BLUE))
         assertEquals("PARK SIDE", cfg.cycle4.side.toFieldSideName(AllianceColor.BLUE))
         assertEquals(PickupTarget.BLUE_GARDEN_SIDE, cfg.cycle3.target)
         assertEquals(PickupTarget.BLUE_PARK_SIDE, cfg.cycle4.target)
@@ -88,6 +88,11 @@ class AutoQuickMenuTest {
                 AutoQuickMenu.detectPreset(cfgGdnStart)
             )
 
+            // Garden Side start: C1 tips Hive immediately -> C2, C3, C4 all default to opposite (PARK SIDE)
+            assertEquals("PARK SIDE", cfgGdnStart.cycle2.side.toFieldSideName(alliance))
+            assertEquals("PARK SIDE", cfgGdnStart.cycle3.side.toFieldSideName(alliance))
+            assertEquals("PARK SIDE", cfgGdnStart.cycle4.side.toFieldSideName(alliance))
+
             // 3-CYCLE + FLOWERS_FIRST from PARK_SIDE -> Park Flw -> Garden Flw (starts with nearest flower!)
             val cfgParkStart = AutoConfig(
                 alliance = alliance,
@@ -97,6 +102,10 @@ class AutoQuickMenuTest {
             assertEquals(parkFlower, cfgParkStart.cycle2.target)
             assertEquals(gdnFlower, cfgParkStart.cycle3.target)
             assertEquals(PickupTarget.NONE, cfgParkStart.cycle4.target)
+            // Park Side start: 2 cycles (C1 + C2) required before tip -> C2 stays on PARK SIDE, C3 & C4 go to GARDEN SIDE!
+            assertEquals("PARK SIDE", cfgParkStart.cycle2.side.toFieldSideName(alliance))
+            assertEquals("GARDEN SIDE", cfgParkStart.cycle3.side.toFieldSideName(alliance))
+            assertEquals("GARDEN SIDE", cfgParkStart.cycle4.side.toFieldSideName(alliance))
 
             // 2-CYCLE + GARDEN_FIRST -> Garden only; 2-CYCLE + FLOWERS_FIRST -> nearest flower only
             AutoQuickMenu.applyPreset(cfgParkStart, QuickStrategy.TWO_CYCLE, QuickPriority.GARDEN_FIRST)
@@ -112,6 +121,9 @@ class AutoQuickMenuTest {
             assertEquals(parkFlower, cfgParkStart.cycle2.target)
             assertEquals(gdnFlower, cfgParkStart.cycle3.target)
             assertEquals(PickupTarget.GARDEN, cfgParkStart.cycle4.target)
+            assertEquals("PARK SIDE", cfgParkStart.cycle2.side.toFieldSideName(alliance))
+            assertEquals("GARDEN SIDE", cfgParkStart.cycle3.side.toFieldSideName(alliance))
+            assertEquals("GARDEN SIDE", cfgParkStart.cycle4.side.toFieldSideName(alliance))
             assertEquals(
                 AutoQuickMenu.DetectedPreset(QuickStrategy.FOUR_CYCLE, QuickPriority.FLOWERS_FIRST),
                 AutoQuickMenu.detectPreset(cfgParkStart)

@@ -75,7 +75,7 @@ object AutoRoutePlanner {
     const val RED_GARDEN_STAGING_Y = 32.0
     const val BLUE_GARDEN_STAGING_X = 127.5
     const val BLUE_GARDEN_STAGING_Y = 112.0
-    const val GARDEN_WALL_ALIGN_TIMEOUT_MS = 700L
+    const val GARDEN_WALL_ALIGN_TIMEOUT_MS = 520L
 
     // High-clearance 14.0" Flower approach (staging) and +4.0" scoop wall-seated poses
     // centered on the 6.0" x 5.0" perimeter Flowers at X/Y = 48.0" and 96.0":
@@ -331,7 +331,7 @@ object AutoRoutePlanner {
             destPose = staging,
             alliance = alliance,
             route = route,
-            finalMode = if (isGarden) PassThroughMode.ALIGNED else PassThroughMode.NONE,
+            finalMode = if (isGarden) PassThroughMode.ALIGNED else PassThroughMode.FLOWER_ALIGN,
             pathMode = pathMode
         )
 
@@ -380,7 +380,7 @@ object AutoRoutePlanner {
         val targetPose = poseFactory.of(approach.x(), approach.y(), Math.toDegrees(approach.heading()))
         return buildPlannedSegments(
             waypoints = listOf(fromPose, targetPose),
-            modes = listOf(PassThroughMode.NONE),
+            modes = listOf(PassThroughMode.SHOOT_STOP),
             forceConstantHeading = true
         )
     }

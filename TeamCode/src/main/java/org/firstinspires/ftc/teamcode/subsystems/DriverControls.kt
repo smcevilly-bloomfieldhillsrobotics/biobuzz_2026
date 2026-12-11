@@ -31,11 +31,16 @@ import kotlin.math.tan
 class DriverControls(private val driver1: NextGamepad, private val driver2: NextGamepad) {
 
     companion object {
-        // Reference aim offset at AIM_REFERENCE_DISTANCE_INCHES (56.0"): -5.0° (~-4.90" lateral barrel parallax)
-        @JvmField var STATIC_AIM_OFFSET_DEGREES = -5.0
+        // Reference aim offset at AIM_REFERENCE_DISTANCE_INCHES (56.0"): 0.0° (camera +2.375" right parallax is already projected to robot center)
+        @JvmField var STATIC_AIM_OFFSET_DEGREES = 0.0
         @JvmField var AIM_REFERENCE_DISTANCE_INCHES = 56.0
         @JvmField var AIM_ANGULAR_BIAS_DEGREES = 0.0
         @JvmField var USE_DISTANCE_PARALLAX_AIM_OFFSET = true
+
+        // Per-barrel lateral offset from robot centerline (+ = RIGHT barrel -> positive aimOffset -> CCW robot rotation).
+        // Pollen (Left) has an angled chute; Nectar (Right) sits +2.5" right of center so auto-aim applies a constant
+        // distance-compensated CCW parallax offset (+atan2(2.5, D)) for Nectar while both barrels fire together.
+        @JvmField var NECTAR_LATERAL_OFFSET_INCHES = 2.5
 
         // Auto Aim PIDF Parameters (Tunable via FTC Dashboard or AutoAimPIDTuner OpMode)
         @JvmField var KP = 0.011
@@ -155,22 +160,26 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
         /**
          * Computes the distance-compensated lateral barrel parallax aim offset (degrees).
-         * Matches [STATIC_AIM_OFFSET_DEGREES] (-5.0°) at [AIM_REFERENCE_DISTANCE_INCHES] (56.0")
-         * while scaling smoothly via `atan2(lateralOffsetIn, distanceInches)` across 24"–100".
+         * Combines [NECTAR_LATERAL_OFFSET_INCHES] (`+2.5"` right barrel -> CCW turn) with any
+         * extra fine-tune [STATIC_AIM_OFFSET_DEGREES] (anchored at [AIM_REFERENCE_DISTANCE_INCHES]),
+         * scaling via `atan2(totalLateralInches, distanceInches)` across 18"–100".
          */
         @JvmStatic
         @JvmOverloads
         fun computeAimOffsetDegrees(distanceInches: Double? = null): Double {
+            val baseLateralInches =
+                AIM_REFERENCE_DISTANCE_INCHES * tan(Math.toRadians(STATIC_AIM_OFFSET_DEGREES)) +
+                    NECTAR_LATERAL_OFFSET_INCHES
             if (!USE_DISTANCE_PARALLAX_AIM_OFFSET ||
                 distanceInches == null ||
                 !distanceInches.isFinite() ||
                 distanceInches <= 0.0
             ) {
-                return STATIC_AIM_OFFSET_DEGREES + AIM_ANGULAR_BIAS_DEGREES
+                return Math.toDegrees(atan2(baseLateralInches, AIM_REFERENCE_DISTANCE_INCHES.coerceAtLeast(18.0))) +
+                    AIM_ANGULAR_BIAS_DEGREES
             }
-            val lateralOffsetInches = AIM_REFERENCE_DISTANCE_INCHES * tan(Math.toRadians(STATIC_AIM_OFFSET_DEGREES))
             val clampedDist = distanceInches.coerceAtLeast(18.0)
-            return Math.toDegrees(atan2(lateralOffsetInches, clampedDist)) + AIM_ANGULAR_BIAS_DEGREES
+            return Math.toDegrees(atan2(baseLateralInches, clampedDist)) + AIM_ANGULAR_BIAS_DEGREES
         }
     }
 
@@ -202,6 +211,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
     private var lastTimeSec = 0.0
     private var lastVisionTimestampMs = Double.NaN
     private var lastVisionDerivative = 0.0
+    private var lastAppliedAimOffsetDeg = Double.NaN
     private val gyroAimTracker = AprilTagAimOptimizer.GyroFusedAimTracker()
 
     /**
@@ -216,7 +226,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
     /**
      * Target angle offset relative to center:
-     * Distance-aware barrel parallax anchored at [STATIC_AIM_OFFSET_DEGREES] @ 56.0".
+     * Distance-aware Nectar barrel parallax ([NECTAR_LATERAL_OFFSET_INCHES] = `+2.5"` CCW) plus [STATIC_AIM_OFFSET_DEGREES].
      */
     fun getAimOffsetDegrees(distanceInches: Double? = null): Double {
         return computeAimOffsetDegrees(distanceInches)
@@ -259,6 +269,7 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
         lastTimeSec = 0.0
         lastVisionTimestampMs = Double.NaN
         lastVisionDerivative = 0.0
+        lastAppliedAimOffsetDeg = Double.NaN
         isAimedAtTarget = false
         lastAimErrorDegrees = null
         latestAimSource = AprilTagAimOptimizer.AimSource.NONE
@@ -312,6 +323,10 @@ class DriverControls(private val driver1: NextGamepad, private val driver2: Next
 
         val nowMs = System.currentTimeMillis()
         val aimOffset = getAimOffsetDegrees(targetDistanceInches)
+        if (!lastAppliedAimOffsetDeg.isNaN() && abs(aimOffset - lastAppliedAimOffsetDeg) > 0.4) {
+            isAimedAtTarget = false
+        }
+        lastAppliedAimOffsetDeg = aimOffset
 
         val useGyro = USE_GYRO_FUSED_AIM && odomHeadingDeg != null && odomHeadingVelDegPerSec != null
         isUsingGyroFusion = useGyro

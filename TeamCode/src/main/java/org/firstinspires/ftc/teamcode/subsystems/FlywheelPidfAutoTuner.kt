@@ -484,50 +484,24 @@ class FlywheelPidfAutoTuner {
             intakeLauncher.setPollenPIDF(g.p, g.i, g.d, g.f)
         }
 
-        val desiredMode = when (cmd.controlMode) {
-            DriveControlMode.OPEN_LOOP_POWER -> DcMotor.RunMode.RUN_WITHOUT_ENCODER
-            DriveControlMode.CLOSED_LOOP_VELOCITY -> DcMotor.RunMode.RUN_USING_ENCODER
+        // Both motors are mechanically coupled on the shared flywheel shaft and stay in
+        // RUN_WITHOUT_ENCODER so our single-encoder (Pollen) software PIDF drives them identically.
+        if (lastAppliedHwMode != DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
+            robot.nectarLauncher?.mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
+            robot.pollenLauncher?.mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
+            lastAppliedHwMode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
 
-        if (lastAppliedHwMode != desiredMode) {
-            if (selection.includesNectar || desiredMode == DcMotor.RunMode.RUN_USING_ENCODER) {
-                robot.nectarLauncher?.mode = desiredMode
-            }
-            if (selection.includesPollen || desiredMode == DcMotor.RunMode.RUN_USING_ENCODER) {
-                robot.pollenLauncher?.mode = desiredMode
-            }
-            if (desiredMode == DcMotor.RunMode.RUN_USING_ENCODER) {
-                // Re-affirm PIDF coefficients after switching back to RUN_USING_ENCODER
-                val nPidf = PIDFCoefficients(
-                    IntakeLauncherSubsystem.NECTAR_P,
-                    IntakeLauncherSubsystem.NECTAR_I,
-                    IntakeLauncherSubsystem.NECTAR_D,
-                    IntakeLauncherSubsystem.NECTAR_F
-                )
-                val pPidf = PIDFCoefficients(
-                    IntakeLauncherSubsystem.POLLEN_P,
-                    IntakeLauncherSubsystem.POLLEN_I,
-                    IntakeLauncherSubsystem.POLLEN_D,
-                    IntakeLauncherSubsystem.POLLEN_F
-                )
-                robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, nPidf)
-                robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pPidf)
-            }
-            lastAppliedHwMode = desiredMode
-        }
-
-        if (desiredMode == DcMotor.RunMode.RUN_WITHOUT_ENCODER) {
-            robot.nectarLauncher?.power = cmd.nectarOpenLoopPower
-            robot.pollenLauncher?.power = cmd.pollenOpenLoopPower
+        if (cmd.controlMode == DriveControlMode.OPEN_LOOP_POWER) {
+            val sharedPower = if (cmd.pollenOpenLoopPower > 0.0) cmd.pollenOpenLoopPower else cmd.nectarOpenLoopPower
+            robot.nectarLauncher?.power = sharedPower
+            robot.pollenLauncher?.power = sharedPower
+            intakeLauncher.sharedFlywheelController.reset()
             intakeLauncher.recordExternalActuatorState(0.0, 0.0, 0.0)
         } else {
-            robot.nectarLauncher?.velocity = cmd.nectarTargetVelocity
-            robot.pollenLauncher?.velocity = cmd.pollenTargetVelocity
-            intakeLauncher.recordExternalActuatorState(
-                cmd.nectarTargetVelocity,
-                0.0,
-                cmd.pollenTargetVelocity
-            )
+            val sharedTarget = if (cmd.pollenTargetVelocity > 0.0) cmd.pollenTargetVelocity else cmd.nectarTargetVelocity
+            intakeLauncher.driveSharedFlywheelVelocity(sharedTarget)
+            intakeLauncher.recordExternalActuatorState(sharedTarget, 0.0, sharedTarget)
         }
         intakeLauncher.invalidateCommandCache()
     }

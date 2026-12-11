@@ -17,6 +17,8 @@ import sys
 CONTROL_HUB_WIFI_ADDR = "192.168.43.1:5555"
 REMOTE_LOG_DIR = "/sdcard/FIRST/logs"
 REMOTE_CALIB_JSON = "/sdcard/FIRST/biobuzz_shooter_calibration.json"
+REMOTE_TUNING_JSON = "/sdcard/FIRST/biobuzz_launcher_tuning.json"
+REMOTE_APEX_CSV = "/sdcard/FIRST/biobuzz_apex_points.csv"
 REPO_DIR = os.path.dirname(os.path.abspath(__file__))
 DEST_DIR = os.path.join(REPO_DIR, "robot_logs")
 
@@ -126,6 +128,8 @@ def main() -> None:
     print(f"Pulling {REMOTE_LOG_DIR} -> {DEST_DIR} ...")
     subprocess.run([adb, "pull", REMOTE_LOG_DIR, DEST_DIR], check=False)
     subprocess.run([adb, "pull", REMOTE_CALIB_JSON, DEST_DIR], check=False)
+    subprocess.run([adb, "pull", REMOTE_TUNING_JSON, DEST_DIR], check=False)
+    subprocess.run([adb, "pull", REMOTE_APEX_CSV, DEST_DIR], check=False)
 
     print(f"\nLogs saved in: {DEST_DIR}")
     summarize_latest(DEST_DIR)

@@ -51,21 +51,26 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
     companion object {
         @JvmField var PIPELINE_INDEX = 0 // Limelight pipeline number for AprilTags (36h11)
+        @JvmField var POLLEN_BALL_PIPELINE_INDEX = 1 // Limelight color pipeline for Yellow (Pollen) balls
+        @JvmField var NECTAR_BALL_PIPELINE_INDEX = 2 // Limelight color pipeline for Red (Nectar) balls
         val LIMELIGHT_NAMES = arrayOf("limelight", "limelight3a", "camera")
 
         // Physical camera mount offsets on chassis (looking forward along robot nose):
-        // - Lateral Offset (X): 3.25 inches LEFT of robot center (-3.25 in; +X is right)
-        // - Longitudinal Offset (Y): 4.0 inches BACK from robot center (-4.0 in; +Z is forward)
+        // - Lateral Offset (X): 2.375 inches RIGHT of robot center (+2.375 in; +X is right)
+        //   (Robot width 17.5", camera width 2.75", camera right edge 5.0" left of robot right edge)
+        // - Longitudinal Offset (Y): 2.94 inches BACK from robot center (-2.94 in; +Z is forward)
+        //   (Robot length 16.75", camera top edge 5.0" from rear bumper, tilted 30° up -> lens center ~5.44" from back)
         // - Height (Z): 15.5 inches from floor
         // - Pitch: Tilted 30.0 degrees UPWARD from horizontal (120° from downward vertical)
-        @JvmField var CAMERA_OFFSET_X_INCHES = -3.25
-        @JvmField var CAMERA_OFFSET_X_MM = -3.25 * 25.4
-        @JvmField var CAMERA_OFFSET_Y_INCHES = -4.0
+        @JvmField var CAMERA_OFFSET_X_INCHES = 2.375
+        @JvmField var CAMERA_OFFSET_X_MM = 2.375 * 25.4
+        @JvmField var CAMERA_OFFSET_Y_INCHES = -2.94
         @JvmField var CAMERA_HEIGHT_INCHES = 15.5
         @JvmField var CAMERA_PITCH_UP_DEGREES = 30.0
         @JvmField var CAMERA_PITCH_DEGREES = 120.0
 
         // Elevation & cluster-projection tuning (tunable live on FTC Dashboard)
+        @JvmField var USE_LIMELIGHT_BOTPOSE = false
         @JvmField var MIN_ELEVATED_TAG_HEIGHT_INCHES = 39.5
         @JvmField var USE_CELL_CENTER_PROJECTION = true
         @JvmField var USE_2D_TX_FOR_LATERAL = true
@@ -73,6 +78,29 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         @JvmField var USE_PITCH_INVARIANT_DISTANCE = true
         @JvmField var TIPPED_UP_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_UP_HEIGHT_INCHES
         @JvmField var TIPPED_DOWN_TAG_HEIGHT_INCHES = AprilTagAimOptimizer.DEFAULT_TIPPED_DOWN_HEIGHT_INCHES
+        @JvmField var TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES = AprilTagAimOptimizer.HIVE_TIPPED_UP_ENTRY_SWEET_SPOT_HEIGHT_INCHES
+        @JvmField var TIPPED_DOWN_HIVE_TARGET_HEIGHT_INCHES = AprilTagAimOptimizer.HIVE_TIPPED_DOWN_ENTRY_SWEET_SPOT_HEIGHT_INCHES
+        @JvmField var TIPPED_UP_HIVE_ENTRY_MIN_HEIGHT_INCHES = AprilTagAimOptimizer.HIVE_TIPPED_UP_ENTRY_MIN_HEIGHT_INCHES
+        @JvmField var TIPPED_UP_HIVE_ENTRY_MAX_HEIGHT_INCHES = AprilTagAimOptimizer.HIVE_TIPPED_UP_ENTRY_MAX_HEIGHT_INCHES
+        @JvmField var DISTANCE_3D_REFERENCE_HEIGHT_INCHES = CAMERA_HEIGHT_INCHES
+
+        fun effectiveTarget3dHeightForState(state: HiveCellState): Double =
+            if (state == HiveCellState.TIPPED_UP) {
+                TIPPED_UP_HIVE_TARGET_HEIGHT_INCHES.takeIf { it.isFinite() && it > 0.0 } ?: TIPPED_UP_TAG_HEIGHT_INCHES
+            } else {
+                TIPPED_DOWN_HIVE_TARGET_HEIGHT_INCHES.takeIf { it.isFinite() && it > 0.0 } ?: TIPPED_DOWN_TAG_HEIGHT_INCHES
+            }
+
+        @JvmStatic
+        @JvmOverloads
+        fun compute3dSlantDistanceFromHorizontal(
+            horizontalDistanceInches: Double,
+            state: HiveCellState = HiveCellState.TIPPED_UP
+        ): Double = AprilTagAimOptimizer.compute3dSlantDistanceInches(
+            horizontalDistanceInches = horizontalDistanceInches,
+            targetHeightInches = effectiveTarget3dHeightForState(state),
+            referenceHeightInches = DISTANCE_3D_REFERENCE_HEIGHT_INCHES
+        )
 
         fun currentCameraMount(): AprilTagAimOptimizer.CameraMount =
             AprilTagAimOptimizer.CameraMount(
@@ -90,10 +118,55 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
 
     /**
      * Updates and returns the tilt-compensated MegaTag1 [MT1VisionLocalizer.VisionEstimate]
-     * using the current loop's cached [LLResult] (zero duplicate JSON parsing).
+     * using the current loop's cached [LLResult] when [USE_LIMELIGHT_BOTPOSE] is explicitly enabled;
+     * returns `null` by default so all localization & aiming run on the pure-Kotlin solver.
      */
     fun getCachedVisionEstimate(): MT1VisionLocalizer.VisionEstimate? =
-        visionLocalizer.update(readLatestResult())
+        if (USE_LIMELIGHT_BOTPOSE) visionLocalizer.update(readLatestResult()) else null
+
+    /**
+     * Pure-Kotlin multi-tag (`2+` tags on a Hive face) 3-DOF `(X, Y, Heading)` cold-start pose solver
+     * for standalone TeleOp localization without relying on Limelight's internal `.fmap` `botpose`.
+     */
+    fun solveKotlinColdStartVisionEstimate(): MT1VisionLocalizer.VisionEstimate? {
+        val samples = getRawHiveFiducialSamples()
+        if (samples.size < 2) return null
+        val timing = getCachedFrameTiming()
+        val solved = AprilTagAimOptimizer.solveKotlinColdStartPose(
+            samples = samples,
+            mount = currentCameraMount(),
+            tippedUpHeightInches = TIPPED_UP_TAG_HEIGHT_INCHES,
+            tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
+            frameTimestampMs = timing?.first ?: Double.NaN,
+            totalLatencySec = timing?.second ?: 0.0
+        ) ?: return null
+
+        val pose = com.pedropathing.math.Pose(
+            solved.xInches,
+            solved.yInches,
+            Math.toRadians(solved.headingDeg)
+        )
+        val isAudienceFace = (solved.faceGroup == 1 || solved.faceGroup == 2)
+        val mappedHiveState = when {
+            isAudienceFace && solved.hiveState == HiveCellState.TIPPED_UP -> MT1VisionLocalizer.HiveState.AUDIENCE_UP
+            isAudienceFace && solved.hiveState == HiveCellState.TIPPED_DOWN -> MT1VisionLocalizer.HiveState.AUDIENCE_DOWN
+            !isAudienceFace && solved.hiveState == HiveCellState.TIPPED_UP -> MT1VisionLocalizer.HiveState.AUDIENCE_DOWN
+            else -> MT1VisionLocalizer.HiveState.AUDIENCE_UP
+        }
+        val signedTilt = if (mappedHiveState == MT1VisionLocalizer.HiveState.AUDIENCE_UP) 27.0 else -27.0
+        return MT1VisionLocalizer.VisionEstimate(
+            pose = pose,
+            rawPose = pose,
+            hiveAngleDeg = signedTilt,
+            hiveState = mappedHiveState,
+            tagCount = solved.tagCount,
+            avgDistInches = solved.horizontalDistanceInches,
+            ambiguity = 0.03,
+            isValid = true,
+            frameTimestampMs = solved.frameTimestampMs,
+            totalLatencySec = solved.totalLatencySec
+        )
+    }
 
     /**
      * Returns `(frameTimestampMs, totalLatencySec)` for the current loop's cached [LLResult],
@@ -182,7 +255,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         }
         if (samples.isEmpty()) return null
 
-        val mt1Est = visionLocalizer.update(result)
+        val mt1Est = if (USE_LIMELIGHT_BOTPOSE) visionLocalizer.update(result) else null
         val reliableTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
             mt1Est.hiveAngleDeg
         } else null
@@ -240,6 +313,93 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         memoizedBestResultRef = null
     }
 
+    var requestedPipelineIndex: Int = PIPELINE_INDEX
+        private set
+
+    /**
+     * Non-blocking Limelight pipeline switch (`0` = AprilTags, `1` = Yellow Pollen, `2` = Red Nectar).
+     */
+    fun switchToPipeline(pipelineIndex: Int) {
+        requestedPipelineIndex = pipelineIndex
+        hasMemoizedBestTag = false
+        memoizedBestResultRef = null
+        try {
+            limelight?.pipelineSwitch(pipelineIndex)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Restores the primary AprilTag Fiducial pipeline ([PIPELINE_INDEX] = 0).
+     */
+    fun restoreAprilTagPipeline() {
+        switchToPipeline(PIPELINE_INDEX)
+    }
+
+    /**
+     * Returns the pipeline index reported by the latest valid non-stale [LLResult], or `null` if unavailable.
+     */
+    fun getReportedPipelineIndex(): Int? {
+        val result = readLatestResult() ?: return null
+        if (result.controlHubTimeStamp > 0L && result.staleness > MT1VisionLocalizer.MAX_STALENESS_MS) {
+            return null
+        }
+        return result.pipelineIndex
+    }
+
+    /**
+     * Extracts all 2D color/blob detections `(txDeg, tyDeg, taPercent)` from the active Color pipeline
+     * (`Pipeline 1` = Yellow Pollen or `Pipeline 2` = Red Nectar).
+     * Rejects stale frames or frames still carrying a different [expectedPipelineIndex] (e.g., Pipeline 0).
+     */
+    fun getColorBlobSamples(expectedPipelineIndex: Int? = null): List<BallApexAutoTuner.ColorBlobSample> {
+        val result = readLatestResult() ?: return emptyList()
+        if (result.controlHubTimeStamp > 0L && result.staleness > MT1VisionLocalizer.MAX_STALENESS_MS) {
+            return emptyList()
+        }
+        if (expectedPipelineIndex != null && result.pipelineIndex != expectedPipelineIndex) {
+            return emptyList()
+        }
+        val colors = result.colorResults
+        if (!colors.isNullOrEmpty()) {
+            return colors.mapNotNull { cr ->
+                // Per-target "ta" in the Limelight JSON is a FRACTION of the image (0..1), measured live
+                // on this camera (e.g. 0.0005), while BallApexAutoTuner works in PERCENT (0..100).
+                val area = cr.targetArea * 100.0
+                if (!area.isFinite() || area <= 0.0) return@mapNotNull null
+                val tx = if (USE_NO_CROSSHAIR_TX) {
+                    val nc = cr.targetXDegreesNoCrosshair
+                    if (nc != 0.0 || cr.targetXDegrees == 0.0) nc else cr.targetXDegrees
+                } else {
+                    cr.targetXDegrees
+                }
+                val ty = if (USE_NO_CROSSHAIR_TX) {
+                    val nc = cr.targetYDegreesNoCrosshair
+                    if (nc != 0.0 || cr.targetYDegrees == 0.0) nc else cr.targetYDegrees
+                } else {
+                    cr.targetYDegrees
+                }
+                BallApexAutoTuner.ColorBlobSample(
+                    txDegrees = tx,
+                    tyDegrees = ty,
+                    areaPercent = area
+                )
+            }
+        }
+        if (result.isValid && result.ta > 0.0) {
+            val tx = if (USE_NO_CROSSHAIR_TX && (result.txNC != 0.0 || result.tx == 0.0)) result.txNC else result.tx
+            val ty = if (USE_NO_CROSSHAIR_TX && (result.tyNC != 0.0 || result.ty == 0.0)) result.tyNC else result.ty
+            return listOf(
+                BallApexAutoTuner.ColorBlobSample(
+                    txDegrees = tx,
+                    tyDegrees = ty,
+                    areaPercent = result.ta
+                )
+            )
+        }
+        return emptyList()
+    }
+
     private fun readLatestResult(): LLResult? {
         val ll = limelight ?: return null
         val nowNanos = System.nanoTime()
@@ -261,6 +421,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      * Returns tx-equivalent degrees: positive when target is to the right of robot heading.
      */
     fun getBotposeAimingAngleDeg(): Double? {
+        if (!USE_LIMELIGHT_BOTPOSE) return null
         val result = readLatestResult()
         val estimate = visionLocalizer.update(result)
         if (estimate != null && estimate.isValid) {
@@ -675,7 +836,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
         val pitchValues = refList.mapNotNull { it.pitchDegrees }
         val rollValues = refList.mapNotNull { it.rollDegrees }
 
-        val mt1Est = visionLocalizer.update(result)
+        val mt1Est = if (USE_LIMELIGHT_BOTPOSE) visionLocalizer.update(result) else null
         val reliableHiveTilt = if (mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15) {
             mt1Est.hiveAngleDeg
         } else {
@@ -701,7 +862,9 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
      * Optionally filters fiducials by an allowed range of tag IDs and can ignore upside-down tags.
      */
     fun getBestAprilTag(filterRange: IntRange? = null, ignoreUpsideDown: Boolean = false): AprilTagTarget? {
+        if (requestedPipelineIndex != PIPELINE_INDEX) return null
         val result = readLatestResult() ?: return null
+        if (result.pipelineIndex != PIPELINE_INDEX && result.fiducialResults.isNullOrEmpty()) return null
         if (hasMemoizedBestTag &&
             memoizedBestResultRef === result &&
             memoizedBestRange == filterRange &&
@@ -747,7 +910,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 )
             }
 
-            val mt1Est = visionLocalizer.update(result)
+            val mt1Est = if (USE_LIMELIGHT_BOTPOSE) visionLocalizer.update(result) else null
             val reliableMt1 = mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15
             val dominantFace = samples.map { AprilTagAimOptimizer.faceGroupFor(it.id) }
                 .filter { it >= 0 }
@@ -776,7 +939,10 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 tippedUpHeightInches = TIPPED_UP_TAG_HEIGHT_INCHES,
                 tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
                 mt1HiveAngleDeg = mt1Kinematics?.let { mt1Est?.hiveAngleDeg },
-                solvedTagHeightInches = mt1Kinematics?.solvedTagHeightInches
+                solvedTagHeightInches = mt1Kinematics?.solvedTagHeightInches,
+                tippedUpTarget3dHeightInches = effectiveTarget3dHeightForState(HiveCellState.TIPPED_UP),
+                tippedDownTarget3dHeightInches = effectiveTarget3dHeightForState(HiveCellState.TIPPED_DOWN),
+                reference3dHeightInches = DISTANCE_3D_REFERENCE_HEIGHT_INCHES
             )
 
             if (fused != null) {
@@ -857,7 +1023,7 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
                 yawDegrees = pose?.orientation?.getYaw(AngleUnit.DEGREES) ?: 0.0
             )
         }
-        val mt1Est = visionLocalizer.update(result)
+        val mt1Est = if (USE_LIMELIGHT_BOTPOSE) visionLocalizer.update(result) else null
         val reliableMt1 = mt1Est != null && mt1Est.isValid && mt1Est.tagCount >= 2 && mt1Est.ambiguity < 0.15
         val dominantFace = samples.map { AprilTagAimOptimizer.faceGroupFor(it.id) }
             .filter { it >= 0 }
@@ -887,7 +1053,10 @@ class LimelightAimingSubsystem(hardwareMap: HardwareMap, existingLimelight: Lime
             tippedDownHeightInches = TIPPED_DOWN_TAG_HEIGHT_INCHES,
             mt1HiveAngleDeg = mt1Kinematics?.let { mt1Est?.hiveAngleDeg },
             solvedTagHeightInches = mt1Kinematics?.solvedTagHeightInches,
-            requireElevated = false
+            requireElevated = false,
+            tippedUpTarget3dHeightInches = effectiveTarget3dHeightForState(HiveCellState.TIPPED_UP),
+            tippedDownTarget3dHeightInches = effectiveTarget3dHeightForState(HiveCellState.TIPPED_DOWN),
+            reference3dHeightInches = DISTANCE_3D_REFERENCE_HEIGHT_INCHES
         ) ?: return null
 
         val avgTy2d = samples.filter { AprilTagAimOptimizer.faceGroupFor(it.id) == AprilTagAimOptimizer.faceGroupFor(fused.primaryId) }

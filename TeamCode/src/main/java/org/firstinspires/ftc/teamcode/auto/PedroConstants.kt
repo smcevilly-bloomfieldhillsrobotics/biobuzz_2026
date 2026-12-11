@@ -18,8 +18,8 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.EncoderDirection
 object PedroConstants {
 
     // --- Robot Dimensions & Chassis Geometry ---
-    @JvmField var ROBOT_WIDTH_INCHES = 17.5  // Lateral width: 17.5" (half-width = 8.75")
-    @JvmField var ROBOT_LENGTH_INCHES = 17.0  // Longitudinal length: 17.0" (half-length = 8.5")
+    @JvmField var ROBOT_WIDTH_INCHES = 17.5   // Lateral width: 17.5" (half-width = 8.75")
+    @JvmField var ROBOT_LENGTH_INCHES = 16.75 // Longitudinal length: 16.75" (half-length = 8.375")
     @JvmField var TRACK_WIDTH_INCHES = 16.0
     @JvmField var WHEEL_BASE_INCHES = 12.283
     @JvmField var MAX_FORWARD_VELOCITY = 75.0 // in/sec (measured from Forward Tuner)
@@ -64,6 +64,6 @@ object PedroConstants {
     @JvmField var HEADING_I = 0.000
     @JvmField var HEADING_D = 0.040
 
-    // Autonomous driving power limit (increased for fast, crisp movements)
-    @JvmField var MAX_AUTO_POWER = 0.95
+    // Autonomous driving power limit (full 1.0 authority for maximum straightaway speed)
+    @JvmField var MAX_AUTO_POWER = 1.0
 }

@@ -85,10 +85,10 @@ class RobotHardware {
     var aimLightServo: Servo? = null
     var blinkin: RevBlinkinLedDriver? = null
 
-    // Single Unified Launcher aliases
-    val launcherMotor: DcMotorEx? get() = nectarLauncher ?: pollenLauncher
+    // Single Unified Launcher aliases (Pollen motor is the canonical shared-shaft encoder)
+    val launcherMotor: DcMotorEx? get() = pollenLauncher ?: nectarLauncher
     val launcher: DcMotorEx? get() = launcherMotor
-    val launcher2: DcMotorEx? get() = pollenLauncher
+    val launcher2: DcMotorEx? get() = nectarLauncher
 
     val launcherServo: Servo? get() = nectarLauncherServo ?: pollenLauncherServo
     val rightLauncherServo: Servo? get() = nectarLauncherServo
@@ -177,16 +177,20 @@ class RobotHardware {
             mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
 
+        // Both launcher motors are mechanically coupled on the same flywheel shaft.
+        // Run both in RUN_WITHOUT_ENCODER (FLOAT) so a single software velocity PIDF loop
+        // driven solely by pollenLauncher's encoder sends identical power to both motors
+        // without two REV Hub PIDF loops fighting each other.
         nectarLauncher = tryGetMotorEx(hardwareMap, *NECTAR_LAUNCHER_NAMES)?.apply {
             direction = DcMotorSimple.Direction.FORWARD
-            zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
-            mode = DcMotor.RunMode.RUN_USING_ENCODER
+            zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT
+            mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
 
         pollenLauncher = tryGetMotorEx(hardwareMap, *POLLEN_LAUNCHER_NAMES)?.apply {
             direction = DcMotorSimple.Direction.REVERSE
-            zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
-            mode = DcMotor.RunMode.RUN_USING_ENCODER
+            zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT
+            mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
         }
 
         nectarLauncherServo = tryGetServo(hardwareMap, *NECTAR_LAUNCHER_SERVO_NAMES)

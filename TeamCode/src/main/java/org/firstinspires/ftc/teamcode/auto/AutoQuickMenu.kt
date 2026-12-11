@@ -69,6 +69,34 @@ object AutoQuickMenu {
     fun parkFlowerFor(alliance: AllianceColor): PickupTarget =
         if (alliance == AllianceColor.BLUE) PickupTarget.BLUE_PARK_SIDE else PickupTarget.RED_PARK_SIDE
 
+    /**
+     * Computes the default scoring side for [cycleNum] (`2`, `3`, or `4`) given [startSide] and [alliance]:
+     * - Starting on `GARDEN SIDE`: initial shot (`C1`) tips the Hive -> `C2`, `C3`, and `C4` default to
+     *   the opposite side (`PARK SIDE`).
+     * - Starting on `PARK SIDE`: 2 cycles (`C1` + `C2`) are required to tip the Hive -> `C2` stays on
+     *   `PARK SIDE`, while `C3` and `C4` default to the opposite side (`GARDEN SIDE`).
+     */
+    @JvmStatic
+    fun defaultShootSideForCycle(
+        cycleNum: Int,
+        startSide: StartSide,
+        alliance: AllianceColor
+    ): StartSide {
+        val startOnGardenSide = startSide.isGardenSideFor(alliance)
+        return if (startOnGardenSide) {
+            startSide.opposite()
+        } else {
+            if (cycleNum <= 2) startSide else startSide.opposite()
+        }
+    }
+
+    @JvmStatic
+    fun applyDefaultCycleSidesForStart(config: AutoConfig) {
+        config.cycle2.side = defaultShootSideForCycle(2, config.startSide, config.alliance)
+        config.cycle3.side = defaultShootSideForCycle(3, config.startSide, config.alliance)
+        config.cycle4.side = defaultShootSideForCycle(4, config.startSide, config.alliance)
+    }
+
     fun defaultShootSideFor(target: PickupTarget, alliance: AllianceColor): StartSide = when (target) {
         PickupTarget.RED_PARK_SIDE, PickupTarget.BLUE_PARK_SIDE -> StartSide.parkSideFor(alliance)
         PickupTarget.GARDEN, PickupTarget.RED_GARDEN_SIDE, PickupTarget.BLUE_GARDEN_SIDE -> StartSide.gardenSideFor(alliance)
@@ -116,19 +144,19 @@ object AutoQuickMenu {
         config.c1Shoot = shootPos
         config.parkRoute = TraverseRoute.CORRIDOR
 
-        fun assignCycle(cycle: CycleConfig, target: PickupTarget) {
+        fun assignCycle(cycleNum: Int, cycle: CycleConfig, target: PickupTarget) {
             cycle.target = target
             cycle.route = TraverseRoute.CORRIDOR
             cycle.shootPos = shootPos
-            cycle.side = defaultShootSideFor(target, alliance)
+            cycle.side = defaultShootSideForCycle(cycleNum, config.startSide, alliance)
             cycle.waitCondition = CycleWaitCondition.NONE
             cycle.waitDelaySec = 1.0
             cycle.maxMoveWaitSec = 0.0
         }
 
-        assignCycle(config.cycle2, pickupTargets.getOrElse(0) { PickupTarget.NONE })
-        assignCycle(config.cycle3, pickupTargets.getOrElse(1) { PickupTarget.NONE })
-        assignCycle(config.cycle4, pickupTargets.getOrElse(2) { PickupTarget.NONE })
+        assignCycle(2, config.cycle2, pickupTargets.getOrElse(0) { PickupTarget.NONE })
+        assignCycle(3, config.cycle3, pickupTargets.getOrElse(1) { PickupTarget.NONE })
+        assignCycle(4, config.cycle4, pickupTargets.getOrElse(2) { PickupTarget.NONE })
         config.sanitizeForAlliance()
     }
 
@@ -498,10 +526,12 @@ object AutoQuickMenu {
                 onNext = {
                     onManualStartOverride?.invoke()
                     config.startSide = config.startSide.opposite()
+                    applyDefaultCycleSidesForStart(config)
                 },
                 onPrev = {
                     onManualStartOverride?.invoke()
                     config.startSide = config.startSide.opposite()
+                    applyDefaultCycleSidesForStart(config)
                 }
             ))
             add(MenuEntry(

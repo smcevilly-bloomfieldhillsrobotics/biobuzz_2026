@@ -309,7 +309,7 @@
   <div class="card">
     <h2>
       <span>OpMode &amp; Physics Config</span>
-      <span class="mono" style="font-size:11px;color:#60a5fa;">17.5"W × 17.0"L (+4.0" Scoop)</span>
+      <span class="mono" style="font-size:11px;color:#60a5fa;">17.5"W × 16.75"L (+4.0" Scoop)</span>
     </h2>
 
     <div class="form-group">
@@ -656,17 +656,17 @@
  * ============================================================================
  */
 const FIELD_SIZE = 144.0;
-const ROBOT_WIDTH = 17.5;   // lateral (Y_robot), halfWidth = 8.75"
-const ROBOT_LENGTH = 17.0;  // longitudinal (X_robot), halfLength = 8.5"
+const ROBOT_WIDTH = 17.5;    // lateral (Y_robot), halfWidth = 8.75"
+const ROBOT_LENGTH = 16.75;  // longitudinal (X_robot), halfLength = 8.375"
 const HALF_W = 8.75;
-const HALF_L = 8.5;
+const HALF_L = 8.375;
 const SCOOP_EXT = 4.0;      // reaches X_robot = +12.50" (flush with wall through Flower floor gap)
 const SCOOP_HALF_W = 3.0;
 
 const MAX_FWD_VEL = 75.0;
 const MAX_STR_VEL = 65.0;
 const MAX_ANG_VEL = 3.14;
-const MAX_AUTO_POWER = 0.95;
+const MAX_AUTO_POWER = 1.0;
 const HEADING_P = 0.70;
 const BASE_TARGET_VEL = 1400.0;
 const MIN_VEL_TOL = 50.0;
@@ -1236,12 +1236,12 @@ const RoutePlanner = {
     if (target === "NONE") return [];
     const staging = this.getPickupStaging(alliance, target);
     const isGarden = target === "GARDEN";
-    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "ALIGNED" : "NONE", null, pathMode);
+    const { waypoints, modes } = this.buildVisibilityTransit(fromP, staging, alliance, route, isGarden ? "ALIGNED" : "FLOWER_ALIGN", null, pathMode);
     const timeouts = new Array(modes.length).fill(null);
     if (isGarden) {
       waypoints.push(this.getGardenWallAlign(alliance));
       modes.push("GARDEN_WALL_ALIGN");
-      timeouts.push(700);
+      timeouts.push(520);
       waypoints.push(this.getGardenPlunge(alliance));
       modes.push("GARDEN_WALL_SLIDE");
       timeouts.push(null);
@@ -1254,7 +1254,7 @@ const RoutePlanner = {
   },
   planFlowerBackOut(fromP, target) {
     const ap = this.getFlowerApproach(target);
-    return this.buildPlannedSegments([fromP, ap], ["NONE"], true);
+    return this.buildPlannedSegments([fromP, ap], ["SHOOT_STOP"], true);
   },
   planToShoot(fromP, alliance, route, shootP, pathMode = "PER_CYCLE") {
     const { waypoints, modes } = this.buildVisibilityTransit(fromP, shootP, alliance, route, "SHOOT_STOP", null, pathMode);
@@ -1387,9 +1387,9 @@ function simulateAuto(rawCfg, tagScenario) {
     while (finalHErr < -Math.PI) finalHErr += 2 * Math.PI;
     const finalHErrDeg = Math.abs(radToDeg(finalHErr));
     const mode = activeSeg.mode || "NONE";
-    const isBlendingMode = mode === "FAST" || mode === "ALIGNED" || mode === "GARDEN_ALIGN" || mode === "GARDEN_WALL_ALIGN";
-    const posTol = mode === "FAST" ? 2.40 : (mode === "GARDEN_ALIGN" ? 2.00 : (mode === "ALIGNED" ? 1.65 : (mode === "SHOOT_STOP" ? 0.85 : (mode === "GARDEN_WALL_ALIGN" ? 0.35 : 0.50))));
-    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "GARDEN_ALIGN" ? 7.5 : (mode === "ALIGNED" || mode === "GARDEN_WALL_ALIGN" || mode === "GARDEN_WALL_SLIDE" ? 3.5 : (mode === "SHOOT_STOP" ? 2.8 : 3.0)));
+    const isBlendingMode = mode === "FAST" || mode === "ALIGNED" || mode === "FLOWER_ALIGN" || mode === "GARDEN_ALIGN" || mode === "GARDEN_WALL_ALIGN";
+    const posTol = mode === "FAST" ? 2.40 : (mode === "GARDEN_ALIGN" ? 2.00 : (mode === "ALIGNED" ? 1.65 : (mode === "FLOWER_ALIGN" ? 0.90 : (mode === "SHOOT_STOP" ? 0.85 : (mode === "GARDEN_WALL_ALIGN" ? 0.35 : 0.50)))));
+    const headTolDeg = mode === "FAST" ? 180.0 : (mode === "GARDEN_ALIGN" ? 7.5 : (mode === "ALIGNED" || mode === "GARDEN_WALL_ALIGN" || mode === "GARDEN_WALL_SLIDE" ? 3.5 : (mode === "FLOWER_ALIGN" ? 3.2 : (mode === "SHOOT_STOP" ? 2.8 : 3.0))));
     if (distToEnd < posTol && finalHErrDeg < headTolDeg) {
       segBusy = false;
       if (!isBlendingMode) { plant.cmdFwd = 0; plant.cmdStr = 0; plant.cmdTurn = 0; }
@@ -1427,6 +1427,9 @@ function simulateAuto(rawCfg, tagScenario) {
     } else if (mode === "ALIGNED" && finalHErrDeg < 10.0) {
       const alignCrawl = 0.38 * scale;
       speedFactor = distToEnd > 7.0 ? maxP : alignCrawl + (maxP - alignCrawl) * Math.max(0, Math.min(1, distToEnd / 7.0));
+    } else if (mode === "FLOWER_ALIGN" && finalHErrDeg < 8.0) {
+      const flowerCrawl = 0.26 * scale;
+      speedFactor = distToEnd > 6.5 ? maxP : flowerCrawl + (maxP - flowerCrawl) * Math.max(0, Math.min(1, distToEnd / 6.5));
     } else if (distToEnd < 0.20) speedFactor = 0.0;
     else if (distToEnd < 2.0) speedFactor = fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80);
     else if (distToEnd > 7.5) speedFactor = maxP;
@@ -1561,7 +1564,7 @@ function simulateAuto(rawCfg, tagScenario) {
               return !segBusy || timedOut;
             },
             end(interrupted) {
-              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED" || seg.mode === "GARDEN_ALIGN" || seg.mode === "GARDEN_WALL_ALIGN";
+              const isBlending = seg.mode === "FAST" || seg.mode === "ALIGNED" || seg.mode === "FLOWER_ALIGN" || seg.mode === "GARDEN_ALIGN" || seg.mode === "GARDEN_WALL_ALIGN";
               if (interrupted || !isBlending) { segBusy = false; plant.cmdFwd = plant.cmdStr = plant.cmdTurn = 0; }
             }
           };
@@ -1600,7 +1603,7 @@ function simulateAuto(rawCfg, tagScenario) {
         if (phase === 0) {
           setActuators(tv, el < settleMs, false);
           const tagOk = requireTag ? isTagVisible() : true;
-          const upToSpeed = measuredFw >= minV && el >= 250;
+          const upToSpeed = measuredFw >= minV && el >= 160;
           if (upToSpeed && tagOk) {
             phase = 1; feedT0 = nowMs; setActuators(tv, true, true);
             setStep(`${prefix}: Firing balls into Hive! (${Math.round(measuredFw)}/${Math.round(tv)} tps)`, "AIM_AND_SHOOT");
@@ -2787,7 +2790,7 @@ document.getElementById("presetSelect").onchange = e => {
   if (v === "flagship3") {
     applyConfigToUI({
       alliance: "RED", pathMode: "FASTEST", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
-      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle3: { target: "RED_PARK_SIDE", route: "CENTER", side: "FAR_SIDE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
@@ -2795,23 +2798,23 @@ document.getElementById("presetSelect").onchange = e => {
   } else if (v === "red4sweep") {
     applyConfigToUI({
       alliance: "RED", pathMode: "FASTEST", startSide: "AUDIENCE", startDelay: 0, c1Shoot: "ANGLED",
-      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
-      cycle3: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      cycle3: { target: "RED_GARDEN_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       cycle4: { target: "RED_PARK_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"
     }, "ALWAYS_VISIBLE");
   } else if (v === "blue4sweep") {
     applyConfigToUI({
       alliance: "BLUE", pathMode: "FASTEST", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
-      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
-      cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "ANGLED" },
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
+      cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       cycle4: { target: "BLUE_PARK_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "BOTTOM_HALF", parkRoute: "CORRIDOR"
     }, "ALWAYS_VISIBLE");
   } else if (v === "blue3") {
     applyConfigToUI({
       alliance: "BLUE", pathMode: "FASTEST", startSide: "FAR_SIDE", startDelay: 0, c1Shoot: "ANGLED",
-      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "FAR_SIDE", shootPos: "STRAIGHT" },
+      cycle2: { target: "GARDEN", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle3: { target: "BLUE_GARDEN_SIDE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "STRAIGHT" },
       cycle4: { target: "NONE", route: "CORRIDOR", side: "AUDIENCE", shootPos: "ANGLED" },
       strictAprilTag: true, parkTarget: "TOP_HALF", parkRoute: "CORRIDOR"

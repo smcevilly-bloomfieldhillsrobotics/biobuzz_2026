@@ -106,21 +106,21 @@ object UniversalAutoProgram {
     const val GARDEN_INTAKE_MS = 280L
     const val GARDEN_EXIT_INTAKE_MS = 550L
     const val SCOOP_LOWER_MS = 140L
-    const val FLOWER_SCOOP_DWELL_MS = 1_200L
+    const val FLOWER_SCOOP_DWELL_MS = 1_450L
     const val FLOWER_SCOOP_ADVANCE_TIMEOUT_MS = 900L
     const val FLOWER_SCOOP_RETRACT_TIMEOUT_MS = 1_100L
     const val FLOWER_STALL_GRACE_MS = 220L
     const val FLOWER_STALL_WINDOW_MS = 180L
     const val FLOWER_STALL_MIN_MOVE_IN = 0.25
     const val FLOWER_STALL_SEATED_DIST_IN = 4.5
-    const val FLOWER_STALL_SEATED_DWELL_MS = 500L
+    const val FLOWER_STALL_SEATED_DWELL_MS = 750L
     const val FLOWER_STALL_EARLY_DWELL_MS = 200L
-    const val MIN_SPINUP_MS = 250L
+    const val MIN_SPINUP_MS = 160L
     const val TAG_WAIT_INTAKE_SETTLE_MS = 1_200L
     const val TAG_BASELINE_SETTLE_MS = 80L
     const val TAG_MOVE_CONFIRM_MS = 160L
-    const val PRELOAD_LAUNCH_FEED_MS = 1_750L
-    const val LAUNCH_FEED_MS = 2_000L
+    const val PRELOAD_LAUNCH_FEED_MS = 1_150L
+    const val LAUNCH_FEED_MS = 1_300L
     @JvmField var ENABLE_BALL_DIP_EARLY_EXIT = true
 
     fun describeTargetBalls(target: PickupTarget, alliance: AllianceColor): String = when (target) {
@@ -273,16 +273,22 @@ object UniversalAutoProgram {
                         Long.MAX_VALUE
                     },
                     clockMs = clock,
-                    measuredVelocitySupplier = if (hooks.robot?.nectarLauncher != null || hooks.getMeasuredFlywheelVelocity() != null) {
-                        { hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.nectarLauncher?.velocity ?: 0.0) }
+                    measuredVelocitySupplier = if (hooks.robot?.pollenLauncher != null || hooks.getMeasuredPollenFlywheelVelocity() != null || hooks.getMeasuredFlywheelVelocity() != null) {
+                        { hooks.getMeasuredPollenFlywheelVelocity() ?: hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.pollenLauncher?.velocity ?: 0.0) }
                     } else null,
-                    measuredPollenVelocitySupplier = if (hooks.robot?.pollenLauncher != null || hooks.getMeasuredPollenFlywheelVelocity() != null) {
-                        { hooks.getMeasuredPollenFlywheelVelocity() ?: (hooks.robot?.pollenLauncher?.velocity ?: 0.0) }
+                    measuredPollenVelocitySupplier = if (hooks.robot?.pollenLauncher != null || hooks.getMeasuredPollenFlywheelVelocity() != null || hooks.getMeasuredFlywheelVelocity() != null) {
+                        { hooks.getMeasuredPollenFlywheelVelocity() ?: hooks.getMeasuredFlywheelVelocity() ?: (hooks.robot?.pollenLauncher?.velocity ?: 0.0) }
                     } else null,
                     onActuatorState = { vel, intake, servos -> hooks.onLaunchActuatorState(vel, intake, servos) },
                     aimErrorSupplier = { hooks.getAllianceAimErrorDegrees() },
                     angularVelocityDegPerSecSupplier = { hooks.getChassisAngularVelocityDegPerSec() },
                     enableEarlyBallCountExit = ENABLE_BALL_DIP_EARLY_EXIT,
+                    loweredTagDetectedSupplier = if (mode == AprilTagMode.REROUTE) {
+                        {
+                            val snap = hooks.getAllianceTagSnapshot()
+                            !snap.hasUprightElevatedTag && snap.hasAnyRawAllianceTag
+                        }
+                    } else null,
                     onAimTurnPower = { turn ->
                         if (kotlin.math.abs(turn) > 1e-4) {
                             hooks.applyWallSeatDrive(0.0, 0.0, turn)

@@ -42,6 +42,7 @@ import java.util.Locale
 class LauncherPIDFTuner : LinearOpMode() {
 
     private val robot = RobotHardware()
+    private val sharedFlywheelController = IntakeLauncherSubsystem.SharedFlywheelController()
 
     // Tracking last applied values
     private var lastP = -1.0
@@ -118,28 +119,32 @@ class LauncherPIDFTuner : LinearOpMode() {
                 lastSyncedMasterTarget = LauncherConfig.TARGET_VELOCITY
             }
 
-            // Dual independent launcher motor velocity commands (Right = Nectar, Left = Pollen)
-            val nectarTarget = if (flywheelsSpinning) LauncherConfig.NECTAR_TARGET_VELOCITY else 0.0
-            val pollenTarget = if (flywheelsSpinning) LauncherConfig.POLLEN_TARGET_VELOCITY else 0.0
-            robot.nectarLauncher?.velocity = nectarTarget
-            robot.pollenLauncher?.velocity = pollenTarget
+            // Shared-shaft single-encoder (Pollen) software velocity PIDF drives both motors identically
+            val sharedTarget = if (flywheelsSpinning) LauncherConfig.POLLEN_TARGET_VELOCITY else 0.0
+            val (pollenVel, appliedPower) = sharedFlywheelController.applyVelocity(
+                robot = robot,
+                targetVelocity = sharedTarget,
+                p = LauncherConfig.P,
+                i = LauncherConfig.I,
+                d = LauncherConfig.D,
+                f = LauncherConfig.F
+            )
+            val nectarTarget = sharedTarget
+            val pollenTarget = sharedTarget
+            val nectarVel = pollenVel
+            val nectarError = sharedTarget - pollenVel
+            val pollenError = sharedTarget - pollenVel
 
-            // Velocity feedback per side
-            val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
-            val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
-            val nectarError = LauncherConfig.NECTAR_TARGET_VELOCITY - nectarVel
-            val pollenError = LauncherConfig.POLLEN_TARGET_VELOCITY - pollenVel
-
-            // Single shoot button (Right Trigger) with per-side speed-gated latches (stays open until RT released)
+            // Single shoot button (Right Trigger) gated strictly by the Pollen encoder velocity
             val shootTriggerPressed = gamepad1.right_trigger > 0.1f
-            val nectarAtSpeed = flywheelsSpinning && robot.nectarLauncher != null &&
-                nectarVel >= (nectarTarget - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
-            val pollenAtSpeed = flywheelsSpinning && robot.pollenLauncher != null &&
-                pollenVel >= (pollenTarget - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
+            val flywheelAtSpeed = flywheelsSpinning && robot.pollenLauncher != null &&
+                pollenVel >= (sharedTarget - IntakeLauncherSubsystem.MIN_VELOCITY_TOLERANCE_TICKS)
 
             if (shootTriggerPressed && flywheelsSpinning) {
-                if (nectarAtSpeed) isNectarLatched = true
-                if (pollenAtSpeed) isPollenLatched = true
+                if (flywheelAtSpeed) {
+                    isNectarLatched = true
+                    isPollenLatched = true
+                }
             } else {
                 isNectarLatched = false
                 isPollenLatched = false
@@ -174,9 +179,8 @@ class LauncherPIDFTuner : LinearOpMode() {
             val projectedNectarVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.NECTAR_TARGET_VELOCITY, distArg, tagHeight)
             val projectedPollenVel = IntakeLauncherSubsystem.getDistanceScaledVelocity(LauncherConfig.POLLEN_TARGET_VELOCITY, distArg, tagHeight)
 
-            // Read hardware PIDF to confirm what the hub is actually running
-            val hwPIDF = robot.nectarLauncher?.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER)
-                ?: robot.pollenLauncher?.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER)
+            // Software PIDF telemetry (both motors in RUN_WITHOUT_ENCODER driven from Pollen encoder)
+            val hwPIDF: PIDFCoefficients? = PIDFCoefficients(LauncherConfig.P, LauncherConfig.I, LauncherConfig.D, LauncherConfig.F)
 
             // Send packet to FTC Dashboard graph
             val packet = TelemetryPacket()
@@ -245,8 +249,7 @@ class LauncherPIDFTuner : LinearOpMode() {
             sleep(10)
         }
 
-        robot.nectarLauncher?.velocity = 0.0
-        robot.pollenLauncher?.velocity = 0.0
+        sharedFlywheelController.stop(robot)
         robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
         robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
         robot.intake?.power = 0.0
@@ -256,9 +259,7 @@ class LauncherPIDFTuner : LinearOpMode() {
     private fun applyPIDF(force: Boolean = false) {
         if (!force && LauncherConfig.P == lastP && LauncherConfig.I == lastI && LauncherConfig.D == lastD && LauncherConfig.F == lastF) return
 
-        val pidf = PIDFCoefficients(LauncherConfig.P, LauncherConfig.I, LauncherConfig.D, LauncherConfig.F)
-        robot.nectarLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
-        robot.pollenLauncher?.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidf)
+        // Shared-shaft software PIDF uses LauncherConfig.P/I/D/F & POLLEN_P/I/D/F (no REV Hub RUN_USING_ENCODER write)
 
         lastP = LauncherConfig.P
         lastI = LauncherConfig.I

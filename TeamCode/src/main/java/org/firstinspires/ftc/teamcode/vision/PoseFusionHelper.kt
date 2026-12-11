@@ -124,12 +124,13 @@ class PoseFusionHelper(
             weightScale = 1.0
         } else if (ENABLE_SINGLE_TAG_IMU_FALLBACK) {
             val imuEst = aimingSubsystem.solveImuAssistedFieldPositionXY(currentHeadingDeg) ?: return
+            if (imuEst.horizontalDistanceInches <= 0.0 || imuEst.horizontalDistanceInches > MAX_TRUSTED_DISTANCE_INCHES) return
             visX = imuEst.xInches
             visY = imuEst.yInches
             visDist = imuEst.horizontalDistanceInches
             visTags = imuEst.tagCount
             frameTs = imuEst.frameTimestampMs
-            weightScale = 0.50
+            weightScale = if (imuEst.tagCount >= MIN_REQUIRED_TAG_COUNT) 1.0 else 0.50
         } else {
             return
         }

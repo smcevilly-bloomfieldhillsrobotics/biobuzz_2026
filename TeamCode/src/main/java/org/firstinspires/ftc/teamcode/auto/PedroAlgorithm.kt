@@ -26,6 +26,8 @@ enum class PassThroughMode {
     FAST,
     /** Smooth pass-through that verifies heading alignment before entering a tight pocket. */
     ALIGNED,
+    /** Tight (<0.90", <3.2°) non-stalling alignment into a straight constant-heading Flower scoop advance. */
+    FLOWER_ALIGN,
     /** Fast corner-entry blend into Garden wall align. */
     GARDEN_ALIGN,
     /** Seats robot's right side flush against the perimeter wall at high Y before descending toward the Garden. */
@@ -38,6 +40,7 @@ enum class PassThroughMode {
     val isBlending: Boolean
         get() = this == FAST ||
             this == ALIGNED ||
+            this == FLOWER_ALIGN ||
             this == GARDEN_ALIGN ||
             this == GARDEN_WALL_ALIGN
 }
@@ -88,6 +91,7 @@ class PedroAlgorithm : Algorithm {
             PassThroughMode.FAST -> 2.40
             PassThroughMode.GARDEN_ALIGN -> 2.00
             PassThroughMode.ALIGNED -> 1.65
+            PassThroughMode.FLOWER_ALIGN -> 0.90
             PassThroughMode.SHOOT_STOP -> 0.85
             PassThroughMode.GARDEN_WALL_ALIGN -> 0.35
             PassThroughMode.GARDEN_WALL_SLIDE -> 0.50
@@ -97,6 +101,7 @@ class PedroAlgorithm : Algorithm {
             PassThroughMode.FAST -> 180.0
             PassThroughMode.GARDEN_ALIGN -> 7.5
             PassThroughMode.ALIGNED -> 3.5
+            PassThroughMode.FLOWER_ALIGN -> 3.2
             PassThroughMode.SHOOT_STOP -> 2.8
             PassThroughMode.GARDEN_WALL_ALIGN -> 3.5
             PassThroughMode.GARDEN_WALL_SLIDE -> 3.5
@@ -164,6 +169,11 @@ class PedroAlgorithm : Algorithm {
                 val alignCrawl = 0.38 * currentSpeedScale
                 if (distToEnd > 7.0) maxPower
                 else alignCrawl + (maxPower - alignCrawl) * (distToEnd / 7.0).coerceIn(0.0, 1.0)
+            }
+            mode == PassThroughMode.FLOWER_ALIGN && finalHeadingErrDeg < 8.0 -> {
+                val flowerCrawl = 0.26 * currentSpeedScale
+                if (distToEnd > 6.5) maxPower
+                else flowerCrawl + (maxPower - flowerCrawl) * (distToEnd / 6.5).coerceIn(0.0, 1.0)
             }
             distToEnd < 0.20 -> 0.0
             distToEnd < 2.0 -> fineCrawl + (midCrawl - fineCrawl) * ((distToEnd - 0.20) / 1.80)

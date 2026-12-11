@@ -32,8 +32,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
 
     companion object {
         @JvmField var SHOW_DIAGNOSTIC_TAG_HEADING = false
-        /** Disabled by default so Pinpoint dead-wheel + IMU odometry is never shifted by 3D AprilTag / Hive-tilt variance. */
-        @JvmField var ENABLE_TELEOP_VISION_POSE_FUSION = false
+        @JvmField var ENABLE_TELEOP_VISION_POSE_FUSION = true
     }
 
     abstract val validTagIds: IntRange
@@ -217,7 +216,9 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 visionEstimate = aimingSubsystem.getCachedVisionEstimate(),
                 odomVelXInPerSec = odometry.velXInchesPerSec,
                 odomVelYInPerSec = odometry.velYInchesPerSec,
-                imuAssistedSupplier = { capH -> aimingSubsystem.solveImuAssistedFieldPositionXY(capH) }
+                imuAssistedSupplier = { capH -> aimingSubsystem.solveImuAssistedFieldPositionXY(capH) },
+                kotlinColdStartSupplier = { aimingSubsystem.solveKotlinColdStartVisionEstimate() },
+                frameLatencySec = aimingSubsystem.getCachedFrameTiming()?.second
             )
             when (locUpdate.action) {
                 TeleopFieldLocalizer.PoseAction.SNAP_FULL_POSE -> {
@@ -312,8 +313,7 @@ abstract class BioBuzzBaseTeleop : NextOpMode() {
                 autoStatusMessage = "Manual override by driver sticks! Manual Control"
                 robot.intake?.power = 0.0
                 robot.intake2?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                intakeLauncher.stopFlywheels()
             }
         }
 

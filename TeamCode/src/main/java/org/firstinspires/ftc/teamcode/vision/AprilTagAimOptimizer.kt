@@ -31,7 +31,7 @@ enum class HiveCellState {
  * Key optimizations:
  * 1. Exact per-ID cell-center lateral projection from the BIOBUZZ Hive geometry (`±6.50"` outer,
  *    `±2.76"` inner) so 1-tag / 2-tag / 3-tag dropouts never cause 2°–7° step-jumps in `tx`.
- * 2. Exact `30°` upward camera pitch rotation + `-3.25"` (left) / `-4.0"` (back) robot-center
+ * 2. Exact `30°` upward camera pitch rotation + `+2.375"` (right) / `-2.94"` (back) robot-center
  *    parallax using smooth 2D `tx` (eliminates single-tag 3D PnP horizontal jitter and fixes
  *    elevation filtering across all shooting distances `20"–120"`).
  * 3. Pinpoint IMU heading fusion + latency compensation + gyro angular-velocity damping so
@@ -63,9 +63,18 @@ object AprilTagAimOptimizer {
     const val HIVE_FMAP_FACE_Y_INCHES = 0.3235 * METERS_TO_INCHES // 12.736"
     const val FMAP_CONFIGURED_TAG_SIZE_MM = 82.5
 
+    // Confirmed physical Hive ball-entry opening heights above floor (inches):
+    // When TIPPED_UP, the tilted scoring opening spans 54.0" (low lip) to 66.0" (high lip) -> 60.0" sweet spot.
+    const val HIVE_TIPPED_UP_ENTRY_MIN_HEIGHT_INCHES = 54.0
+    const val HIVE_TIPPED_UP_ENTRY_SWEET_SPOT_HEIGHT_INCHES = 60.0
+    const val HIVE_TIPPED_UP_ENTRY_MAX_HEIGHT_INCHES = 66.0
+    const val HIVE_TIPPED_DOWN_ENTRY_MIN_HEIGHT_INCHES = 40.5
+    const val HIVE_TIPPED_DOWN_ENTRY_SWEET_SPOT_HEIGHT_INCHES = 46.5
+    const val HIVE_TIPPED_DOWN_ENTRY_MAX_HEIGHT_INCHES = 52.5
+
     data class CameraMount(
-        val offsetRightInches: Double = -3.25,   // 3.25" LEFT of robot center (+X = right)
-        val offsetForwardInches: Double = -4.0,  // 4.0" BACK from robot center (+Z = forward)
+        val offsetRightInches: Double = 2.375,   // 2.375" RIGHT of robot center (+X = right)
+        val offsetForwardInches: Double = -2.94, // 2.94" BACK from robot center (+Z = forward)
         val heightInches: Double = 15.5,         // 15.5" above field foam tiles
         val pitchUpDegrees: Double = 30.0        // Tilted 30° UPWARD from horizontal
     )
@@ -130,6 +139,45 @@ object AprilTagAimOptimizer {
         val frameTimestampMs: Double = Double.NaN,
         val totalLatencySec: Double = 0.0
     )
+
+    data class KotlinColdStartEstimate(
+        val xInches: Double,
+        val yInches: Double,
+        val headingDeg: Double,
+        val faceGroup: Int,
+        val tagCount: Int,
+        val horizontalDistanceInches: Double,
+        val hiveState: HiveCellState,
+        val frameTimestampMs: Double = Double.NaN,
+        val totalLatencySec: Double = 0.0
+    )
+
+    /**
+     * Computes exact 3D straight-line (slant) distance from a robot vertical reference height
+     * [referenceHeightInches] (e.g., camera lens `15.5"`, launcher exit height, or floor `0.0"`)
+     * to a Hive target at physical height [targetHeightInches] and horizontal floor distance
+     * [horizontalDistanceInches]:
+     *   `D_3D = sqrt(D_horiz^2 + (H_target - h_ref)^2)`
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun compute3dSlantDistanceInches(
+        horizontalDistanceInches: Double,
+        targetHeightInches: Double,
+        referenceHeightInches: Double = 0.0
+    ): Double {
+        if (horizontalDistanceInches <= 0.0 || !horizontalDistanceInches.isFinite()) return 0.0
+        val deltaH = targetHeightInches - referenceHeightInches
+        return hypot(horizontalDistanceInches, deltaH)
+    }
+
+    /**
+     * Field heading (degrees, Pedro Pathing frame: `90°` North, `270°` South) of a robot looking
+     * straight head-on (`yaw = 0°`) into the specified Hive [faceGroup] (`0..3`).
+     */
+    @JvmStatic
+    fun faceInwardHeadingDegrees(faceGroup: Int): Double =
+        if (faceGroup == 1 || faceGroup == 2) 90.0 else 270.0
 
     /**
      * Exact Pedro Pathing `(X, Y)` floor coordinates of any of the 4 Center Hive 4-tag cell centers
@@ -222,9 +270,75 @@ object AprilTagAimOptimizer {
         val tipMag = if (hasMt1Tilt) abs(mt1HiveAngleDeg).coerceIn(15.0, 35.0) else 27.0
         val (cellX, cellY) = getHiveFaceCenterPedroXY(faceGroup, fused.hiveState, tipMag) ?: return null
 
-        val bearingFieldRad = Math.toRadians(wrapDegrees(headingAtCaptureDeg - fused.txDegrees))
-        val robotX = cellX - fused.horizontalDistanceInches * cos(bearingFieldRad)
-        val robotY = cellY - fused.horizontalDistanceInches * sin(bearingFieldRad)
+        // Exact yaw angle of robot relative to facing this Hive face head-on (0.1° Pinpoint IMU precision)
+        val faceInwardDeg = faceInwardHeadingDegrees(faceGroup)
+        val psiDeg = wrapDegrees(headingAtCaptureDeg - faceInwardDeg)
+        if (abs(psiDeg) > 78.0) return null
+        val psiRad = Math.toRadians(psiDeg)
+        val cosPsi = cos(psiRad)
+        val sinPsi = sin(psiRad)
+
+        val pitchRad = Math.toRadians(mount.pitchUpDegrees)
+        val cosP = cos(pitchRad)
+        val sinP = sin(pitchRad)
+        val stateHeightIn = if (fused.hiveState == HiveCellState.TIPPED_UP) {
+            tippedUpHeightInches
+        } else {
+            tippedDownHeightInches
+        }
+        val expectedDeltaUpIn = stateHeightIn - mount.heightInches
+
+        // Project each upright 3D tag on the winning face to the 4-tag cell center using exact IMU yaw psi,
+        // eliminating both pitch-angle distortion AND angled single-tag depth bias (-s_i * sin(psi))!
+        var weightedRightSum = 0.0
+        var weightedFwdSum = 0.0
+        var weightSum = 0.0
+        for (s in samples) {
+            if (faceGroupFor(s.id) != faceGroup) continue
+            val camX = s.camXInches ?: continue
+            val camY = s.camYInches ?: continue
+            val camZ = s.camZInches ?: continue
+            if (camZ <= 1.0) continue
+            val upsideDown = abs(s.rollDegrees) > 90.0 || abs(s.pitchDegrees) > 90.0
+            if (upsideDown && !(fused.tagCount >= 2 && abs(s.rollDegrees) <= 75.0)) continue
+
+            val w = s.targetArea.coerceAtLeast(0.05)
+            val camSlant = sqrt(camX * camX + camY * camY + camZ * camZ)
+            val pitchRotFwd = camZ * cosP + camY * sinP
+            val horizSq = camSlant * camSlant - expectedDeltaUpIn * expectedDeltaUpIn - camX * camX
+            val horizFwdFromCam = if (horizSq > 1.0) sqrt(horizSq) else pitchRotFwd.coerceAtLeast(1.0)
+            val lateralFromCam = camZ * tan(Math.toRadians(s.tx2dDegrees))
+
+            // Tag lateral coordinate on face (+right when viewing head-on: -6.496", -2.756", +2.756", +6.496")
+            val sRightOnFaceIn = -tagToCellCenterRightInches(s.id)
+            val cellRightFromCam = lateralFromCam - sRightOnFaceIn * cosPsi
+            val cellFwdFromCam = horizFwdFromCam + sRightOnFaceIn * sinPsi
+
+            weightedRightSum += cellRightFromCam * w
+            weightedFwdSum += cellFwdFromCam * w
+            weightSum += w
+        }
+
+        val robotX: Double
+        val robotY: Double
+        val solvedHorizDist: Double
+        if (weightSum > 0.0) {
+            val robotRightCenterIn = (weightedRightSum / weightSum) + mount.offsetRightInches
+            val robotFwdCenterIn = ((weightedFwdSum / weightSum) + mount.offsetForwardInches).coerceAtLeast(1.0)
+            val headingRad = Math.toRadians(headingAtCaptureDeg)
+            val cosH = cos(headingRad)
+            val sinH = sin(headingRad)
+            val deltaFieldX = robotFwdCenterIn * cosH + robotRightCenterIn * sinH
+            val deltaFieldY = robotFwdCenterIn * sinH - robotRightCenterIn * cosH
+            robotX = cellX - deltaFieldX
+            robotY = cellY - deltaFieldY
+            solvedHorizDist = hypot(deltaFieldX, deltaFieldY)
+        } else {
+            val bearingFieldRad = Math.toRadians(wrapDegrees(headingAtCaptureDeg - fused.txDegrees))
+            robotX = cellX - fused.horizontalDistanceInches * cos(bearingFieldRad)
+            robotY = cellY - fused.horizontalDistanceInches * sin(bearingFieldRad)
+            solvedHorizDist = fused.horizontalDistanceInches
+        }
         if (robotX !in 4.0..140.0 || robotY !in 4.0..140.0) return null
 
         return ImuAssistedPoseEstimate(
@@ -232,8 +346,141 @@ object AprilTagAimOptimizer {
             yInches = robotY,
             faceGroup = faceGroup,
             tagCount = fused.tagCount,
-            horizontalDistanceInches = fused.horizontalDistanceInches,
+            horizontalDistanceInches = solvedHorizDist,
             hiveState = fused.hiveState,
+            frameTimestampMs = frameTimestampMs,
+            totalLatencySec = totalLatencySec
+        )
+    }
+
+    /**
+     * Pure-Kotlin multi-tag (`>= 2` tags on a Hive face) 3-DOF `(X, Y, Heading)` cold-start pose
+     * solver for standalone TeleOp without relying on Limelight's internal `.fmap` `botpose`.
+     *
+     * Solves robot heading from the known horizontal 4-tag face baseline (`s_i in {-6.496, -2.756, +2.756, +6.496}`)
+     * using pitch-invariant forward depth + 2D sub-pixel lateral rays `(x_i, z_i) = (x_c + s_i cos(psi), z_c - s_i sin(psi))`,
+     * optionally cross-smoothed with agreeing fiducial `yawDegrees`, then delegates `(X, Y)` to
+     * [solveImuAssistedPositionXY].
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun solveKotlinColdStartPose(
+        samples: List<RawFiducialSample>,
+        mount: CameraMount = CameraMount(),
+        tippedUpHeightInches: Double = DEFAULT_TIPPED_UP_HEIGHT_INCHES,
+        tippedDownHeightInches: Double = DEFAULT_TIPPED_DOWN_HEIGHT_INCHES,
+        frameTimestampMs: Double = Double.NaN,
+        totalLatencySec: Double = 0.0
+    ): KotlinColdStartEstimate? {
+        if (samples.size < 2) return null
+        val fused = fuseCluster(
+            samples = samples,
+            filterRange = 30..45,
+            ignoreUpsideDown = true,
+            mount = mount,
+            useCellCenterProjection = true,
+            use2dTxForLateral = true,
+            usePitchInvariantDistance = true,
+            tippedUpHeightInches = tippedUpHeightInches,
+            tippedDownHeightInches = tippedDownHeightInches,
+            requireElevated = false
+        ) ?: return null
+
+        if (fused.tagCount < 2) return null
+        val faceGroup = faceGroupFor(fused.primaryId)
+        if (faceGroup !in 0..3) return null
+        if (fused.avgTagHeightInches.isNaN() || fused.avgTagHeightInches in 38.5..45.5) return null
+
+        val pitchRad = Math.toRadians(mount.pitchUpDegrees)
+        val cosP = cos(pitchRad)
+        val sinP = sin(pitchRad)
+        val stateHeightIn = if (fused.hiveState == HiveCellState.TIPPED_UP) {
+            tippedUpHeightInches
+        } else {
+            tippedDownHeightInches
+        }
+        val expectedDeltaUpIn = stateHeightIn - mount.heightInches
+
+        data class FacePoint(val sIn: Double, val xIn: Double, val zIn: Double, val weight: Double, val yawDeg: Double, val cleanOrient: Boolean)
+        val pts = ArrayList<FacePoint>(4)
+        for (raw in samples) {
+            if (faceGroupFor(raw.id) != faceGroup) continue
+            val camX = raw.camXInches ?: continue
+            val camY = raw.camYInches ?: continue
+            val camZ = raw.camZInches ?: continue
+            if (camZ <= 1.0) continue
+            val upsideDown = abs(raw.rollDegrees) > 90.0 || abs(raw.pitchDegrees) > 90.0
+            if (upsideDown && abs(raw.rollDegrees) > 75.0) continue
+
+            val camSlant = sqrt(camX * camX + camY * camY + camZ * camZ)
+            val pitchRotFwd = camZ * cosP + camY * sinP
+            val horizSq = camSlant * camSlant - expectedDeltaUpIn * expectedDeltaUpIn - camX * camX
+            val zFwd = if (horizSq > 1.0) sqrt(horizSq) else pitchRotFwd.coerceAtLeast(1.0)
+            val xRight = camZ * tan(Math.toRadians(raw.tx2dDegrees))
+            val sOnFace = -tagToCellCenterRightInches(raw.id)
+            val cleanOrient = !upsideDown && abs(raw.yawDegrees) in 0.05..60.0
+            pts.add(FacePoint(sOnFace, xRight, zFwd, raw.targetArea.coerceAtLeast(0.05), raw.yawDegrees, cleanOrient))
+        }
+        if (pts.size < 2) return null
+
+        val minS = pts.minOf { it.sIn }
+        val maxS = pts.maxOf { it.sIn }
+        if (maxS - minS < 3.5) return null
+
+        val wTotal = pts.sumOf { it.weight }.coerceAtLeast(1e-6)
+        val meanS = pts.sumOf { it.sIn * it.weight } / wTotal
+        val meanX = pts.sumOf { it.xIn * it.weight } / wTotal
+        val meanZ = pts.sumOf { it.zIn * it.weight } / wTotal
+
+        var varS = 0.0
+        var covSX = 0.0
+        var covSZ = 0.0
+        for (pt in pts) {
+            val ds = pt.sIn - meanS
+            varS += pt.weight * ds * ds
+            covSX += pt.weight * ds * (pt.xIn - meanX)
+            covSZ += pt.weight * ds * (pt.zIn - meanZ)
+        }
+        if (varS <= 1.0) return null
+
+        // Implied horizontal tag-spacing scale check (~1.0 for consistent multi-tag 3D depths)
+        val impliedBaselineScale = hypot(covSX, covSZ) / varS
+        if (impliedBaselineScale !in 0.55..1.55) return null
+
+        val psiBaselineDeg = Math.toDegrees(atan2(-covSZ, covSX))
+        val cleanOrientPts = pts.filter { it.cleanOrient }
+        val psiDeg = if (cleanOrientPts.isNotEmpty()) {
+            val wYaw = cleanOrientPts.sumOf { it.weight }.coerceAtLeast(1e-6)
+            val pnpPsiDeg = -(cleanOrientPts.sumOf { it.yawDeg * it.weight } / wYaw)
+            val diff = wrapDegrees(pnpPsiDeg - psiBaselineDeg)
+            if (abs(diff) <= 12.0) wrapDegrees(psiBaselineDeg + 0.5 * diff) else psiBaselineDeg
+        } else {
+            psiBaselineDeg
+        }
+        if (abs(psiDeg) > 55.0) return null
+
+        val solvedHeadingDeg = wrapDegrees(faceInwardHeadingDegrees(faceGroup) + psiDeg)
+        val faceSamples = samples.filter { faceGroupFor(it.id) == faceGroup }
+        val xyEst = solveImuAssistedPositionXY(
+            samples = faceSamples,
+            headingAtCaptureDeg = solvedHeadingDeg,
+            mount = mount,
+            tippedUpHeightInches = tippedUpHeightInches,
+            tippedDownHeightInches = tippedDownHeightInches,
+            frameTimestampMs = frameTimestampMs,
+            totalLatencySec = totalLatencySec
+        ) ?: return null
+
+        if (xyEst.horizontalDistanceInches !in 14.0..96.0) return null
+
+        return KotlinColdStartEstimate(
+            xInches = xyEst.xInches,
+            yInches = xyEst.yInches,
+            headingDeg = solvedHeadingDeg,
+            faceGroup = faceGroup,
+            tagCount = pts.size,
+            horizontalDistanceInches = xyEst.horizontalDistanceInches,
+            hiveState = xyEst.hiveState,
             frameTimestampMs = frameTimestampMs,
             totalLatencySec = totalLatencySec
         )
@@ -370,7 +617,9 @@ object AprilTagAimOptimizer {
         tippedUpHeightInches: Double = DEFAULT_TIPPED_UP_HEIGHT_INCHES,
         tippedDownHeightInches: Double = DEFAULT_TIPPED_DOWN_HEIGHT_INCHES,
         mt1HiveAngleDeg: Double? = null,
-        solvedTagHeightInches: Double? = null
+        solvedTagHeightInches: Double? = null,
+        target3dHeightInches: Double? = null,
+        reference3dHeightInches: Double = mount.heightInches
     ): ProjectedTag {
         val has3d = sample.camXInches != null && sample.camYInches != null &&
             sample.camZInches != null && sample.camZInches > 1.0
@@ -419,14 +668,15 @@ object AprilTagAimOptimizer {
             camXIn
         }
 
+        val stateHeightIn = solvedTagHeightInches ?: if (hiveState == HiveCellState.TIPPED_UP) {
+            tippedUpHeightInches
+        } else {
+            tippedDownHeightInches
+        }
+
         // Pitch-invariant horizontal forward distance: R_3D^2 = camX^2 + camY^2 + camZ^2 is 100%
         // invariant to camera pitch mount error, eliminating coupled distance/height distortion!
         val horizFwdFromCamIn = if (usePitchInvariantDistance) {
-            val stateHeightIn = solvedTagHeightInches ?: if (hiveState == HiveCellState.TIPPED_UP) {
-                tippedUpHeightInches
-            } else {
-                tippedDownHeightInches
-            }
             val expectedDeltaUpIn = stateHeightIn - mount.heightInches
             val horizSq = camSlantIn * camSlantIn - expectedDeltaUpIn * expectedDeltaUpIn - camXIn * camXIn
             if (horizSq > 1.0) sqrt(horizSq) else pitchRotatedFwdIn.coerceAtLeast(1.0)
@@ -452,7 +702,12 @@ object AprilTagAimOptimizer {
 
         val cellCenterTxDeg = Math.toDegrees(atan2(robotRightIn, txRobotFwdIn))
         val horizDistIn = sqrt(robotRightIn * robotRightIn + robotFwdIn * robotFwdIn)
-        val dist3dIn = sqrt(robotRightIn * robotRightIn + deltaHeightFromCamIn * deltaHeightFromCamIn + txRobotFwdIn * txRobotFwdIn)
+        val dist3dIn = if (usePitchInvariantDistance) {
+            val effectiveTarget3dHeight = target3dHeightInches?.takeIf { it.isFinite() && it > 0.0 } ?: stateHeightIn
+            compute3dSlantDistanceInches(horizDistIn, effectiveTarget3dHeight, reference3dHeightInches)
+        } else {
+            sqrt(robotRightIn * robotRightIn + deltaHeightFromCamIn * deltaHeightFromCamIn + txRobotFwdIn * txRobotFwdIn)
+        }
 
         val isElevated = if (mt1HiveAngleDeg != null && abs(mt1HiveAngleDeg) >= 4.0 && faceGroup in 0..3) {
             hiveState == HiveCellState.TIPPED_UP
@@ -496,13 +751,16 @@ object AprilTagAimOptimizer {
         tippedDownHeightInches: Double = DEFAULT_TIPPED_DOWN_HEIGHT_INCHES,
         mt1HiveAngleDeg: Double? = null,
         solvedTagHeightInches: Double? = null,
-        requireElevated: Boolean = true
+        requireElevated: Boolean = true,
+        tippedUpTarget3dHeightInches: Double? = null,
+        tippedDownTarget3dHeightInches: Double? = null,
+        reference3dHeightInches: Double = mount.heightInches
     ): FusedClusterTarget? {
         if (samples.isEmpty()) return null
 
         val projected = samples.mapNotNull { s ->
             if (filterRange != null && s.id !in filterRange) return@mapNotNull null
-            projectTag(
+            val prelimProj = projectTag(
                 sample = s,
                 mount = mount,
                 minElevatedHeightInches = minElevatedHeightInches,
@@ -512,8 +770,25 @@ object AprilTagAimOptimizer {
                 tippedUpHeightInches = tippedUpHeightInches,
                 tippedDownHeightInches = tippedDownHeightInches,
                 mt1HiveAngleDeg = mt1HiveAngleDeg,
-                solvedTagHeightInches = solvedTagHeightInches
+                solvedTagHeightInches = solvedTagHeightInches,
+                reference3dHeightInches = reference3dHeightInches
             )
+            val custom3dTargetH = if (prelimProj.hiveState == HiveCellState.TIPPED_UP) {
+                tippedUpTarget3dHeightInches
+            } else {
+                tippedDownTarget3dHeightInches
+            }
+            if (usePitchInvariantDistance && custom3dTargetH != null && custom3dTargetH.isFinite() && custom3dTargetH > 0.0) {
+                prelimProj.copy(
+                    distanceInches = compute3dSlantDistanceInches(
+                        prelimProj.horizontalDistanceInches,
+                        custom3dTargetH,
+                        reference3dHeightInches
+                    )
+                )
+            } else {
+                prelimProj
+            }
         }
         if (projected.isEmpty()) return null
 
@@ -734,6 +1009,7 @@ object AprilTagAimOptimizer {
         private var lastVisionTimestampMs: Double = Double.NaN
         private var lastUpdateClockMs: Long = 0L
         private var lastLoopClockMs: Long = 0L
+        private var lastAppliedAimOffsetDeg: Double = Double.NaN
 
         // Persistent 2D target anchor in Pinpoint odometry coordinates (survives multi-second dropouts)
         private var localAnchorTargetXIn: Double? = null
@@ -763,6 +1039,7 @@ object AprilTagAimOptimizer {
             lastVisionTimestampMs = Double.NaN
             lastUpdateClockMs = 0L
             lastLoopClockMs = 0L
+            lastAppliedAimOffsetDeg = Double.NaN
             localAnchorTargetXIn = null
             localAnchorTargetYIn = null
             lastLocalAnchorClockMs = 0L
@@ -817,6 +1094,17 @@ object AprilTagAimOptimizer {
             )
 
             val wasVisionLive = targetHeadingDeg != null && (nowMs - lastUpdateClockMs) in 0L..holdWindowMs
+            if (targetHeadingDeg != null &&
+                !lastAppliedAimOffsetDeg.isNaN() &&
+                aimOffsetDeg.isFinite() &&
+                aimOffsetDeg != lastAppliedAimOffsetDeg
+            ) {
+                // Shift tracked target heading immediately on barrel-offset transitions (0 ms camera/filter lag)
+                targetHeadingDeg = wrapDegrees(targetHeadingDeg!! + (aimOffsetDeg - lastAppliedAimOffsetDeg))
+            }
+            if (aimOffsetDeg.isFinite()) {
+                lastAppliedAimOffsetDeg = aimOffsetDeg
+            }
             var anchoredThisStep = false
 
             if (visionValid && visionTxDeg != null) {

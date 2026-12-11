@@ -124,8 +124,7 @@ class BioBuzzMecanumTeleop : NextOpMode() {
                 autoStatusMessage = "Manual override by driver sticks! Manual Control"
                 robot.intake?.power = 0.0
                 robot.intake2?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                intakeLauncher.stopFlywheels()
             }
         }
 

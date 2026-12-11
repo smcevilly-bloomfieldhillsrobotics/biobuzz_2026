@@ -188,7 +188,9 @@ class AutoAimPIDTuner : LinearOpMode() {
                     visionEstimate = aimingSubsystem.getCachedVisionEstimate(),
                     odomVelXInPerSec = odometry.velXInchesPerSec,
                     odomVelYInPerSec = odometry.velYInchesPerSec,
-                    imuAssistedSupplier = { capH -> aimingSubsystem.solveImuAssistedFieldPositionXY(capH) }
+                    imuAssistedSupplier = { capH -> aimingSubsystem.solveImuAssistedFieldPositionXY(capH) },
+                    kotlinColdStartSupplier = { aimingSubsystem.solveKotlinColdStartVisionEstimate() },
+                    frameLatencySec = aimingSubsystem.getCachedFrameTiming()?.second
                 )
                 when (locUpdate.action) {
                     TeleopFieldLocalizer.PoseAction.SNAP_FULL_POSE -> {

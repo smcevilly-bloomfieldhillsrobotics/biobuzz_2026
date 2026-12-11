@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.subsystems.OdometrySubsystem
 import org.firstinspires.ftc.teamcode.subsystems.RobotFlightLogger
 import org.firstinspires.ftc.teamcode.subsystems.RobotHardware
 import org.firstinspires.ftc.teamcode.subsystems.TelemetrySubsystem
+import org.firstinspires.ftc.teamcode.vision.BallApexAutoTuner
 import org.firstinspires.ftc.teamcode.vision.LimelightAimingSubsystem
 import java.util.Locale
 import java.util.OptionalDouble
@@ -48,11 +49,13 @@ class BioBuzzTeleopTuning : NextOpMode() {
 
     enum class TuningMode(val label: String) {
         SPEED("SPEED (Velocity)"),
+        BALL_APEX("BALL-APEX AUTO-VEL"),
         LAUNCHER_PIDF("LAUNCHER PIDF"),
         AUTO_AIM("AUTO-AIM");
 
         fun next(): TuningMode = when (this) {
-            SPEED -> LAUNCHER_PIDF
+            SPEED -> BALL_APEX
+            BALL_APEX -> LAUNCHER_PIDF
             LAUNCHER_PIDF -> AUTO_AIM
             AUTO_AIM -> SPEED
         }
@@ -97,6 +100,7 @@ class BioBuzzTeleopTuning : NextOpMode() {
     private var flightLogger: RobotFlightLogger? = null
 
     private val autoTuner = FlywheelPidfAutoTuner()
+    private val ballApexTuner = BallApexAutoTuner()
     private var tuningMode: TuningMode = TuningMode.SPEED
     private var targetMotor: MotorSelection = MotorSelection.BOTH
     private var selectedPidfParam: PidfParam = PidfParam.P
@@ -149,12 +153,14 @@ class BioBuzzTeleopTuning : NextOpMode() {
         follower.setPose(Pose(0.0, 0.0, 0.0))
 
         bindTuningControls()
+        loadApexPoints()
 
         telemetry.addData("Status", "TeleOp Tuning Initialized (GP1: Driving | GP2: Tuning)")
         telemetry.addData("GP1 (Driver)", "Sticks: Drive/Turn | LT: Auto-Aim | Back: Reset Odometry")
-        telemetry.addData("GP2 Mode / Motor", "START: Mode (SPEED/PIDF/AIM) | X: Motor (BOTH/NECTAR/POLLEN)")
+        telemetry.addData("GP2 Mode / Motor", "START: Mode (SPEED/APEX/PIDF/AIM) | X: Motor (BOTH/NECTAR/POLLEN)")
         telemetry.addData("GP2 Adjust / Step", "D-Pad L/R: Param | D-Pad U/D: +/- | Y/B: Step Size +/-")
-        telemetry.addData("GP2 Auto-Tune", "R3 or Back+Y: Auto-Tune PIDF | B: Abort")
+        telemetry.addData("GP2 Ball-Apex Vel", "Back+A (any mode) or R3 in APEX mode (Pipe 1=Pollen, Pipe 2=Nectar) | B: Abort")
+        telemetry.addData("GP2 PIDF Auto-Tune", "R3 or Back+Y (in SPEED/PIDF/AIM) | B: Abort")
         telemetry.addData("GP2 Save Flash", "L3 or Back+X -> ${IntakeLauncherSubsystem.TUNING_JSON_PATH}")
         telemetry.update()
     }
@@ -182,52 +188,99 @@ class BioBuzzTeleopTuning : NextOpMode() {
         driver2.x.onPress {
             if (driver2.gamepad.back) {
                 saveCurrentTuningToFlash()
-            } else if (!autoTuner.isRunning) {
+            } else if (!autoTuner.isRunning && !ballApexTuner.isRunning) {
                 targetMotor = targetMotor.next()
                 tuningStatusMessage = "Target Motor -> ${targetMotor.label}"
+            }
+        }
+
+        // GP2 Back + A: Start / resume Ball-Apex Velocity Auto-Tuner from any mode
+        // GP2 A (while the tuner waits for a label): mark last shot MADE
+        driver2.a.onPress {
+            if (labelApexShot(BallApexAutoTuner.HumanLabel.MADE)) return@onPress
+            if (driver2.gamepad.back && !driver2.gamepad.start) {
+                triggerBallApexAutoTune()
             }
         }
 
         // GP2 Left Stick Click (L3): Save current speeds & PIDFs to JSON
         driver2.leftStickButton.onPress { saveCurrentTuningToFlash() }
 
-        // GP2 Right Stick Click (R3): Start Flywheel PIDF Auto-Tuner on selected motor(s)
-        driver2.rightStickButton.onPress { triggerAutoTune() }
+        // GP2 Right Stick Click (R3): Start Ball-Apex Vel Auto-Tuner in BALL_APEX mode, otherwise Flywheel PIDF Auto-Tuner
+        driver2.rightStickButton.onPress {
+            if (tuningMode == TuningMode.BALL_APEX) {
+                triggerBallApexAutoTune()
+            } else {
+                triggerAutoTune()
+            }
+        }
 
-        // GP2 Y: Back+Y triggers Auto-Tune; standalone Y increases active step size
+        // GP2 Y: Back+Y triggers active Auto-Tune; standalone Y increases active step size
         driver2.y.onPress {
             if (driver2.gamepad.back) {
-                triggerAutoTune()
-            } else if (!autoTuner.isRunning) {
+                if (tuningMode == TuningMode.BALL_APEX) {
+                    triggerBallApexAutoTune()
+                } else {
+                    triggerAutoTune()
+                }
+            } else if (!autoTuner.isRunning && !ballApexTuner.isRunning) {
                 increaseActiveStep()
             }
         }
 
-        // GP2 B: Immediately aborts Auto-Tuner if running; otherwise decreases active step size
+        // GP2 B: Immediately aborts any active Auto-Tuner; Back+B clears Ball-Apex distance points; otherwise decreases step
         driver2.b.onPress {
-            if (autoTuner.isRunning) {
+            if (ballApexTuner.isRunning) {
+                abortBallApexAutoTune("Aborted via GP2 B")
+            } else if (autoTuner.isRunning) {
                 abortAutoTune("Aborted via GP2 B")
-            } else if (!driver2.gamepad.back) {
+            } else if (driver2.gamepad.back) {
+                clearApexPoints()
+            } else {
                 decreaseActiveStep()
             }
         }
 
-        // GP2 D-Pad Left/Right & Up/Down: Select parameter and adjust value
+        // GP2 D-Pad: label the last Ball-Apex shot when the tuner is waiting (Up=LONG, Down=SHORT, Left=no ball);
+        // otherwise select parameter (L/R) and adjust value (U/D)
         driver2.dpadRight.onPress { handleDpadHorizontal(forward = true) }
-        driver2.dpadLeft.onPress { handleDpadHorizontal(forward = false) }
-        driver2.dpadUp.onPress { handleDpadVertical(sign = +1.0) }
-        driver2.dpadDown.onPress { handleDpadVertical(sign = -1.0) }
+        driver2.dpadLeft.onPress {
+            if (!labelApexShot(BallApexAutoTuner.HumanLabel.NO_BALL)) handleDpadHorizontal(forward = false)
+        }
+        driver2.dpadUp.onPress {
+            if (!labelApexShot(BallApexAutoTuner.HumanLabel.LONG)) handleDpadVertical(sign = +1.0)
+        }
+        driver2.dpadDown.onPress {
+            if (!labelApexShot(BallApexAutoTuner.HumanLabel.SHORT)) handleDpadVertical(sign = -1.0)
+        }
+    }
+
+    /** Applies Driver 2's shot call if the Ball-Apex tuner is waiting for one. Returns true if consumed. */
+    private fun labelApexShot(label: BallApexAutoTuner.HumanLabel): Boolean {
+        if (!ballApexTuner.isAwaitingLabel) return false
+        val vel = ballApexTuner.candidateVelocityTicksPerSec
+        val cmd = ballApexTuner.applyHumanLabel(label, runtime) ?: return false
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = "APEX_HUMAN_LABEL",
+                event = String.format(Locale.US, "HUMAN_LABEL:%s:vel=%.0f:next=%.0f", label.name, vel, ballApexTuner.candidateVelocityTicksPerSec),
+                targetVelTicksPerSec = vel,
+                pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
+            )
+        )
+        applyBallApexCommand(cmd)
+        return true
     }
 
     private fun activeStepValue(): Double = when (tuningMode) {
-        TuningMode.SPEED -> intakeLauncher.tuningVelocityStepTicks
+        TuningMode.SPEED, TuningMode.BALL_APEX -> intakeLauncher.tuningVelocityStepTicks
         TuningMode.LAUNCHER_PIDF -> intakeLauncher.tuningPidfStep
         TuningMode.AUTO_AIM -> AUTO_AIM_TUNING_STEPS[autoAimStepIndex]
     }
 
     private fun increaseActiveStep() {
         when (tuningMode) {
-            TuningMode.SPEED -> intakeLauncher.increaseVelocityTuningStep()
+            TuningMode.SPEED, TuningMode.BALL_APEX -> intakeLauncher.increaseVelocityTuningStep()
             TuningMode.LAUNCHER_PIDF -> intakeLauncher.increasePidfTuningStep()
             TuningMode.AUTO_AIM -> autoAimStepIndex = (autoAimStepIndex + 1).coerceAtMost(AUTO_AIM_TUNING_STEPS.lastIndex)
         }
@@ -235,16 +288,16 @@ class BioBuzzTeleopTuning : NextOpMode() {
 
     private fun decreaseActiveStep() {
         when (tuningMode) {
-            TuningMode.SPEED -> intakeLauncher.decreaseVelocityTuningStep()
+            TuningMode.SPEED, TuningMode.BALL_APEX -> intakeLauncher.decreaseVelocityTuningStep()
             TuningMode.LAUNCHER_PIDF -> intakeLauncher.decreasePidfTuningStep()
             TuningMode.AUTO_AIM -> autoAimStepIndex = (autoAimStepIndex - 1).coerceAtLeast(0)
         }
     }
 
     private fun handleDpadHorizontal(forward: Boolean) {
-        if (autoTuner.isRunning) return
+        if (autoTuner.isRunning || ballApexTuner.isRunning) return
         when (tuningMode) {
-            TuningMode.SPEED -> {
+            TuningMode.SPEED, TuningMode.BALL_APEX -> {
                 targetMotor = if (forward) targetMotor.next() else when (targetMotor) {
                     MotorSelection.BOTH -> MotorSelection.POLLEN
                     MotorSelection.NECTAR -> MotorSelection.BOTH
@@ -262,10 +315,10 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     private fun handleDpadVertical(sign: Double) {
-        if (autoTuner.isRunning) return
+        if (autoTuner.isRunning || ballApexTuner.isRunning) return
         val delta = sign * activeStepValue()
         when (tuningMode) {
-            TuningMode.SPEED -> {
+            TuningMode.SPEED, TuningMode.BALL_APEX -> {
                 when (targetMotor) {
                     MotorSelection.BOTH -> intakeLauncher.adjustVelocity(delta)
                     MotorSelection.NECTAR -> intakeLauncher.adjustNectarLauncherVelocity(delta)
@@ -307,23 +360,23 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     private fun triggerAutoTune() {
-        if (autoTuner.isRunning) return
-        val nVel = robot.nectarLauncher?.velocity ?: 0.0
+        if (autoTuner.isRunning || ballApexTuner.isRunning) return
+        // Single canonical encoder on the shared flywheel shaft (Pollen motor)
         val pVel = robot.pollenLauncher?.velocity ?: 0.0
         autoTuner.start(
-            motorSelection = targetMotor,
+            motorSelection = FlywheelPidfAutoTuner.MotorSelection.POLLEN,
             nowSec = runtime,
-            currentNectarVel = nVel,
+            currentNectarVel = pVel,
             currentPollenVel = pVel,
-            desiredNectarTargetVel = IntakeLauncherSubsystem.NECTAR_TARGET_VELOCITY,
+            desiredNectarTargetVel = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
             desiredPollenTargetVel = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY
         )
         tuningStatusMessage = autoTuner.statusMessage
         flightLogger?.log(
             RobotFlightLogger.LogRow(
                 phaseOrStep = "AUTOTUNE_START",
-                event = "PIDF_AUTOTUNE_START:${targetMotor.name}",
-                nectarVelTicksPerSec = nVel,
+                event = "PIDF_AUTOTUNE_START:POLLEN_SHARED",
+                nectarVelTicksPerSec = pVel,
                 pollenVelTicksPerSec = pVel
             )
         )
@@ -341,6 +394,225 @@ class BioBuzzTeleopTuning : NextOpMode() {
                 pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
             )
         )
+    }
+
+    private fun selectedApexChannel(): BallApexAutoTuner.BarrelChannel =
+        if (targetMotor == MotorSelection.NECTAR) {
+            BallApexAutoTuner.BarrelChannel.NECTAR_RIGHT
+        } else {
+            BallApexAutoTuner.BarrelChannel.POLLEN_LEFT
+        }
+
+    private fun triggerBallApexAutoTune() {
+        if (autoTuner.isRunning || ballApexTuner.isRunning) return
+        val channel = selectedApexChannel()
+        val liveTag = aimingSubsystem.getBestAprilTag(ignoreUpsideDown = true)
+        val liveDist = liveTag?.horizontalDistanceInches?.takeIf { it > 0.0 }
+            ?: aimingSubsystem.latestHorizontalDistanceInches
+            ?: IntakeLauncherSubsystem.BASE_DISTANCE_INCHES
+        val startVel = if (ballApexTuner.phase == BallApexAutoTuner.Phase.PAUSED_NO_BALL &&
+            ballApexTuner.barrelChannel == channel
+        ) {
+            ballApexTuner.candidateVelocityTicksPerSec
+        } else {
+            IntakeLauncherSubsystem.getDistanceScaledVelocity(
+                IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
+                liveDist,
+                liveTag?.avgTagHeightInches
+            )
+        }
+        aimingSubsystem.restoreAprilTagPipeline()
+        ballApexTuner.start(
+            channel = channel,
+            nowSec = runtime,
+            initialVelocityTicksPerSec = startVel
+        )
+        tuningStatusMessage = ballApexTuner.statusMessage
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = "APEX_AUTOTUNE_START",
+                event = "BALL_APEX_START:${channel.name}:pipe=${channel.pipelineIndex()}:vel=${String.format(Locale.US, "%.0f", startVel)}",
+                targetVelTicksPerSec = startVel,
+                nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
+            )
+        )
+    }
+
+    private fun abortBallApexAutoTune(reason: String) {
+        val cmd = ballApexTuner.abort(reason)
+        applyBallApexCommand(cmd)
+        flightLogger?.log(
+            RobotFlightLogger.LogRow(
+                phaseOrStep = "APEX_AUTOTUNE_ABORT",
+                event = "BALL_APEX_ABORT:$reason",
+                nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
+            )
+        )
+    }
+
+    private fun applyBallApexCommand(cmd: BallApexAutoTuner.StepCommand) {
+        if (aimingSubsystem.requestedPipelineIndex != cmd.desiredPipelineIndex) {
+            aimingSubsystem.switchToPipeline(cmd.desiredPipelineIndex)
+        }
+        if (cmd.flywheelTargetVelocity > 0.0) {
+            intakeLauncher.driveSharedFlywheelVelocity(cmd.flywheelTargetVelocity)
+        } else {
+            intakeLauncher.stopFlywheels()
+        }
+
+        val leftPos = if (cmd.openLeftPollenServo) {
+            IntakeLauncherSubsystem.LEFT_SERVO_LAUNCH_POSITION
+        } else {
+            IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
+        }
+        val rightPos = if (cmd.openRightNectarServo) {
+            IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION
+        } else {
+            IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
+        }
+        robot.pollenLauncherServo?.position = leftPos
+        robot.nectarLauncherServo?.position = rightPos
+
+        if (cmd.intakePowerMagnitude > 0.0) {
+            intakeLauncher.runIntakeForward(cmd.intakePowerMagnitude)
+        } else {
+            intakeLauncher.stopIntake()
+        }
+
+        if (!cmd.isActive) {
+            intakeLauncher.invalidateCommandCache()
+        }
+
+        tuningStatusMessage = cmd.statusMessage
+
+        cmd.completedShotEvaluation?.let { ev ->
+            flightLogger?.log(
+                RobotFlightLogger.LogRow(
+                    phaseOrStep = "BALL_APEX_SHOT",
+                    event = String.format(
+                        Locale.US,
+                        "APEX_SHOT_%d:%s:estH=%.1f:errH=%+.1f:latErr=%+.2f:vel=%.0f:dip=%.0f:frames=%d:rawBlobFrames=%d:maxBlobs=%d:selFrames=%d:mask=%d:span=%.1f:shrink=%.2f:static=%b",
+                        ev.shotNumber,
+                        ev.outcome.name,
+                        ev.estimatedEntryHeightInches,
+                        ev.heightErrorFromSweetSpotInches,
+                        ev.lateralErrorDeg,
+                        ev.testedVelocityTicksPerSec,
+                        ev.rpmDropTicksPerSec,
+                        ev.validFrameCount,
+                        ballApexTuner.shotRawBlobFrames,
+                        ballApexTuner.shotMaxRawBlobs,
+                        ballApexTuner.shotSelectedFrames,
+                        ballApexTuner.staticMaskCount,
+                        ev.trajectoryAngularSpanDeg,
+                        ev.areaShrinkRatio,
+                        ev.rejectedAsStaticClutter
+                    ),
+                    targetVelTicksPerSec = ev.testedVelocityTicksPerSec,
+                    nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                    pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
+                )
+            )
+        }
+
+        cmd.convergedBaseVelocityAt56In?.let { solvedBaseAt56 ->
+            val shotVel = cmd.convergedShotVelocity
+            val shotDist = cmd.convergedHorizDistInches
+            if (shotVel != null && shotDist != null && shotDist > 0.0) {
+                addApexCalibrationPoint(shotDist, shotVel, ballApexTuner.barrelChannel)
+            }
+            val fit = fitApexCurve()
+            val summary: String
+            if (fit != null) {
+                // >= 2 distances: apply the full fitted curve (base @ 56" + slope)
+                intakeLauncher.adjustVelocity(fit.targetVelocityAtBase - IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+                IntakeLauncherSubsystem.VELOCITY_STEP_TICKS = fit.velocityStepPer10In.coerceIn(0.0, 150.0)
+                summary = String.format(
+                    Locale.US,
+                    "CURVE FIT (%d pts): Base@56\"=%.0f, +%.1f/10\" (R²=%.2f)",
+                    fit.sampleCount, fit.targetVelocityAtBase, fit.velocityStepPer10In, fit.rSquared
+                )
+            } else {
+                // Single distance: shift base using the existing slope
+                intakeLauncher.adjustVelocity(solvedBaseAt56 - IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY)
+                summary = String.format(Locale.US, "1 pt: Base@56\"=%.0f (move to a new distance & tune again to fit slope)", solvedBaseAt56)
+            }
+            val saved = IntakeLauncherSubsystem.saveTuningToJson()
+            tuningStatusMessage = "$summary ${if (saved) "[SAVED]" else "(save failed)"}"
+            flightLogger?.log(
+                RobotFlightLogger.LogRow(
+                    phaseOrStep = "APEX_AUTOTUNE_DONE",
+                    event = String.format(
+                        Locale.US,
+                        "BALL_APEX_CONVERGED:dist=%.1f:vel=%.0f:base56=%.1f:step10=%.1f:pts=%d:saved=%b",
+                        shotDist ?: 0.0, shotVel ?: 0.0,
+                        IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
+                        IntakeLauncherSubsystem.VELOCITY_STEP_TICKS,
+                        apexPoints.size, saved
+                    ),
+                    targetVelTicksPerSec = IntakeLauncherSubsystem.POLLEN_TARGET_VELOCITY,
+                    nectarVelTicksPerSec = intakeLauncher.measuredNectarVelocity,
+                    pollenVelTicksPerSec = intakeLauncher.measuredPollenVelocity
+                )
+            )
+        }
+    }
+
+    // ---------------- Multi-distance Ball-Apex calibration points ----------------
+
+    data class ApexPoint(val distanceInches: Double, val velocity: Double, val channel: String)
+
+    private val apexPoints = ArrayList<ApexPoint>()
+    private val apexPointsFile = java.io.File("/sdcard/FIRST/biobuzz_apex_points.csv")
+
+    /** Adds a converged point; replaces an existing point of the same barrel within 3" (re-tune at same spot). */
+    private fun addApexCalibrationPoint(distanceInches: Double, velocity: Double, channel: BallApexAutoTuner.BarrelChannel) {
+        apexPoints.removeAll { it.channel == channel.name && abs(it.distanceInches - distanceInches) < 3.0 }
+        apexPoints.add(ApexPoint(distanceInches, velocity, channel.name))
+        apexPoints.sortBy { it.distanceInches }
+        saveApexPoints()
+    }
+
+    /** Shared flywheel shaft: fits ONE curve through all converged points (both barrels). */
+    private fun fitApexCurve(): BioBuzzCalibrationTeleop.LinearVelocityFit? =
+        BioBuzzCalibrationTeleop.fitLinearVelocityCurve(
+            apexPoints.map {
+                BioBuzzCalibrationTeleop.CalibrationSample(it.distanceInches, it.velocity, org.firstinspires.ftc.teamcode.vision.HiveCellState.TIPPED_UP)
+            }
+        )
+
+    private fun saveApexPoints() {
+        try {
+            apexPointsFile.parentFile?.mkdirs()
+            apexPointsFile.writeText(apexPoints.joinToString("\n") {
+                String.format(Locale.US, "%.2f,%.1f,%s", it.distanceInches, it.velocity, it.channel)
+            })
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun loadApexPoints() {
+        apexPoints.clear()
+        try {
+            if (!apexPointsFile.isFile) return
+            for (line in apexPointsFile.readLines()) {
+                val p = line.split(",")
+                if (p.size < 3) continue
+                val d = p[0].trim().toDoubleOrNull() ?: continue
+                val v = p[1].trim().toDoubleOrNull() ?: continue
+                apexPoints.add(ApexPoint(d, v, p[2].trim()))
+            }
+            apexPoints.sortBy { it.distanceInches }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun clearApexPoints() {
+        apexPoints.clear()
+        saveApexPoints()
+        tuningStatusMessage = "Cleared all Ball-Apex distance points"
     }
 
     private fun saveCurrentTuningToFlash() {
@@ -397,6 +669,15 @@ class BioBuzzTeleopTuning : NextOpMode() {
         val batteryVolts = voltageSensor?.voltage
 
         if (!isCommandActive) {
+            if (ballApexTuner.isRunning) {
+                val manualDrive = controls.drivePowers
+                if (abs(manualDrive.forward()) > 0.35 || abs(manualDrive.strafe()) > 0.35 || abs(manualDrive.turn()) > 0.35) {
+                    abortBallApexAutoTune("Manual drive stick override")
+                }
+            }
+
+            val forceApexAimLock = ballApexTuner.isRunning &&
+                ballApexTuner.phase == BallApexAutoTuner.Phase.LOCK_APRILTAG
             val powers = controls.getDrivePowersWithAutoAim(
                 targetTxDegrees = aprilTag?.txDegrees,
                 isTagValid = aprilTag?.isValid == true,
@@ -405,6 +686,7 @@ class BioBuzzTeleopTuning : NextOpMode() {
                 odomHeadingVelDegPerSec = if (usePinpointGyro) odometry.headingVelocityDegPerSec else null,
                 visionTimestampMs = aprilTag?.frameTimestampMs,
                 visionLatencySec = aprilTag?.totalLatencySec ?: 0.0,
+                forceAutoAim = forceApexAimLock,
                 odomVelXInPerSec = if (usePinpointGyro) odometry.velXInchesPerSec else 0.0,
                 odomVelYInPerSec = if (usePinpointGyro) odometry.velYInchesPerSec else 0.0,
                 odomXIn = if (usePinpointGyro) odometry.posX else null,
@@ -415,10 +697,53 @@ class BioBuzzTeleopTuning : NextOpMode() {
             )
             pedroMecanum.drive(powers, true)
 
-            if (autoTuner.isRunning) {
-                val nVel = robot.nectarLauncher?.velocity ?: 0.0
+            if (ballApexTuner.isRunning) {
+                val pVel = intakeLauncher.readPollenVelocity()
+                val reportedPipe = aimingSubsystem.getReportedPipelineIndex()
+                val colorBlobs = if (ballApexTuner.phase != BallApexAutoTuner.Phase.LOCK_APRILTAG) {
+                    aimingSubsystem.getColorBlobSamples(ballApexTuner.barrelChannel.pipelineIndex())
+                } else {
+                    emptyList()
+                }
+                val apexCmd = ballApexTuner.update(
+                    nowSec = runtime,
+                    measuredFlywheelVelTicksPerSec = pVel,
+                    aprilTag = aprilTag,
+                    filteredHorizDistInches = targetDist,
+                    aimErrorDeg = controls.lastAimErrorDegrees,
+                    reportedPipelineIndex = reportedPipe,
+                    colorBlobs = colorBlobs
+                )
+                applyBallApexCommand(apexCmd)
+                if (ballApexTuner.phase == BallApexAutoTuner.Phase.SPINUP_AND_BASELINE ||
+                    ballApexTuner.phase == BallApexAutoTuner.Phase.LAUNCH_AND_TRACK
+                ) {
+                    val blobStr = colorBlobs.take(4).joinToString(";") {
+                        String.format(Locale.US, "%.1f/%.1f/%.3f", it.txDegrees, it.tyDegrees, it.areaPercent)
+                    }
+                    val sel = ballApexTuner.lastFrameSelected
+                    flightLogger?.log(
+                        RobotFlightLogger.LogRow(
+                            phaseOrStep = "APEX_BLOBS",
+                            event = String.format(
+                                Locale.US,
+                                "pipe=%s n=%d mask=%d sel=%s blobs=[%s]",
+                                reportedPipe?.toString() ?: "?",
+                                colorBlobs.size,
+                                ballApexTuner.staticMaskCount,
+                                if (sel != null) String.format(Locale.US, "%.1f/%.1f/%.3f", sel.txDegrees, sel.tyDegrees, sel.areaPercent) else "none",
+                                blobStr
+                            ),
+                            targetVelTicksPerSec = apexCmd.flywheelTargetVelocity,
+                            pollenVelTicksPerSec = pVel,
+                            intakePower = intakeLauncher.intakePower
+                        )
+                    )
+                }
+            } else if (autoTuner.isRunning) {
                 val pVel = robot.pollenLauncher?.velocity ?: 0.0
-                val cmd = autoTuner.update(runtime, nVel, pVel)
+                val nVel = pVel
+                val cmd = autoTuner.update(runtime, pVel, pVel)
                 autoTuner.applyToHardware(robot, intakeLauncher, cmd)
                 tuningStatusMessage = cmd.statusMessage
 
@@ -465,14 +790,17 @@ class BioBuzzTeleopTuning : NextOpMode() {
                 tuningStatusMessage = "Manual override by driver sticks!"
                 robot.intake?.power = 0.0
                 robot.intake2?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                intakeLauncher.stopFlywheels()
             }
         }
 
         flightLogger?.log(
             RobotFlightLogger.LogRow(
-                phaseOrStep = if (autoTuner.isRunning) "AUTOTUNE_${autoTuner.phase.name}" else tuningMode.name,
+                phaseOrStep = when {
+                    ballApexTuner.isRunning -> "APEX_${ballApexTuner.phase.name}"
+                    autoTuner.isRunning -> "AUTOTUNE_${autoTuner.phase.name}"
+                    else -> tuningMode.name
+                },
                 odomXIn = odometry.posX,
                 odomYIn = odometry.posY,
                 odomHeadingDeg = odometry.heading,
@@ -514,19 +842,29 @@ class BioBuzzTeleopTuning : NextOpMode() {
         }
 
         val distTelemetry = if (aprilTag != null && aprilTag.isValid && aprilTag.distanceInches > 0.0) {
+            val horizFor3d = targetDist ?: aprilTag.horizontalDistanceInches
+            val live3dDist = if (horizFor3d > 0.0) {
+                LimelightAimingSubsystem.compute3dSlantDistanceFromHorizontal(horizFor3d, aprilTag.hiveState)
+            } else {
+                aprilTag.distanceInches
+            }
             val tagLabel = if (aprilTag.id >= 0) "#${aprilTag.id}" else "Cluster"
             String.format(
                 Locale.US,
                 "3D: %.1f in | Horiz: %.1f in | %s [%s, %d tag(s)] | tx: %+.1f°",
-                aprilTag.distanceInches,
-                targetDist ?: aprilTag.horizontalDistanceInches,
+                live3dDist,
+                horizFor3d,
                 tagLabel,
                 aprilTag.hiveState.name,
                 aprilTag.tagCount,
                 aprilTag.txDegrees
             )
         } else if (targetDist != null && targetDist > 0.0) {
-            String.format(Locale.US, "3D: -- (Tag occluded) | Filtered Horiz: %.1f in", targetDist)
+            val est3dDist = LimelightAimingSubsystem.compute3dSlantDistanceFromHorizontal(
+                targetDist,
+                aimingSubsystem.latestHiveState
+            )
+            String.format(Locale.US, "3D: %.1f in (Filtered) | Horiz: %.1f in", est3dDist, targetDist)
         } else {
             "No AprilTag Detected"
         }
@@ -563,10 +901,32 @@ class BioBuzzTeleopTuning : NextOpMode() {
         return when (tuningMode) {
             TuningMode.SPEED -> String.format(
                 Locale.US,
-                "Adjust %s by ±%.0f ticks/s (D-Pad U/D: +/- | D-Pad L/R or X: Motor | Y/B: Step)",
+                "Adjust %s by ±%.0f ticks/s (D-Pad U/D: +/- | D-Pad L/R or X: Motor | Y/B: Step | Back+A: Apex Auto-Tune)",
                 targetMotor.label,
                 step
             )
+            TuningMode.BALL_APEX -> {
+                val ch = selectedApexChannel()
+                val lastEv = ballApexTuner.lastShotEvaluation
+                val lastSummary = if (lastEv != null && lastEv.estimatedEntryHeightInches.isFinite()) {
+                    String.format(Locale.US, " | Last #%d: %s (%.1f\")", lastEv.shotNumber, lastEv.outcome.name, lastEv.estimatedEntryHeightInches)
+                } else ""
+                val pts = if (apexPoints.isEmpty()) "none" else apexPoints.joinToString(" ") {
+                    String.format(Locale.US, "%.0f\"→%.0f%s", it.distanceInches, it.velocity, if (it.channel.startsWith("NECTAR")) "R" else "Y")
+                }
+                val fit = fitApexCurve()
+                val fitStr = if (fit != null) {
+                    String.format(Locale.US, " | Fit: %.0f@56\" +%.1f/10\"", fit.targetVelocityAtBase, fit.velocityStepPer10In)
+                } else " | Fit: need 2+ distances 4\"+ apart"
+                String.format(
+                    Locale.US,
+                    "%s%s | Pts: %s%s (R3: Tune here | B: Abort | Back+B: Clear pts)",
+                    ch.label,
+                    lastSummary,
+                    pts,
+                    fitStr
+                )
+            }
             TuningMode.LAUNCHER_PIDF -> {
                 val nVal = when (selectedPidfParam) {
                     PidfParam.P -> IntakeLauncherSubsystem.NECTAR_P
@@ -610,6 +970,12 @@ class BioBuzzTeleopTuning : NextOpMode() {
     }
 
     override fun onStop() {
+        if (ballApexTuner.isRunning) {
+            val cmd = ballApexTuner.abort("OpMode stopped")
+            applyBallApexCommand(cmd)
+        } else {
+            aimingSubsystem.restoreAprilTagPipeline()
+        }
         if (autoTuner.isRunning) {
             val cmd = autoTuner.abort("OpMode stopped")
             autoTuner.applyToHardware(robot, intakeLauncher, cmd)

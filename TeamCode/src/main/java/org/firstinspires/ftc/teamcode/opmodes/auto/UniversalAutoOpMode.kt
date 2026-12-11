@@ -165,11 +165,11 @@ data class CycleConfig(
 data class AutoConfig(
     var alliance: AllianceColor = AllianceColor.RED,
     var pathMode: PathMode = PathMode.FASTEST,
-    var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1
+    var startSide: StartSide = StartSide.AUDIENCE, // Configures the initial start and C1 (RED GARDEN SIDE -> C1 tips Hive to FAR_SIDE)
     var startDelay: Int = 0,
     var c1Shoot: ShootPos = ShootPos.ANGLED,
-    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.AUDIENCE),
-    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.ANGLED, StartSide.AUDIENCE),
+    var cycle2: CycleConfig = CycleConfig(PickupTarget.GARDEN, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
+    var cycle3: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CENTER, ShootPos.ANGLED, StartSide.FAR_SIDE),
     var cycle4: CycleConfig = CycleConfig(PickupTarget.NONE, TraverseRoute.CORRIDOR, ShootPos.ANGLED, StartSide.FAR_SIDE),
     var strictAprilTag: Boolean = true,
     var parkTarget: ParkTarget = ParkTarget.BOTTOM_HALF,
@@ -235,10 +235,8 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     companion object {
         @JvmField var ENABLE_AUTO_VISION_HEADING_TRIM = true
-        /** Disabled by default so Pinpoint dead-wheel odometry is never shifted by 3D AprilTag / Hive-tilt variance. */
-        @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = false
-        /** Disabled by default so AprilTag Auto-Start snaps to exact measured wall-slot presets without noisy X trim. */
-        @JvmField var USE_REFINED_START_X_FROM_VISION = false
+        @JvmField var ENABLE_AUTO_VISION_POSE_FUSION = true
+        @JvmField var USE_REFINED_START_X_FROM_VISION = true
     }
 
     private val config = AutoConfigManager.loadConfig().apply {
@@ -267,6 +265,7 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
 
     private var currentStep = "Configuring Auto"
     private var currentActivity = AutoActivityKind.IDLE
+    private var autoPreSpinTargetVel = 0.0
     private var gardenSeatPowers: com.pedropathing.drivetrain.DrivePowers? = null
     private var lastPoseSampleX = Double.NaN
     private var lastPoseSampleY = Double.NaN
@@ -641,16 +640,16 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             }
 
             override fun preSpinDualFlywheels(nectarTargetVel: Double, pollenTargetVel: Double) {
-                robot.nectarLauncher?.velocity = nectarTargetVel
-                robot.pollenLauncher?.velocity = pollenTargetVel
+                autoPreSpinTargetVel = if (pollenTargetVel > 0.0) pollenTargetVel else nectarTargetVel
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
-                intakeLauncher.recordExternalActuatorState(nectarTargetVel, intakeLauncher.intakePower, pollenTargetVel)
+                intakeLauncher.driveSharedFlywheelVelocity(autoPreSpinTargetVel)
+                intakeLauncher.recordExternalActuatorState(autoPreSpinTargetVel, intakeLauncher.intakePower, autoPreSpinTargetVel)
             }
 
             override fun stopFlywheelsAndServos() {
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                autoPreSpinTargetVel = 0.0
+                intakeLauncher.stopFlywheels()
                 robot.nectarLauncherServo?.position = IntakeLauncherSubsystem.RIGHT_SERVO_REST_POSITION
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
                 intakeLauncher.recordExternalActuatorState(0.0, intakeLauncher.intakePower, 0.0)
@@ -750,6 +749,11 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
             null
         }
 
+        // Maintain single-encoder (Pollen) software velocity PIDF during autonomous pre-spin traverses
+        if (autoPreSpinTargetVel > 0.0 && currentActivity != AutoActivityKind.AIM_AND_SHOOT) {
+            intakeLauncher.driveSharedFlywheelVelocity(autoPreSpinTargetVel)
+        }
+
         // Gently zero out accumulated wall-seating wheel-slip (X, Y) drift while stationary during AIM_AND_SHOOT
         if (ENABLE_AUTO_VISION_POSE_FUSION &&
             currentActivity == AutoActivityKind.AIM_AND_SHOOT &&
@@ -769,8 +773,9 @@ open class UniversalAutoOpMode @JvmOverloads constructor(
         FieldPoseHandoff.record(pose.x(), pose.y(), Math.toDegrees(pose.heading()), config.alliance)
         val tag = aimingSubsystem.getBestAprilTag(validTagIds, ignoreUpsideDown = true)
 
-        val nectarVel = robot.nectarLauncher?.velocity ?: 0.0
+        // Single canonical encoder on the shared flywheel shaft (Pollen motor)
         val pollenVel = robot.pollenLauncher?.velocity ?: 0.0
+        val nectarVel = pollenVel
         val rightServo = robot.nectarLauncherServo?.position ?: 0.0
         val leftServo = robot.pollenLauncherServo?.position ?: 0.0
         val servosOpenNow = kotlin.math.abs(rightServo - IntakeLauncherSubsystem.RIGHT_SERVO_LAUNCH_POSITION) < 0.08 ||

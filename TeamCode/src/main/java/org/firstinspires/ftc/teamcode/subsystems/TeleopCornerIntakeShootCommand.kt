@@ -89,8 +89,8 @@ object TeleopCornerIntakeShootCommand {
                 robot.pollenLauncherServo?.position = IntakeLauncherSubsystem.LEFT_SERVO_REST_POSITION
                 robot.intake?.power = -1.0
                 robot.intake2?.power = 1.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                robot.nectarLauncher?.power = 0.0
+                robot.pollenLauncher?.power = 0.0
             },
             *toOriginPaths.toTypedArray(),
 
@@ -166,8 +166,8 @@ object TeleopCornerIntakeShootCommand {
             instant {
                 robot.intake?.power = 0.0
                 robot.intake2?.power = 0.0
-                robot.nectarLauncher?.velocity = 0.0
-                robot.pollenLauncher?.velocity = 0.0
+                robot.nectarLauncher?.power = 0.0
+                robot.pollenLauncher?.power = 0.0
                 onStatusUpdate?.invoke("TeleOp Auto Sequence Complete! Manual Control Restored.")
             }
         )

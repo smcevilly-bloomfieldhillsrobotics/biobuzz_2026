@@ -543,13 +543,34 @@ class AprilTagAimOptimizerTest {
     @Test
     fun distanceParallaxAimOffsetMaintainsConstantLateralBarrelAlignment() {
         val savedOffset = DriverControls.STATIC_AIM_OFFSET_DEGREES
+        val savedNectarLat = DriverControls.NECTAR_LATERAL_OFFSET_INCHES
         try {
-            // Default robot-center aim offset is now 0.0° (camera +2.375" right parallax is already projected out)
+            // Default Nectar-only lateral offset (+2.5" right barrel -> positive aimOffset -> CCW rotation!)
             assertEquals(0.0, DriverControls.STATIC_AIM_OFFSET_DEGREES, 1e-6)
-            assertEquals(0.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-6)
-            assertEquals(0.0, DriverControls.computeAimOffsetDegrees(null), 1e-6)
+            assertEquals(2.5, DriverControls.NECTAR_LATERAL_OFFSET_INCHES, 1e-6)
+            val expectedAt56 = Math.toDegrees(kotlin.math.atan2(2.5, 56.0)) // +2.556° CCW
+            assertEquals(expectedAt56, DriverControls.computeAimOffsetDegrees(56.0), 1e-4)
+            assertEquals(expectedAt56, DriverControls.computeAimOffsetDegrees(null), 1e-4)
 
-            // If a non-zero barrel lateral offset is tuned (e.g. -3.0° @ 56"), parallax scales constantly across distance
+            // Verify constant +2.5" lateral alignment across all distances (close ~3.25° @ 44", far ~1.91° @ 75")
+            for (distIn in listOf(28.0, 44.0, 56.0, 75.0, 96.0)) {
+                val offsetDeg = DriverControls.computeAimOffsetDegrees(distIn)
+                val recoveredLateralIn = distIn * kotlin.math.tan(Math.toRadians(offsetDeg))
+                assertEquals("Constant +2.5\" Nectar lateral offset @ $distIn\"", 2.5, recoveredLateralIn, 0.02)
+            }
+
+            // Verify sign convention: robot centered (tx = 0°) with Nectar +2.5" offset -> negative error -> positive (CCW) turn!
+            val errCenteredAt56 = 0.0 - DriverControls.computeAimOffsetDegrees(56.0)
+            assertTrue("Centered robot must see negative error to trigger CCW turn", errCenteredAt56 < -2.0)
+            val turnPower = DriverControls.computeRateFeedforwardTurnPower(
+                liveErrorDeg = errCenteredAt56,
+                targetBearingVelDegPerSec = 0.0,
+                measuredHeadingVelDegPerSec = 0.0
+            )
+            assertTrue("Nectar offset must command positive (CCW) turn power, got $turnPower", turnPower > 0.05)
+
+            // If NECTAR_LATERAL_OFFSET_INCHES is zeroed and a static offset is tuned (e.g. -3.0° @ 56"), parallax scales cleanly
+            DriverControls.NECTAR_LATERAL_OFFSET_INCHES = 0.0
             DriverControls.STATIC_AIM_OFFSET_DEGREES = -3.0
             val expectedLateralIn = 56.0 * kotlin.math.tan(Math.toRadians(DriverControls.STATIC_AIM_OFFSET_DEGREES))
             assertEquals(-3.0, DriverControls.computeAimOffsetDegrees(56.0), 1e-4)
@@ -562,6 +583,7 @@ class AprilTagAimOptimizerTest {
             }
         } finally {
             DriverControls.STATIC_AIM_OFFSET_DEGREES = savedOffset
+            DriverControls.NECTAR_LATERAL_OFFSET_INCHES = savedNectarLat
         }
     }
 

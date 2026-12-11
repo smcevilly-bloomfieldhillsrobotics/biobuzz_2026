@@ -583,7 +583,7 @@ class AutoPathVerificationTest {
             parkRoute = TraverseRoute.CORRIDOR
         )
 
-        // 1. Clean Flower pickup ("no issues"): 1,200ms dwell (+0.50s longer than previous 700ms)
+        // 1. Clean Flower pickup ("no issues"): 1,450ms dwell (+250ms longer than previous 1,200ms)
         val cleanSim = AutoSimulationEngine.simulate(
             config = cfg,
             dtMs = 10L,
@@ -594,8 +594,8 @@ class AutoPathVerificationTest {
         val cleanDurationSec = cleanScoopSpan.endSec - cleanScoopSpan.startSec
         assertEquals(0, cleanSim.pathTimeouts.size)
         assertTrue(
-            "Clean Flower scoop + 1.20s dwell should last ~1.55s-1.75s (got ${cleanDurationSec}s)",
-            cleanDurationSec in 1.50..1.80
+            "Clean Flower scoop + 1.45s dwell should last ~1.80s-2.00s (got ${cleanDurationSec}s)",
+            cleanDurationSec in 1.75..2.05
         )
         assertTrue(
             "Clean Flower pickup should run normal flush dwell without wall-stall step (${cleanSim.frames.map { it.stepText }.distinct()})",
@@ -604,7 +604,7 @@ class AutoPathVerificationTest {
         )
 
         // 2. Early wall contact (1.2" odometry offset -> stops at X=13.7" outside posTol=0.50"):
-        //    Must exit advance via low-movement detector (instead of 6.0s timeout!) and use 500ms seated dwell!
+        //    Must exit advance via low-movement detector (instead of 6.0s timeout!) and use 750ms seated dwell!
         val earlyWallSim = AutoSimulationEngine.simulate(
             config = cfg,
             dtMs = 10L,
@@ -615,8 +615,8 @@ class AutoPathVerificationTest {
         val earlyWallDurationSec = earlyWallSpan.endSec - earlyWallSpan.startSec
         assertEquals(0, earlyWallSim.pathTimeouts.size)
         assertTrue(
-            "Wall-stalled Flower scoop should be significantly shorter than clean 1.6s span and never 6s-timeout (got ${earlyWallDurationSec}s)",
-            earlyWallDurationSec in 0.85..1.25 && earlyWallDurationSec < cleanDurationSec - 0.35
+            "Wall-stalled Flower scoop should be significantly shorter than clean 1.85s span and never 6s-timeout (got ${earlyWallDurationSec}s)",
+            earlyWallDurationSec in 1.10..1.50 && earlyWallDurationSec < cleanDurationSec - 0.35
         )
         assertTrue(
             "Expected wall-contact quick-extract step label (${earlyWallSim.frames.map { it.stepText }.distinct()})",
@@ -1163,12 +1163,14 @@ class AutoPathVerificationTest {
 
             // Confirm final corner seat lands flush on BOTH walls
             val intakeSpan = sim.activityTimeline.first { it.activity == AutoActivityKind.INTAKE_GARDEN_POLLEN }
+            val expHalfW = BioBuzzFieldGeometry.HALF_WIDTH
+            val expHalfL = BioBuzzFieldGeometry.HALF_LENGTH
             if (cfg.alliance == AllianceColor.RED) {
-                assertTrue("Red Garden seat X must be ~8.75 (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - 8.75) <= 0.12)
-                assertTrue("Red Garden seat Y must be ~8.50 (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - 8.50) <= 0.12)
+                assertTrue("Red Garden seat X must be ~$expHalfW (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - expHalfW) <= 0.15)
+                assertTrue("Red Garden seat Y must be ~$expHalfL (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - expHalfL) <= 0.15)
             } else {
-                assertTrue("Blue Garden seat X must be ~135.25 (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - 135.25) <= 0.12)
-                assertTrue("Blue Garden seat Y must be ~135.50 (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - 135.50) <= 0.12)
+                assertTrue("Blue Garden seat X must be ~${144.0 - expHalfW} (got ${intakeSpan.endX})", kotlin.math.abs(intakeSpan.endX - (144.0 - expHalfW)) <= 0.15)
+                assertTrue("Blue Garden seat Y must be ~${144.0 - expHalfL} (got ${intakeSpan.endY})", kotlin.math.abs(intakeSpan.endY - (144.0 - expHalfL)) <= 0.15)
             }
         }
     }

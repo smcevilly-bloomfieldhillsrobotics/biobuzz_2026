@@ -202,7 +202,9 @@ class TeleopFieldLocalizer(
         visionEstimate: MT1VisionLocalizer.VisionEstimate?,
         odomVelXInPerSec: Double = 0.0,
         odomVelYInPerSec: Double = 0.0,
-        imuAssistedSupplier: ((headingAtCaptureDeg: Double) -> AprilTagAimOptimizer.ImuAssistedPoseEstimate?)? = null
+        imuAssistedSupplier: ((headingAtCaptureDeg: Double) -> AprilTagAimOptimizer.ImuAssistedPoseEstimate?)? = null,
+        kotlinColdStartSupplier: (() -> MT1VisionLocalizer.VisionEstimate?)? = null,
+        frameLatencySec: Double? = null
     ): UpdateResult {
         poseHistory.record(nowMs, odomXIn, odomYIn, odomHeadingDeg)
         if (isFieldLocalized) {
@@ -211,10 +213,11 @@ class TeleopFieldLocalizer(
 
         val translationalSpeedInPerSec = hypot(odomVelXInPerSec, odomVelYInPerSec)
 
-        // Case 1: Cold-start localization (standalone TeleOp without Auto handoff — strictly 2+ tag MT1 only!)
+        // Case 1: Cold-start localization (standalone TeleOp without Auto handoff — strictly 2+ tag solve only!)
         if (!isFieldLocalized) {
-            if (visionEstimate == null || !visionEstimate.isValid) return UpdateResult()
-            val frameTs = visionEstimate.frameTimestampMs
+            val coldEstimate = visionEstimate ?: kotlinColdStartSupplier?.invoke()
+            if (coldEstimate == null || !coldEstimate.isValid) return UpdateResult()
+            val frameTs = coldEstimate.frameTimestampMs
             if (!frameTs.isNaN() && !lastProcessedFrameTimestampMs.isNaN() && frameTs == lastProcessedFrameTimestampMs) {
                 return UpdateResult()
             }
@@ -222,15 +225,15 @@ class TeleopFieldLocalizer(
                 lastProcessedFrameTimestampMs = frameTs
             }
 
-            val visX = visionEstimate.pose.x()
-            val visY = visionEstimate.pose.y()
-            val visHeadingDeg = AprilTagAimOptimizer.wrapDegrees(Math.toDegrees(visionEstimate.pose.heading()))
+            val visX = coldEstimate.pose.x()
+            val visY = coldEstimate.pose.y()
+            val visHeadingDeg = AprilTagAimOptimizer.wrapDegrees(Math.toDegrees(coldEstimate.pose.heading()))
             if (visX !in 4.0..140.0 || visY !in 4.0..140.0) return UpdateResult()
 
-            val coldValid = visionEstimate.tagCount >= COLD_START_MIN_TAGS &&
-                visionEstimate.ambiguity <= COLD_START_MAX_AMBIGUITY_M &&
+            val coldValid = coldEstimate.tagCount >= COLD_START_MIN_TAGS &&
+                coldEstimate.ambiguity <= COLD_START_MAX_AMBIGUITY_M &&
                 abs(angularVelDegPerSec) <= COLD_START_MAX_OMEGA_DEG_S &&
-                visionEstimate.avgDistInches in 12.0..COLD_START_MAX_DIST_IN
+                coldEstimate.avgDistInches in 12.0..COLD_START_MAX_DIST_IN
             if (!coldValid) return UpdateResult()
 
             val hasPending = !pendingColdX.isNaN() && (nowMs - pendingColdTimeMs) in 1L..COLD_START_CONFIRM_WINDOW_MS
@@ -297,20 +300,27 @@ class TeleopFieldLocalizer(
                 abs(angularVelDegPerSec) <= COLLISION_RECOVERY_MAX_OMEGA_DEG_S &&
                 translationalSpeedInPerSec <= COLLISION_RECOVERY_MAX_SPEED_IN_S
         } else if (PoseFusionHelper.ENABLE_SINGLE_TAG_IMU_FALLBACK && imuAssistedSupplier != null) {
-            // Estimate capture-time heading before invoking IMU-assisted 16-tag solver
-            val estLatencySec = visionEstimate?.totalLatencySec?.coerceIn(0.0, 0.12) ?: 0.040
+            // Estimate capture-time heading before invoking pure-Kotlin IMU-assisted 16-tag solver
+            val estLatencySec = (frameLatencySec ?: visionEstimate?.totalLatencySec ?: 0.040).coerceIn(0.0, 0.12)
             val estCapMs = nowMs - (estLatencySec * 1000.0).toLong()
             val capHeading = poseHistory.sampleAt(estCapMs)?.headingDeg
                 ?: AprilTagAimOptimizer.wrapDegrees(odomHeadingDeg - angularVelDegPerSec * estLatencySec)
             val imuEst = imuAssistedSupplier.invoke(capHeading) ?: return UpdateResult()
+            if (imuEst.horizontalDistanceInches <= 0.0 ||
+                imuEst.horizontalDistanceInches > PoseFusionHelper.MAX_TRUSTED_DISTANCE_INCHES
+            ) {
+                return UpdateResult()
+            }
             visX = imuEst.xInches
             visY = imuEst.yInches
             visDist = imuEst.horizontalDistanceInches
             visTags = imuEst.tagCount
             frameTs = imuEst.frameTimestampMs
             latencySec = imuEst.totalLatencySec.coerceIn(0.0, 0.12)
-            weightScale = 0.45
-            canTriggerCollisionRecovery = false // Never do large >12" recovery off a 1-tag fallback
+            weightScale = if (imuEst.tagCount >= PoseFusionHelper.MIN_REQUIRED_TAG_COUNT) 1.0 else 0.45
+            canTriggerCollisionRecovery = imuEst.tagCount >= COLD_START_MIN_TAGS &&
+                abs(angularVelDegPerSec) <= COLLISION_RECOVERY_MAX_OMEGA_DEG_S &&
+                translationalSpeedInPerSec <= COLLISION_RECOVERY_MAX_SPEED_IN_S
         } else {
             return UpdateResult()
         }
